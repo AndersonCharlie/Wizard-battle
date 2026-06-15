@@ -604,6 +604,12 @@ function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, o
   }, [step, phase, pinged]);
   const ln = pinged || lines[Math.min(step, lines.length - 1)];
   const speaker = ln && ln.who !== "wiz" && ln.who !== "you" ? fronts.find((f) => f.id === ln.who) : null;
+  // S8: verdict beat — true only when the Archmage's ruling line is the live line
+  // (reference identity survives AI-edited copy) and no marker is pinged. INVARIANT:
+  // the ruling line is always who:"wiz" => speaker is null here => the non-speaker
+  // focus-pull recede is never active during a verdict, so the floor/haze verdict dim
+  // and the focus-pull dim are mutually exclusive (no compounding "mud").
+  const verdict = !!ruling && !pinged && ln === ruling;
   const speak = () => {
     const v = inRef.current && inRef.current.value.trim();
     if (!v) return;
@@ -628,7 +634,7 @@ function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, o
   };
   const mpos = (i) => ({ x: 15 + ((i * 37) % 68), y: 24 + ((i * 53) % 46) });
   return (
-    <div className="bfm-councilscene" tabIndex={-1} onKeyDown={onRootKey} onClick={() => { if (pinged) { setPinged(null); return; } setStep((x) => Math.min(x + 1, lines.length - 1)); }}>
+    <div className={`bfm-councilscene${verdict ? " verdict" : ""}`} tabIndex={-1} onKeyDown={onRootKey} onClick={() => { if (pinged) { setPinged(null); return; } setStep((x) => Math.min(x + 1, lines.length - 1)); }}>
       {/* r3.1: always-visible close — pauses & exits the war room (onClose → closeWarRoom(false), resumable). */}
       <button className="bfm-cs-close" title="Close war room (Esc)" aria-label="Close war room"
         onClick={(e) => { e.stopPropagation(); if (onClose) onClose(); }}>{"✕"}</button>
@@ -648,7 +654,7 @@ function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, o
       <div className="bfm-cs-bar top" /><div className="bfm-cs-bar bot" />
 
       <div className="bfm-cs-main">
-        <div className="bfm-cs-stage">
+        <div className={`bfm-cs-stage${speaker ? " speaking" : ""}`}>
           <div className="bfm-cs-table">
             <svg className="bfm-cs-map" viewBox="0 0 100 80" preserveAspectRatio="none">
               <rect x="2" y="2" width="96" height="76" rx="3" fill="#D9C49A" stroke="#8A6B3A" strokeWidth="1.5" />
@@ -691,7 +697,7 @@ function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, o
             const odPct = x.n ? Math.round((x.od / x.n) * 100) : 0;
             const isStalled = x.n >= 2 && d7 === 0;
             return (
-            <div key={x.f.id} className="bfm-cs-rank" style={{ "--rk": i }}>
+            <div key={x.f.id} className="bfm-cs-rank" style={{ "--rk": i, animationDelay: (i * 0.06) + "s" }}>
               <div className="bfm-cs-rankhead">
                 <span className="bfm-cs-ranknum">{i + 1}</span>
                 <KnightSprite color={x.f.color} size={17} detail="low" tier={gearOf(x.f.id)} fancy={fancyIds.has(x.f.id)} />
@@ -5396,6 +5402,50 @@ const CSS = `
    friendly, no layout). Rest state is full width (scaleX 1) so reduced-motion users
    see the final bar. The .fill's own width:var(--w) sets the target extent. */
 @keyframes v26-warbarfill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* ─── S8: council cinematics ───
+   ONE directed sequence contained to CouncilScene, all transform/opacity, state-driven
+   (no infinite loops), consuming the S7 glide/snap tokens.
+   (A) ESTABLISHING DOLLY: a 1.2s push-in on the stage on scene mount (the stage carries
+       no transform of its own at any breakpoint, so this clobbers nothing). Rests at
+       identity / opacity 1, so reduced-motion shows the final framing.
+   (B) FOCUS-PULL: while a knight speaks (.talking), the OTHER knights recede (opacity
+       .82 / scale .98) so the eye locks to the speaker. These are STATIC properties, so
+       the global reduced-motion rule (4076) does NOT strip them — therefore the recede
+       is REQUIRED to live inside @media(prefers-reduced-motion:no-preference) to honor
+       the fence's "OS reduced-motion = no motion-adjacent state change" contract.
+   (C) VERDICT BEAT: when the Archmage ruling line is live (.verdict on the root), the
+       floor glow pulses brighter and the haze dims faintly (lights-down on the verdict),
+       and the side-panel rank rows reveal with a 60ms-staggered slide (inline
+       animationDelay). The verdict line is always who:"wiz" => speaker null => no
+       focus-pull recede is active, so the two dims are mutually exclusive (see the
+       'verdict' invariant comment at the JS). The wizard already plays its 'cast' pose
+       because the live line is the Archmage (ln.who is wiz => mood cast). */
+.bfm-cs-stage { transform-origin: 50% 78%; animation: v26-cs-dolly 1.2s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) both; }
+@keyframes v26-cs-dolly { 0% { transform: scale(1.08) translateY(10px); opacity: .6; } 100% { transform: scale(1) translateY(0); opacity: 1; } }
+/* (B) focus-pull recede on the non-speaking knights — keyed off a .speaking class on
+   the stage (set in JS when a knight holds the line), avoiding :has() for parser
+   compatibility. Static props, so MUST be wrapped in no-preference. */
+@media (prefers-reduced-motion: no-preference) {
+  .bfm-cs-stage.speaking .bfm-cs-knight:not(.talking) { opacity: .82; transform: scale(.98); }
+}
+/* (C) verdict beat: floor glow pulse + faint haze dim. The haze's ember sublayer
+   (.bfm-cs-haze::after) rides the parent's composited opacity — intentional, it
+   reinforces the lights-dim. Both rest at their ambient values when .verdict is absent. */
+.bfm-councilscene.verdict .bfm-cs-floorglow { animation: v26-cs-verdictfloor 1.1s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)); }
+.bfm-councilscene.verdict .bfm-cs-haze { opacity: .7; transition: opacity .5s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)); }
+@keyframes v26-cs-verdictfloor {
+  0% { transform: scaleY(1); opacity: .85; }
+  45% { transform: scaleY(1.18); opacity: 1; }
+  100% { transform: scaleY(1.06); opacity: .95; }
+}
+/* (C) staggered side-panel rank reveal — only on the verdict; the inline animationDelay
+   on each row sequences them. Off-verdict the rows carry an inert delay with no anim. */
+.bfm-councilscene.verdict .bfm-cs-rank { animation: v26-cs-rankreveal .42s var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)) both; }
+@keyframes v26-cs-rankreveal {
+  from { opacity: 0; transform: translateX(10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
 `;
 
 
