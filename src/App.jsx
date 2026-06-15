@@ -4224,8 +4224,8 @@ const CSS = `
 .bfm-caldots { display: flex; gap: 4px; flex-wrap: wrap; }
 .bfm-dot { width: 9px; height: 9px; border-radius: 3px; }
 
-.bfm-backdrop { position: fixed; inset: 0; background: rgba(26,33,41,.4); display: flex; align-items: center; justify-content: center; z-index: 70; padding: 16px; }
-.bfm-modal { background: #fff; border-radius: 14px; padding: 20px; width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 11px; max-height: 85vh; overflow-y: auto; }
+.bfm-backdrop { position: fixed; inset: 0; background: rgba(26,33,41,.4); display: flex; align-items: center; justify-content: center; z-index: 70; padding: 16px; animation: v26-backdrop-in var(--bfm-dur-quick, .22s) var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)); }
+.bfm-modal { background: #fff; border-radius: 14px; padding: 20px; width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 11px; max-height: 85vh; overflow-y: auto; animation: v26-modal-in var(--bfm-dur-beat, .4s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)) both; }
 .bfm-modalhead { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 19px; letter-spacing: 0.08em; text-transform: uppercase; }
 .bfm-input, .bfm-select, .bfm-textarea { border: 1px solid ${LINE}; border-radius: 8px; padding: 9px 11px; font-size: 15px; font-family: inherit; background: #fff; color: ${INK}; width: 100%; }
 .bfm-textarea { resize: vertical; }
@@ -5465,6 +5465,14 @@ const CSS = `
    sells the 'turn to face the new front' feel. transform/opacity only. */
 @keyframes v26-warslide-next { from { opacity: 0; transform: perspective(900px) rotateY(-5deg) translateX(34px); } to { opacity: 1; transform: none; } }
 @keyframes v26-warslide-prev { from { opacity: 0; transform: perspective(900px) rotateY(5deg) translateX(-34px); } to { opacity: 1; transform: none; } }
+
+/* ── A3 free-motion pass (MOTION_AUDIT.md). Every keyframe rests at the visible
+   end-frame so reduced-motion + harness see only the final static state. Pops use
+   --bfm-ease-snap (overshoot); entrances use --bfm-ease-glide. transform/opacity/
+   filter ONLY. ── */
+/* (1) Modal open — backdrop fades, modal rises + slight overshoot scale. */
+@keyframes v26-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes v26-modal-in { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
 `;
 
 
