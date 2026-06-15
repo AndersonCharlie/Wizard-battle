@@ -390,9 +390,9 @@ function KnightIdle({ color, size = 56, detail = "hi", tier = 0, fancy = false }
     let a, b;
     const loop = () => {
       // pick a fresh behavior, then return to idle so motions read as distinct beats
-      const next = pick(["idle", "sharpen", "smoke", "salute", "patrol", "cheer", "guard", "fight", "wave"].filter((x) => x !== pose));
+      const next = pick(["idle", "sharpen", "smoke", "salute", "cheer", "guard", "fight", "wave"].filter((x) => x !== pose));
       setPose(next === "idle" ? "idle" : next);
-      setAct(next === "salute" || next === "cheer" || next === "patrol" || next === "guard" || next === "wave" ? next : "");
+      setAct(next === "salute" || next === "cheer" || next === "guard" || next === "wave" ? next : "");
       a = setTimeout(() => { setAct(""); setPose("idle"); }, 1700 + Math.random() * 900);
       b = setTimeout(loop, 3200 + Math.random() * 3600); // varied cadence so knights aren't synchronized
     };
@@ -3158,7 +3158,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
           <div className="bfm-fronthead">
             <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
               {c && (
-                <button className="bfm-creature knightseat" onClick={(e) => fightHit("knight", e.clientX, e.clientY, f)} title={`${c.name} — ${c.title} (click to spar)`}><KnightIdle color={f.color} size={64} tier={knightGear(f.id)} fancy={fancyIds.has(f.id)} /></button>
+                <button className="bfm-creature knightseat" onClick={(e) => fightHit("knight", e.clientX, e.clientY, f)} title={`${c.name} — ${c.title} (click to spar)`}><KnightIdle color={f.color} size={68} tier={knightGear(f.id)} fancy={fancyIds.has(f.id)} /></button>
               )}
               <div>
                 <div className="bfm-eyebrow" style={{ color: f.color }}>{f.name.toUpperCase()}</div>
