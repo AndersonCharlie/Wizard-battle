@@ -4663,6 +4663,29 @@ const CSS = `
   40% { transform: scale(1.28); }
   100% { transform: scale(1); }
 }
+
+/* anim-r4-5: council ambience depth + creature press micro-interaction.
+   (1) A third, very faint council layer: a slow ember-light opacity/scale drift on
+   .bfm-cs-haze::after. It inherits the haze's z-index:1 so it stays BELOW the
+   z:3 .bfm-cs-main dialogue/map and the z:4 letterbox bars (legibility invariant
+   preserved). Infinite → GATED behind @media(min-width:700px); rests fully drawn.
+   (2) Press-scale on the per-front knightseat so clicking the knight to spar feels
+   responsive (this is the creature/animation lane, distinct from Design's button
+   hover selectors). transform/opacity/filter ONLY; reduced-motion blanket covers
+   all of it. v26-viewin remains the single source for .bfm-viewwrap (untouched). */
+.bfm-cs-haze::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(40% 30% at 52% 46%, rgba(255,200,110,.07), transparent 68%);
+}
+@media (min-width: 700px) {
+  .bfm-cs-haze::after { animation: v26-cs-embers 11s ease-in-out infinite alternate; }
+}
+@keyframes v26-cs-embers {
+  from { opacity: .5; transform: translateY(2%) scale(1); }
+  to { opacity: 1; transform: translateY(-2%) scale(1.04); }
+}
+.bfm-creature.knightseat { transition: transform .12s ease; }
+.bfm-creature.knightseat:active { transform: scale(.94); }
 `;
 
 
