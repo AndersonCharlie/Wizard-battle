@@ -1861,6 +1861,10 @@ export default function BattleFrontManager() {
   const [warRoom, setWarRoom] = useState(null);
   const warRef = useRef(null);
   useEffect(() => { warRef.current = warRoom; }, [warRoom]);
+  // war-council-transition: last navigation direction (+1 Proceed / -1 Prev), set in
+  // warGo BEFORE the idx state update so the re-keyed .bfm-warpanel reads it on mount
+  // and plays the matching directional 'march-in'. Plain ref → no extra render.
+  const warNavDir = useRef(1);
   const [warIdeas, setWarIdeas] = useState(null);
   const [warAdd, setWarAdd] = useState("");
   const [warClearArm, setWarClearArm] = useState(false);
@@ -2820,6 +2824,7 @@ Respond with ONLY raw JSON, no markdown: {"order":["id",...],"why":{"id":"reason
   const warGo = (dir) => {
     const r = warRef.current;
     if (!r) return;
+    if (dir) warNavDir.current = dir > 0 ? 1 : -1; // war-council-transition: record march direction
     const idx = Math.max(0, r.idx + dir);
     setWarIdeas(null); setWarAdd(""); setWarClearArm(false); setWarNoteEdit(null);
     if (idx >= r.queue.length) { setWarPhase("review"); return; }
@@ -3665,7 +3670,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
               onProceed={() => setWarPhase("fronts")} onAdjourn={() => closeWarRoom(true)} onClose={() => closeWarRoom(false)} />
           )}
 
-          <div className="bfm-warpanel" key={warFront.id}>
+          <div className={`bfm-warpanel ${warNavDir.current < 0 ? "dir-prev" : "dir-next"}`} key={warFront.id}>
             <div className="bfm-warhead">
               {warCreature && <button className="bfm-creature war" onClick={(e) => fightHit("knight", e.clientX, e.clientY, warFront)}><KnightIdle color={warFront.color} size={72} tier={knightGear(warFront.id)} fancy={fancyIds.has(warFront.id)} /></button>}
               <div>
@@ -4417,6 +4422,13 @@ const CSS = `
 .bfm-wartop { width: 100%; max-width: 880px; display: flex; align-items: center; justify-content: space-between; gap: 12px; position: relative; }
 .bfm-warpanel { width: 100%; max-width: 880px; background: rgba(255,255,255,.045); border: 1.5px solid #4A4234; border-radius: 16px; padding: 20px 22px; margin: 16px 0; position: relative; box-shadow: 0 8px 30px rgba(0,0,0,.4); animation: warpage .5s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)); transform-origin: left center; }
 @keyframes warpage { from { opacity: 0; transform: perspective(900px) rotateY(6deg) translateX(30px); } to { opacity: 1; transform: none; } }
+/* war-council-transition: directional 'march-in'. The panel is re-keyed by warFront.id,
+   so the dir-next/dir-prev class (set from warNavDir in warGo) replays the matching
+   slide on every Proceed/Prev — Proceed marches in from the right, Prev from the left.
+   transform/opacity only; the global reduced-motion rule (4076) strips it (panel just
+   appears). Keyframes live in the v26 ANIM LAYER fence. */
+.bfm-warpanel.dir-next { animation: v26-warslide-next .45s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)); }
+.bfm-warpanel.dir-prev { animation: v26-warslide-prev .45s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)); }
 .bfm-warhead { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
 .bfm-wartitle { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 34px; letter-spacing: .06em; line-height: 1; }
 .bfm-warsub { font-size: 12.5px; color: #B5A98E; margin-top: 3px; letter-spacing: .04em; }
@@ -5446,6 +5458,13 @@ const CSS = `
   from { opacity: 0; transform: translateX(10px); }
   to { opacity: 1; transform: translateX(0); }
 }
+
+/* war-council-transition: directional front-panel march-in. Both rest at identity
+   (opacity:1, no transform) so the panel is fully visible once settled / under
+   reduced-motion. A faint perspective rotateY (matching the proven warpage approach)
+   sells the 'turn to face the new front' feel. transform/opacity only. */
+@keyframes v26-warslide-next { from { opacity: 0; transform: perspective(900px) rotateY(-5deg) translateX(34px); } to { opacity: 1; transform: none; } }
+@keyframes v26-warslide-prev { from { opacity: 0; transform: perspective(900px) rotateY(5deg) translateX(-34px); } to { opacity: 1; transform: none; } }
 `;
 
 
