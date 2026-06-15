@@ -1621,6 +1621,7 @@ export default function BattleFrontManager() {
   const [gcal, setGcal] = useState({ events: [], syncedAt: null, busy: false, error: null });
   const gcalRef = useRef(gcal);
   useEffect(() => { gcalRef.current = gcal; }, [gcal]);
+  const gcalSyncingRef = useRef(false); // dbg-3: synchronous double-fire guard (busy flag is post-commit; interval + visibilitychange can race in one tick)
 
   /* assistant + wizard */
   const [assistText, setAssistText] = useState("");
@@ -2781,11 +2782,12 @@ Suggest exactly 3 concrete next actions (each ≤10 words, specific, no duplicat
 
   /* ═══ Google Calendar (via Google Identity Services — web build, read-only) ═══ */
   const gcalSync = async ({ quiet = false } = {}) => {
-    if (gcalRef.current.busy) return;
+    if (gcalRef.current.busy || gcalSyncingRef.current) return; // dbg-3: ref guard is synchronous; busy flag lags one render
     if (!GIS_CLIENT_ID) {
       if (!quiet) say("Calendar sync needs your Google OAuth Client ID — paste it in Settings (⚙ → Connections) to scry your real events. Until then the war map keeps a local calendar.", 9000);
       return;
     }
+    gcalSyncingRef.current = true;
     setGcal((g) => ({ ...g, busy: true, error: null }));
     if (!quiet) flashMood("think", 1500);
     try {
@@ -2800,6 +2802,8 @@ Suggest exactly 3 concrete next actions (each ≤10 words, specific, no duplicat
       if (!quiet) logBug("gcal-sync", short(msg, 90));
       const fr = friendlyErr("gcal-sync", e);
       if (!quiet) say(fr || `Calendar scrying failed: ${short(msg, 80)}. Check your Google Client ID and that this domain is an authorized JavaScript origin, then hit ⟳ Sync again.`, 11000);
+    } finally {
+      gcalSyncingRef.current = false;
     }
   };
   const gcalPush = async (it) => {
