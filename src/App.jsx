@@ -4160,6 +4160,36 @@ const CSS = `
    domain. Tokens default byte-identical to current values, so adding rules here
    is render-neutral until a consumer references var(--bfm-*). Later domains
    (anim/prod/usab) append their own fences AFTER this one. */
+
+/* ═══ v26 PRODUCTIVITY ═══ */
+/* Productivity tail fence: first-move card, dependency/blocked markers.
+   transform/opacity only; resting states are visible; reduced-motion safe
+   (no infinite animations). Accent uses var(--bfm-accent, <fallback>) so it
+   works even if the token is undefined. */
+.bfm-firstmove {
+  border-left: 4px solid var(--bfm-accent, ${SIGNAL});
+  box-shadow: 0 3px 14px rgba(26,33,41,.12);
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap;
+}
+.bfm-firstmove-main { flex: 1; min-width: 220px; }
+.bfm-firstmove-title {
+  font-family: 'Barlow Condensed', sans-serif; font-weight: 700;
+  font-size: 21px; line-height: 1.15; margin: 4px 0 2px;
+  display: flex; align-items: center; gap: 8px;
+}
+.bfm-firstmove-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.bfm-firstmove-meta {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  font-size: 12.5px; color: #6B7470; margin: 2px 0;
+}
+.bfm-firstmove-why { font-size: 13px; color: #6B7470; margin-top: 4px; font-style: italic; }
+.bfm-firstmove-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bfm-blocked { opacity: .82; }
+.bfm-blockernote {
+  display: block; font-size: 11.5px; color: var(--bfm-accent, ${SIGNAL});
+  margin-top: 3px; opacity: .9;
+}
 `;
 
 
@@ -4246,6 +4276,11 @@ const darkCSS = (P) => `
 .bfm-focuscand:hover { border-color: ${P.wiz}; }
 .bfm-dockrow:focus-within { border-color: ${P.accent}; }
 .bfm-msg.ai a { color: ${P.wiz}; }
+/* prod-13: dark overrides for the first-move card + blocked markers (all 4 themes
+   share this parameterized rule). Border/accent route through ${"$"}{P.accent}. */
+.bfm-firstmove { border-left-color: ${P.accent}; box-shadow: 0 3px 16px rgba(0,0,0,.42); }
+.bfm-firstmove-meta, .bfm-firstmove-why { color: ${P.faint}; }
+.bfm-blockernote { color: ${P.accent}; }
 `;
 /* design-2: parchment promoted into THEMES with its current light palette + a
    12th `wiz` key on ALL FOUR P objects. parchment.css stays "" so its render
