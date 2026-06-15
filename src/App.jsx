@@ -1493,6 +1493,8 @@ export default function BattleFrontManager() {
   const [frontsModal, setFrontsModal] = useState(false);
   const [editingFront, setEditingFront] = useState(null); // design-r2-1: inline front rename
   const [frontNameDraft, setFrontNameDraft] = useState("");
+  const [addingFront, setAddingFront] = useState(false); // design-r5-1: inline add-front in rail
+  const [newFrontName, setNewFrontName] = useState("");
   const [brainFront, setBrainFront] = useState(null);
   const [sortMode, setSortMode] = useState("smart");
   const [aiBusy, setAiBusy] = useState(false);
@@ -2360,6 +2362,18 @@ export default function BattleFrontManager() {
     id: null, title: "", notes: "", type: "task", priority: 2, estMin: null, recurrence: "none",
     frontId: activeFront !== "all" ? activeFront : fronts[0]?.id, due: null, time: null, ...over,
   });
+  // design-r5-1/r5-2: inline front creation. Object shape is byte-identical to
+  // FrontsModal.add so storage + the modal stay consistent. Focuses the new front.
+  const createFront = (name) => {
+    const nm = (name || "").trim();
+    if (!nm) return;
+    const nid = uid();
+    setFronts((p) => [...p, { id: nid, name: nm, color: FRONT_COLORS[p.length % FRONT_COLORS.length], creature: CREATURE_KEYS[p.length % CREATURE_KEYS.length], note: "", order: p.length }]);
+    setActiveFront(nid);
+    setView("fronts");
+    setAddingFront(false);
+    setNewFrontName("");
+  };
   const quickAddTask = (frontId, title, extra = {}) => {
     const nid = uid();
     // prod-3: pull a trailing/inline due phrase out of the title; explicit extra.due wins.
@@ -3553,6 +3567,17 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
               </button>
             );
           })}
+          {addingFront ? (
+            <input className="bfm-frontnameedit bfm-addfront-input" autoFocus placeholder="New front name…" value={newFrontName}
+              onChange={(e) => setNewFrontName(e.target.value)}
+              onBlur={() => { if (newFrontName.trim()) createFront(newFrontName); else { setAddingFront(false); setNewFrontName(""); } }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") createFront(newFrontName);
+                else if (e.key === "Escape") { setAddingFront(false); setNewFrontName(""); }
+              }} />
+          ) : (
+            <button className="bfm-frontbtn bfm-addfront" onClick={() => { setNewFrontName(""); setAddingFront(true); }}>+ Add battlefront</button>
+          )}
         </div>
 
         <div className="bfm-main">
@@ -4492,6 +4517,17 @@ const CSS = `
 }
 .bfm-fronthead:hover .bfm-frontrename { opacity: .8; }
 .bfm-frontrename:hover { opacity: 1 !important; transform: scale(1.12); color: var(--bfm-accent, ${SIGNAL}); }
+
+/* design-r5-1 / design-r13-2: dashed ghost '+ Add battlefront' at the rail bottom,
+   plus the inline name input it swaps to. Reuses .bfm-frontbtn metrics; dashed
+   border + wizard accent signal 'create'. opacity/background only. */
+.bfm-addfront {
+  border: 1px dashed var(--bfm-line, ${LINE}); color: var(--bfm-wiz, ${WIZ});
+  font-weight: 600; justify-content: flex-start; margin-top: var(--bfm-sp-1, 4px);
+  opacity: .85; transition: opacity .15s ease, background .15s ease;
+}
+.bfm-addfront:hover { opacity: 1; background: var(--bfm-field, ${FIELD}); }
+.bfm-addfront-input { width: 100%; margin-top: var(--bfm-sp-1, 4px); text-transform: none; letter-spacing: .02em; }
 .bfm-sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
