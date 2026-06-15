@@ -2237,7 +2237,10 @@ export default function BattleFrontManager() {
       const top = [...openTasks].sort(smartCmpStatic(t))[0];
       const r = Math.random();
       if (r < 0.28) {
-        if (top) sayAmbient(quip("idle", { t: short(top.title) }));
+        const stuck = strategicSignals.stuck;
+        if (stuck.length && Math.random() < 0.15) {
+          sayAmbient(`"${short(stuck[0].title, 28)}" has stalled (${stuck[0].reason}). Do it, shrink it, or kill it.`, 6000);
+        } else if (top) sayAmbient(quip("idle", { t: short(top.title) }));
       } else if (r < 0.5) {
         flashMood("dance", 2600);
         if (Math.random() < 0.7) sayAmbient(quip("dance"), 5000);
