@@ -4425,6 +4425,18 @@ const CSS = `
   0% { opacity: .9; transform: scale(.5); }
   100% { opacity: 0; transform: scale(2.4); }
 }
+
+/* anim-7: tasteful hover/active micro-interactions. Net-new state selectors that
+   compose with existing transitions (.bfm-row already transitions transform; we
+   add a short one to buttons). transform/opacity only; resting (non-hover/active)
+   state is the element's natural identity transform, so nothing is hidden. The
+   global reduced-motion rule disables these transitions automatically. */
+.bfm-row:hover { transform: translateX(2px); }
+.bfm-btn, .bfm-ghost { transition: transform .14s ease, box-shadow .14s ease; }
+.bfm-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(26,33,41,.22); }
+.bfm-ghost:hover { transform: translateY(-1px); box-shadow: 0 3px 9px rgba(26,33,41,.14); }
+.bfm-btn:active, .bfm-ghost:active { transform: translateY(0); }
+.bfm-chk:active { transform: scale(.92); }
 `;
 
 
