@@ -5006,6 +5006,18 @@ const darkCSS = (P) => `
 .bfm-firstmove { border-left-color: ${P.accent}; box-shadow: 0 3px 16px rgba(0,0,0,.42); }
 .bfm-firstmove-meta, .bfm-firstmove-why { color: ${P.faint}; }
 .bfm-blockernote { color: ${P.accent}; }
+/* design-r13-2: dark overrides for the new R2/R3/R5 usability surfaces so themes
+   stay consistent (the parchment defaults bake #fff/light line via fallbacks that
+   are wrong on dark cards). Parameterized once for all dark themes. */
+.bfm-frontnameedit { background: ${P.bg}; border-color: ${P.line}; color: ${P.ink}; }
+.bfm-frontrename { color: ${P.sub}; }
+.bfm-addfront { border-color: ${P.line}; color: ${P.wiz}; }
+.bfm-addfront:hover { background: ${P.soft}; }
+.bfm-rowsubbtn { border-color: ${P.line}; color: ${P.wiz}; }
+.bfm-rowsubbtn:hover { background: ${P.soft}; }
+.bfm-row.sub { border-left-color: ${P.line}; }
+.bfm-row.sub .bfm-rowtitle { color: ${P.sub}; }
+.bfm-subchip:hover, .bfm-subchip.open { color: ${P.wiz}; }
 `;
 /* design-2: parchment promoted into THEMES with its current light palette + a
    12th `wiz` key on ALL FOUR P objects. parchment.css stays "" so its render
