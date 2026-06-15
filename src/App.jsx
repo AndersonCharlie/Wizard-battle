@@ -342,6 +342,8 @@ function KnightSprite({ color = "#8A66D6", size = 28, pose = "idle", detail = "h
       {fancy
         ? <g className="ksword fsword"><rect x="20.8" y="-1" width="3.6" height="15.4" fill="#EAF6FF" /><rect x="20.8" y="-1" width="1.3" height="15.4" fill="#9FD8FF" /><rect className="kgleam" x="20.8" y="-1" width="3.6" height="2.6" fill="#FFFFFF" /><rect x="18.8" y="13.4" width="7.4" height="2.2" fill="#FFD978" /><rect x="21.6" y="12.2" width="2" height="1.4" fill="#43D9C0" /><rect x="21.6" y="15.6" width="2" height="3.6" fill="#8A5C36" /><circle className="ftip" cx="22.6" cy="-1.5" r="1.5" fill="#BFefff" /></g>
         : <g className="ksword"><rect x="21.2" y="1" width="2.8" height="13.4" fill="#EDF0F5" /><rect x="21.2" y="1" width="1.1" height="13.4" fill="#C2C9D4" /><rect className="kgleam" x="21.2" y="1" width="2.8" height="2.4" fill="#FFFFFF" /><rect x="19.4" y="13.4" width="6.2" height="2" fill="#D9B36A" /><rect x="21.8" y="15.4" width="1.6" height="3.4" fill="#6B4426" /></g>}
+      {/* v26 anim: pennant — rests hidden, unfurls on the 'wave' pose (CSS in v26 fence) */}
+      <g className="kbanner"><rect x="3.2" y="-3" width="0.9" height="9" fill="#6B4426" /><path className="kbannerflag" d="M4.1,-2.6 L9.4,-1.4 L7.6,0.4 L9.4,2.2 L4.1,3.4 Z" fill={color} /></g>
       {hi && <g className="kstone"><rect x="23.8" y="4" width="2.6" height="3.4" fill="#8E939C" /></g>}
       {hi && <g className="kpipe"><rect x="17.4" y="10.8" width="3.2" height="1.3" fill="#6B4426" /><rect x="20.2" y="9.8" width="1.5" height="2.4" fill="#6B4426" /></g>}
       {hi && <g className="kpuffs"><circle className="pf p1" cx="21.2" cy="8.2" r="1.1" fill="#C9CFD8" /><circle className="pf p2" cx="22" cy="6.8" r="1.4" fill="#C9CFD8" /><circle className="pf p3" cx="22.9" cy="5.2" r="1.8" fill="#C9CFD8" /></g>}
@@ -359,9 +361,9 @@ function KnightIdle({ color, size = 56, detail = "hi", tier = 0, fancy = false }
     let a, b;
     const loop = () => {
       // pick a fresh behavior, then return to idle so motions read as distinct beats
-      const next = pick(["idle", "sharpen", "smoke", "salute", "patrol", "cheer", "guard", "fight"].filter((x) => x !== pose));
+      const next = pick(["idle", "sharpen", "smoke", "salute", "patrol", "cheer", "guard", "fight", "wave"].filter((x) => x !== pose));
       setPose(next === "idle" ? "idle" : next);
-      setAct(next === "salute" || next === "cheer" || next === "patrol" || next === "guard" ? next : "");
+      setAct(next === "salute" || next === "cheer" || next === "patrol" || next === "guard" || next === "wave" ? next : "");
       a = setTimeout(() => { setAct(""); setPose("idle"); }, 1700 + Math.random() * 900);
       b = setTimeout(loop, 3200 + Math.random() * 3600); // varied cadence so knights aren't synchronized
     };
@@ -4339,6 +4341,25 @@ const CSS = `
 @keyframes v26-castwave {
   0% { opacity: .9; transform: scale(.4); }
   100% { opacity: 0; transform: scale(2.6); }
+}
+
+/* anim-3: knight pennant. Resting state: hidden (opacity:0) so non-waving knights
+   read clean. On the 'wave' pose it rises into view; the flag flutters via the
+   gated infinite anim below. */
+.knight .kbanner { opacity: 0; transform-box: fill-box; transform-origin: 4px 6px; }
+.knight.wave .kbanner { animation: v26-pennant-raise .5s cubic-bezier(.2,.8,.3,1.1) forwards; }
+@keyframes v26-pennant-raise {
+  from { opacity: 0; transform: translateY(4px) rotate(-18deg); }
+  to { opacity: 1; transform: translateY(0) rotate(0); }
+}
+@media (min-width: 700px) {
+  /* flag flutter is a continuous loop — gate it to wider viewports (CPU-cheap, but
+     respects the perf budget). On narrow screens the pennant just rises and holds. */
+  .knight.wave .kbannerflag { transform-box: fill-box; transform-origin: left center; animation: v26-pennant-flutter 1.1s ease-in-out .5s infinite; }
+}
+@keyframes v26-pennant-flutter {
+  0%, 100% { transform: skewY(0) scaleX(1); }
+  50% { transform: skewY(-7deg) scaleX(.92); }
 }
 `;
 
