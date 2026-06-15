@@ -1051,7 +1051,7 @@ function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDel
           : <span className="bfm-est" title={`Subtasks: ${subTotal - subCount}/${subTotal} done — click the task to manage`}>{"\u25b8"} {subTotal - subCount}/{subTotal}</span>) : null}
         {showFront && <FrontChip front={front} onClick={() => onFront && onFront(front.id)} />}
         {it.due && (
-          <span className="bfm-due" style={{ color: overdue ? SIGNAL : dueToday ? INK : "#6B7470", fontWeight: overdue || dueToday ? 700 : 500 }}>
+          <span className="bfm-due" key={it.due} style={{ color: overdue ? SIGNAL : dueToday ? INK : "#6B7470", fontWeight: overdue || dueToday ? 700 : 500 }}>
             {overdue ? "OVERDUE · " : ""}{fmtDate(it.due)}{it.time ? ` ${it.time}` : ""}
           </span>
         )}
@@ -4519,7 +4519,11 @@ const CSS = `
 .bfm-rowtitle { font-weight: 500; font-size: var(--bfm-fs-md, 15.5px); }
 .bfm-rownote { font-size: 13px; color: #79827C; margin-top: 1px; }
 .bfm-rowmeta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
-.bfm-due { font-family: ui-monospace, monospace; font-size: 12px; }
+/* (13) Snooze / due change — the due label is keyed on it.due, so pushing a task (+1d) or editing the date
+   REMOUNTS it and the new date nudges right then settles back, acknowledging the silent change. transform/
+   opacity only, finite, rests at translateX(0)/opacity 1. */
+.bfm-due { font-family: ui-monospace, monospace; font-size: 12px; display: inline-block; animation: v26-snz-slide var(--bfm-dur-beat, .4s) var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) both; }
+@keyframes v26-snz-slide { 0% { transform: translateX(8px); opacity: .35; } 55% { transform: translateX(-2px); opacity: 1; } 100% { transform: translateX(0); opacity: 1; } }
 .bfm-est { font-family: ui-monospace, monospace; font-size: 11.5px; color: #6B7470; background: ${FIELD}; border-radius: 5px; padding: 2px 6px; }
 .bfm-evtag { font-family: ui-monospace, monospace; font-size: 10px; background: ${INK}; color: #fff; border-radius: 3px; padding: 1px 5px; margin-right: 6px; vertical-align: 2px; letter-spacing: 0.08em; }
 .bfm-deptag { font-size: 12px; margin-right: 4px; }
