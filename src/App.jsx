@@ -3584,7 +3584,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
 
       <div className="bfm-fxlayer">
         {fx.map((f) => {
-          if (f.kind === "ball") return <div key={f.id} className="bfm-ball" style={{ left: f.x, top: f.y, "--dx": f.dx + "px", "--dy": f.dy + "px" }} />;
+          if (f.kind === "ball") return <div key={f.id} className="bfm-ball" style={{ left: f.x, top: f.y, "--dx": f.dx + "px", "--dy": f.dy + "px" }}><i className="bfm-ball-trail" /><i className="bfm-ball-core" /></div>;
           if (f.kind === "bolt") return <div key={f.id} className="bfm-bolt" style={{ left: f.x, top: f.y, "--dx": f.dx + "px", "--dy": f.dy + "px" }} />;
           if (f.kind === "boom") return <div key={f.id} className={`bfm-boom ${f.big ? "big" : ""}`} style={{ left: f.x, top: f.y }} />;
           if (f.kind === "boomdark") return <div key={f.id} className="bfm-boom dark" style={{ left: f.x, top: f.y }} />;
@@ -4206,7 +4206,14 @@ const CSS = `
 
 /* fx */
 .bfm-fxlayer { position: fixed; inset: 0; pointer-events: none; z-index: 64; }
-.bfm-ball { position: absolute; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #FFF3C2, #FFC65A 45%, #FF8C2B 75%, ${SIGNAL}); box-shadow: 0 0 16px 5px rgba(255,140,43,.65); animation: fxthrow .52s cubic-bezier(.25,.1,.5,1) forwards; }
+/* fx-1: the wrapper carries ONLY the translate flight (renamed v26-fxthrow in the
+   fence). The visual orb lives on .bfm-ball-core (layered fire gradient + heat glow
+   + flicker + spin); .bfm-ball-trail is a blurred elongated ember wake behind it.
+   transform/opacity/filter:drop-shadow only. The legacy fxthrow keyframe is kept
+   below for back-compat; the wrapper uses v26-fxthrow. */
+.bfm-ball { position: absolute; width: 18px; height: 18px; margin: -9px; animation: v26-fxthrow .52s var(--bfm-ease-glide, cubic-bezier(.25,.1,.5,1)) forwards; }
+.bfm-ball-core { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 38% 34%, #FFF6D0 0%, #FFC65A 42%, #FF8C2B 72%, #D64516 100%); filter: drop-shadow(0 0 7px rgba(255,140,43,.8)) drop-shadow(0 0 14px rgba(214,69,22,.5)); animation: v26-fxball .52s linear forwards; }
+.bfm-ball-trail { position: absolute; right: 4px; top: 50%; width: 30px; height: 9px; margin-top: -4.5px; transform-origin: right center; border-radius: 6px; background: linear-gradient(270deg, rgba(255,140,43,.85), rgba(255,198,90,.28), transparent); filter: blur(2px); animation: v26-fxtrailfade .52s ease-out forwards; }
 @keyframes fxthrow { 0% { transform: translate(0,0) scale(.7); } 100% { transform: translate(var(--dx), var(--dy)) scale(.95); } }
 .bfm-bolt { position: absolute; width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #E8D6FF, #9B6BE8 45%, #5B3FA8 80%, #2A1A52); box-shadow: 0 0 16px 5px rgba(123,79,224,.6); animation: fxbolt .7s linear forwards; }
 @keyframes fxbolt { 0% { transform: translate(0,0) scale(.8); } 100% { transform: translate(var(--dx), var(--dy)) scale(1); } }
@@ -5212,6 +5219,29 @@ const CSS = `
   60%  { opacity: 1; }
   100% { opacity: 1; transform: scale(1); }
 }
+
+/* fx-1: fierier fireball. The wrapper translates to target (v26-fxthrow, scale
+   .7->.95 like the old fxthrow); the core pulses (v26-fxflicker) and tumbles
+   (v26-fxspin) so the flame tongues read alive; the trail tapers out behind.
+   transform/opacity/filter:drop-shadow only — all GPU-composited. throwBall(1914)
+   early-returns under reduced + the global 4076 rule blanks these. */
+@keyframes v26-fxthrow { 0% { transform: translate(0,0) scale(.7); } 100% { transform: translate(var(--dx), var(--dy)) scale(.95); } }
+/* v26-fxball: spin (tumbling tongues 0->220deg) + a fast scale flicker folded into
+   one transform timeline so the two effects don't fight over the transform prop. */
+@keyframes v26-fxball {
+  0%   { transform: rotate(0)     scale(1); }
+  12%  { transform: rotate(26deg) scale(1.12); }
+  24%  { transform: rotate(53deg) scale(1); }
+  36%  { transform: rotate(79deg) scale(1.12); }
+  48%  { transform: rotate(106deg) scale(1); }
+  60%  { transform: rotate(132deg) scale(1.12); }
+  72%  { transform: rotate(159deg) scale(1); }
+  84%  { transform: rotate(185deg) scale(1.1); }
+  100% { transform: rotate(220deg) scale(1); }
+}
+/* fx-6 reuses v26-fxflicker (head pulse for meteor/star/pop). */
+@keyframes v26-fxflicker { 0% { transform: scale(1); } 100% { transform: scale(1.14); } }
+@keyframes v26-fxtrailfade { 0% { opacity: 0; transform: scaleX(.4); } 25% { opacity: .9; } 100% { opacity: 0; transform: scaleX(1.25); } }
 `;
 
 
