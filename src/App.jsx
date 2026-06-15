@@ -4227,8 +4227,9 @@ const CSS = `
 .bfm-optchip.war:hover { background: #D9B36A; border-color: #D9B36A; color: #1A2129; }
 .bfm-optchip.war.danger:hover { background: ${SIGNAL}; border-color: ${SIGNAL}; color: #fff; }
 .bfm-optchip.war.idea { border-color: #9B6BE8; color: #C9B3F2; }
-.bfm-bubble { position: absolute; bottom: 100%; left: 8px; margin-bottom: 8px; background: ${INK}; color: #fff; font-size: 13.5px; font-weight: 500; line-height: 1.4; border-radius: 11px; padding: 10px 13px; width: max-content; max-width: 340px; animation: bubblein .22s ease; z-index: 95; display: flex; align-items: flex-start; gap: 8px; }
-.bfm-bubblex { background: transparent; border: none; color: #9AA39D; font-size: 11px; padding: 1px 2px; flex-shrink: 0; }
+.bfm-bubble { position: absolute; bottom: 100%; left: 8px; margin-bottom: 8px; background: ${INK}; color: #fff; font-size: 13.5px; font-weight: 500; line-height: 1.4; border-radius: 11px; padding: 10px 13px; width: max-content; max-width: 300px; animation: bubblein .22s ease; z-index: 46; display: flex; align-items: flex-start; gap: 8px; pointer-events: none; box-shadow: 0 6px 22px rgba(0,0,0,.28); }
+.bfm-bubble span { pointer-events: auto; }
+.bfm-bubblex { background: transparent; border: none; color: #9AA39D; font-size: 11px; padding: 1px 2px; flex-shrink: 0; pointer-events: auto; cursor: pointer; }
 .bfm-bubblex:hover { color: #fff; }
 .bfm-bubble::after { content: ''; position: absolute; top: 100%; left: 26px; border: 7px solid transparent; border-top-color: ${INK}; }
 @keyframes bubblein { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
