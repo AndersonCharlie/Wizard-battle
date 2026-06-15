@@ -3606,7 +3606,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
           if (f.kind === "beam") return <div key={f.id} className="bfm-beam" style={{ left: f.x, top: f.y, width: f.len, transform: `rotate(${f.ang}deg)` }}><i className="bfm-beam-glow" /><i className="bfm-beam-core" /><i className="bfm-beam-tip" /></div>;
           if (f.kind === "meteor") return <div key={f.id} className="bfm-meteor" style={{ left: f.x, top: f.y }} />;
           if (f.kind === "slash") return <div key={f.id} className={`bfm-slash ${f.big ? "big" : ""}`} style={{ left: f.x, top: f.y, transform: `rotate(${f.a || 0}deg)` }} />;
-        if (f.kind === "conjure") return <div key={f.id} className={`bfm-conjure ${f.tw ? "tw" : ""}`} style={{ left: f.x, top: f.y }} />;
+        if (f.kind === "conjure") return <div key={f.id} className={`bfm-conjure ${f.tw ? "tw" : ""}`} style={{ left: f.x, top: f.y }}><i className="bfm-conjure-ring r1" /><i className="bfm-conjure-ring r2" /><i className="bfm-conjure-core" />{["✦", "✧", "✦", "✧"].map((g, k) => <b key={k} className="bfm-conjure-rune" style={{ "--ri": k }}>{g}</b>)}</div>;
           if (f.kind === "victory") return <span key={f.id} className="bfm-victory" style={{ left: f.x, top: f.y }}>{Array.from({ length: 8 }).map((_, k) => <i key={k} style={{ "--a": `${k * 45}deg` }} />)}<b>{"\u2713"}</b></span>;
           if (f.kind === "dragon") return <div key={f.id} className="bfm-dragon" style={{ top: f.y }}><DragonSprite /></div>;
           return null;
@@ -4266,7 +4266,18 @@ const CSS = `
 .bfm-meteor { position: absolute; width: 24px; height: 24px; margin: -12px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #FFF3C2, #FFC65A 40%, #FF8C2B 70%, ${SIGNAL}); box-shadow: 0 0 22px 8px rgba(255,140,43,.7); animation: fxmeteor .68s cubic-bezier(.45,0,.85,.4) forwards; }
 .bfm-meteor::before { content: ''; position: absolute; width: 90px; height: 8px; right: 14px; top: 8px; transform: rotate(28deg); transform-origin: right center; border-radius: 6px; background: linear-gradient(270deg, rgba(255,140,43,.85), rgba(255,198,90,.3), transparent); }
 @keyframes fxmeteor { 0% { transform: translate(-260px, -560px) scale(.8); opacity: .9; } 90% { opacity: 1; } 100% { transform: translate(0,0) scale(1.05); opacity: 1; } }
-.bfm-conjure { position: absolute; width: 78px; height: 78px; margin: -39px; border-radius: 50%; border: 3px dashed #9B6BE8; animation: fxconjure 1s ease-out forwards; box-shadow: 0 0 18px 4px rgba(155,107,232,.4), inset 0 0 14px rgba(155,107,232,.3); }
+/* fx-5: arcane conjuration. The wrapper is a 0-size anchor carrying the --ccol color
+   var (tw recolors it) + the 1s fade envelope; children are two counter-rotating rune
+   rings (r1 cw outer, r2 ccw inner, different dash), a blooming center radial, and 4
+   twinkling rune glyphs orbiting the ring. transform:rotate/scale + opacity only.
+   The legacy fxconjure keyframe is kept below for back-compat. */
+.bfm-conjure { position: absolute; width: 0; height: 0; --ccol: 155,107,232; animation: v26-conjfade 1s ease-out forwards; }
+.bfm-conjure.tw { --ccol: 77,157,224; }
+.bfm-conjure-ring { position: absolute; left: 0; top: 0; border-radius: 50%; transform-origin: center; }
+.bfm-conjure-ring.r1 { width: 78px; height: 78px; margin: -39px; border: 3px dashed rgb(var(--ccol)); box-shadow: 0 0 18px 4px rgba(var(--ccol),.4), inset 0 0 14px rgba(var(--ccol),.3); animation: v26-conjspin 1s linear forwards; }
+.bfm-conjure-ring.r2 { width: 50px; height: 50px; margin: -25px; border: 2px dotted rgba(var(--ccol),.85); animation: v26-conjspin-rev 1s linear forwards; }
+.bfm-conjure-core { position: absolute; left: 0; top: 0; width: 60px; height: 60px; margin: -30px; border-radius: 50%; background: radial-gradient(circle, rgba(255,243,220,.85) 0%, rgba(var(--ccol),.5) 40%, transparent 72%); transform: scale(.3); opacity: 0; animation: v26-conjbloom 1s ease-out forwards; }
+.bfm-conjure-rune { position: absolute; left: 0; top: 0; margin: -8px 0 0 -7px; font-size: 14px; line-height: 1; color: rgb(var(--ccol)); text-shadow: 0 0 7px rgba(var(--ccol),.9); transform-origin: center; opacity: 0; animation: v26-conjrune 1s ease-out forwards; animation-delay: calc(var(--ri, 0) * .09s + .12s); }
 @keyframes fxconjure { 0% { opacity: 0; transform: rotate(0) scale(.4); } 25% { opacity: 1; } 100% { opacity: 0; transform: rotate(220deg) scale(1.3); } }
 /* anim-r3-6: dragon. Flight (v26-dragonfly) is a swooping arc via cubic-bezier on
    .bfm-dragon; the wing (v26-dwingflap) beats bigger/faster (~±27deg). Keyframes
@@ -5316,6 +5327,21 @@ const CSS = `
    only. Reduced-motion blanket (4076) strips both; addBeam callers gate fx. */
 @keyframes v26-fxbeam { 0% { opacity: 0; clip-path: inset(0 100% 0 0); } 20% { opacity: 1; } 60% { clip-path: inset(0 0 0 0); } 100% { opacity: 0; clip-path: inset(0 0 0 0); } }
 @keyframes v26-beamshimmer { from { opacity: .5; } to { opacity: .95; } }
+
+/* fx-5: conjuration. fade = the 1s opacity envelope on the wrapper. spin/spin-rev =
+   counter-rotating rings (also scale out slightly). bloom = center radial flash.
+   rune = 4 glyphs orbit (rotate var(--ri)*90deg, translateY out) while twinkling in
+   then fading. transform:rotate/scale + opacity only; all conjure spawns are
+   !reduced-gated at call sites + global 4076 rule. */
+@keyframes v26-conjfade { 0% { opacity: 0; } 22% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes v26-conjspin { 0% { transform: rotate(0) scale(.4); } 25% { transform: rotate(55deg) scale(1); } 100% { transform: rotate(220deg) scale(1.3); } }
+@keyframes v26-conjspin-rev { 0% { transform: rotate(0) scale(.5); } 25% { transform: rotate(-50deg) scale(1); } 100% { transform: rotate(-200deg) scale(1.15); } }
+@keyframes v26-conjbloom { 0% { transform: scale(.3); opacity: 0; } 35% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.4); opacity: 0; } }
+@keyframes v26-conjrune {
+  0%   { opacity: 0; transform: rotate(calc(var(--ri, 0) * 90deg)) translateY(-20px) scale(.4); }
+  45%  { opacity: 1; transform: rotate(calc(var(--ri, 0) * 90deg)) translateY(-34px) scale(1.15); }
+  100% { opacity: 0; transform: rotate(calc(var(--ri, 0) * 90deg)) translateY(-42px) scale(.7); }
+}
 `;
 
 
