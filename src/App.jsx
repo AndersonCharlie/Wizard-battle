@@ -37,6 +37,69 @@ const fmtClock = (ms) => {
 };
 const DEP_RE = /block|depend|before|after|wait/i;
 
+/* ═══════════════ due-date natural language (prod-1) ═══════════════ */
+// Pure, no module state. Builds dates via the [y,m,d] split convention (no TZ drift).
+const _WD = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const _WD_ABBR = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const parseDue = (raw, base = todayStr()) => {
+  if (raw == null) return null;
+  let s = String(raw).trim().toLowerCase();
+  if (!s) return null;
+  // ISO passthrough
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  // today / eod / tonight
+  if (/^(today|eod|tonight|end of day)$/.test(s)) return base;
+  // tomorrow / tmrw
+  if (/^(tomorrow|tmrw|tmw)$/.test(s)) return addDaysStr(base, 1);
+  // next week / next month
+  if (/^next week$/.test(s)) return addDaysStr(base, 7);
+  if (/^next month$/.test(s)) {
+    const [y, m, d] = base.split("-").map(Number);
+    const dt = new Date(y, m - 1 + 1, d);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  }
+  // in N days / Nd
+  let mDays = s.match(/^in\s+(\d+)\s*(?:days?|d)$/) || s.match(/^(\d+)\s*d$/);
+  if (mDays) return addDaysStr(base, parseInt(mDays[1], 10));
+  // weekday (optionally prefixed by "next")
+  const mWd = s.match(/^(next\s+)?([a-z]{3,})$/);
+  if (mWd) {
+    const wantNext = !!mWd[1];
+    const word = mWd[2];
+    let idx = _WD.indexOf(word);
+    if (idx < 0) idx = _WD_ABBR.indexOf(word.slice(0, 3));
+    if (idx >= 0) {
+      const [y, m, d] = base.split("-").map(Number);
+      const baseDow = new Date(y, m - 1, d).getDay();
+      let delta = (idx - baseDow + 7) % 7;
+      if (delta === 0) delta = 7; // strictly after today
+      if (wantNext) delta += 7;
+      return addDaysStr(base, delta);
+    }
+  }
+  return null;
+};
+const stripDuePhrase = (text) => {
+  const t = String(text == null ? "" : text);
+  // Match a trailing/inline due phrase; strip it from the title and return the resolved due.
+  const phrase = /\b(today|eod|tonight|tomorrow|tmrw|tmw|next\s+week|next\s+month|next\s+(?:sun|mon|tue|wed|thu|fri|sat)\w*|in\s+\d+\s*days?|\d+\s*d|(?:sun|mon|tue|wed|thu|fri|sat)\w*)\b/i;
+  // Prefer an explicit "by <when>" / "due <when>" suffix first.
+  const byMatch = t.match(/\b(?:by|due|on)\s+(.+?)\s*$/i);
+  if (byMatch) {
+    const due = parseDue(byMatch[1]);
+    if (due) return { text: t.slice(0, byMatch.index).trim(), due };
+  }
+  const m = t.match(phrase);
+  if (m) {
+    const due = parseDue(m[0]);
+    if (due) {
+      const cleaned = (t.slice(0, m.index) + t.slice(m.index + m[0].length)).replace(/\s{2,}/g, " ").trim();
+      return { text: cleaned, due };
+    }
+  }
+  return { text: t.trim(), due: null };
+};
+
 /* ═══════════════ creatures ═══════════════ */
 
 const CREATURES = {
