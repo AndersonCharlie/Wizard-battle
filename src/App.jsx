@@ -2232,6 +2232,8 @@ export default function BattleFrontManager() {
   const voiceOK = useRef(false);
   const voiceDenied = useRef(false);
   const voiceStarting = useRef(false);
+  // R12: stop any dangling SpeechRecognition on unmount so it can't fire setState after teardown
+  useEffect(() => () => { try { recRef.current && recRef.current.stop(); } catch { /* noop */ } }, []);
   const clearChatter = () => { setBubble(null); setCreatureTalk(null); setClarify(null); };
   const blastDelete = (id, after) => {
     const r = itemRect(id);
