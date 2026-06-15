@@ -4780,6 +4780,14 @@ const CSS = `
 @media (min-width: 700px) {
   .bfm-creature.knightseat .knight, .bfm-creature.war .knight { animation: v26-kidle-breathe 4.6s ease-in-out infinite, v26-kidle-aura 6.5s ease-in-out infinite; }
 }
+/* The resting breathe (above) and the act one-shots (salute/cheer/guard) both target
+   .knight at equal specificity, so on the prominent seat/war knights the infinite breathe
+   would shadow the act motions by source order. These higher-specificity (.bfm-creature …)
+   copies only match while the act class is present, so the one-shot wins when it fires and
+   the breathe resumes the rest of the time. */
+.bfm-creature .bfm-kidle.salute .knight { animation: v26-k-salute .9s ease; }
+.bfm-creature .bfm-kidle.cheer .knight { animation: v26-k-cheer .8s cubic-bezier(.3,1.4,.5,1); }
+.bfm-creature .bfm-kidle.guard .knight { animation: v26-k-guard .75s ease; }
 @keyframes v26-kidle-breathe {
   0%, 100% { transform: translateY(0) scale(1); }
   50% { transform: translateY(-1.5px) scale(1.012); }
