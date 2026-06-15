@@ -2889,6 +2889,21 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
         }
       }
     }
+    // R8: zero-LLM advisory reads from strategicSignals (placed AFTER all mutating matches so they never shadow them)
+    if (has("duplicate", "dupes", "dupe")) {
+      const sg = signalsRef.current;
+      if (sg && sg.duplicates.length) {
+        say(`Duplicates: ${sg.duplicates.map((g) => g.map((t) => `"${t}"`).join(" & ")).join("; ")} — want me to merge?`, 7000);
+      } else say(`No duplicate tasks on the board right now.`, 4500);
+      return true;
+    }
+    if (has("what's stuck", "whats stuck", "what is stuck", "stuck on", "stalled", "what's stalled")) {
+      const sg = signalsRef.current;
+      if (sg && sg.stuck.length) {
+        say(`Stuck: ${sg.stuck.slice(0, 3).map((s) => `"${s.title}" (${s.reason})`).join(", ")}. Do it, shrink it, or kill it.`, 8000);
+      } else say(`Nothing's stuck — board's moving.`, 4500);
+      return true;
+    }
     return false;
   };
 
