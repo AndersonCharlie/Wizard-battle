@@ -449,15 +449,15 @@ function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) 
   return (
     <div className="bfm-onboard">
       <div className="bfm-ob-sky" />
-      <div className="bfm-ob-card">
+      <div className="bfm-ob-card" role="group" aria-label="Onboarding">
         <div className="bfm-ob-wiz"><Wizard mood={wizMood} size={110} /></div>
-        <div className="bfm-ob-dots">{STEPS.map((_, i) => <span key={i} className={i === step ? "on" : i < step ? "done" : ""} />)}</div>
+        <div className="bfm-ob-dots" aria-hidden="true">{STEPS.map((_, i) => <span key={i} className={i === step ? "on" : i < step ? "done" : ""} />)}</div>
 
         {cur.key === "welcome" && (
           <div className="bfm-ob-body">
             <h2>Welcome to the War Room.</h2>
             <p>I'm your war-room wizard. In about a minute, we'll map your world into <b>battle fronts</b> \u2014 each guarded by a knight \u2014 and line up your first orders. Ready to build your map?</p>
-            <div className="bfm-ob-actions"><button className="bfm-btn big" onClick={next}>{"\u2694\uFE0F"} Begin orientation {"\u2192"}</button></div>
+            <div className="bfm-ob-actions"><button className="bfm-btn big" onClick={next} autoFocus>{"\u2694\uFE0F"} Begin orientation {"\u2192"}</button></div>
           </div>
         )}
 
@@ -465,7 +465,7 @@ function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) 
           <div className="bfm-ob-body">
             <h2>First \u2014 give me a brain.</h2>
             <p>The wizard runs on a <b>free</b> AI key from Groq (no credit card). Grab one at <b>console.groq.com</b> {"\u2192"} API Keys, and paste it here. You can skip and add it later in Settings, but I'll be far smarter with it.</p>
-            <input className="bfm-cs-input" type="password" placeholder="gsk_\u2026 paste your free Groq key" value={prefs.groqKey || ""} onChange={(e) => setPrefs((p) => ({ ...p, groqKey: e.target.value }))} onBlur={(e) => setPrefs((p) => ({ ...p, groqKey: e.target.value.trim() }))} style={{ width: "100%" }} />
+            <input className="bfm-cs-input" type="password" placeholder="gsk_\u2026 paste your free Groq key" value={prefs.groqKey || ""} onChange={(e) => setPrefs((p) => ({ ...p, groqKey: e.target.value }))} onBlur={(e) => setPrefs((p) => ({ ...p, groqKey: e.target.value.trim() }))} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setPrefs((p) => ({ ...p, groqKey: (p.groqKey || "").trim() })); next(); } }} style={{ width: "100%" }} />
             <div className="bfm-ob-actions"><button className="bfm-ghost" onClick={next}>Skip for now</button><button className="bfm-btn" onClick={next}>{prefs.groqKey ? "Brain online \u2192" : "Next \u2192"}</button></div>
           </div>
         )}
@@ -485,7 +485,9 @@ function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) 
         {["goals", "fronts", "urgent", "blockers"].includes(cur.key) && (
           <div className="bfm-ob-body">
             <h2>{cur.q}</h2>
-            <textarea className="bfm-ob-text" placeholder={cur.ph} value={ans[cur.field]} onChange={set(cur.field)} autoFocus rows={4} />
+            <textarea className="bfm-ob-text" placeholder={cur.ph} value={ans[cur.field]} onChange={set(cur.field)} autoFocus rows={4}
+              onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); if (cur.key === "blockers" || ans[cur.field].trim()) next(); } }} />
+            <div className="bfm-ob-hint" style={{ fontSize: 12, opacity: 0.6 }}>{"\u2318\u21b5"} to continue</div>
             <div className="bfm-ob-actions">
               <button className="bfm-ghost" onClick={back}>{"\u2190"} Back</button>
               {cur.key === "blockers"
@@ -507,7 +509,7 @@ function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) 
               <>
                 <h2>Ready to forge.</h2>
                 <p>I'll turn what you told me into your fronts, knights, and opening tasks. You can edit anything after.</p>
-                <div className="bfm-ob-actions"><button className="bfm-ghost" onClick={back}>{"\u2190"} Back</button><button className="bfm-btn big" onClick={forge}>{"\u2728"} Forge the war room {"\u2192"}</button></div>
+                <div className="bfm-ob-actions"><button className="bfm-ghost" onClick={back}>{"\u2190"} Back</button><button className="bfm-btn big" onClick={forge} autoFocus>{"\u2728"} Forge the war room {"\u2192"}</button></div>
               </>
             )}
           </div>
