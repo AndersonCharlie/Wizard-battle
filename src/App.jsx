@@ -1648,6 +1648,10 @@ export default function BattleFrontManager() {
   const bubbleTimer = useRef(null);
   const bubbleRef = useRef(null);
   useEffect(() => { bubbleRef.current = bubble; }, [bubble]);
+  // WT-4: recency throttle + post-overlay cooldown for AMBIENT banter only (command/clarify/error
+  // replies go through say() directly and stay unthrottled).
+  const lastSayAt = useRef(0);
+  const lastOverlayCloseAt = useRef(0);
   const msgLog = useRef([]);
   const [showLog, setShowLog] = useState(false);
   // WT-3: ref mirror so the global keydown effect (deps [modal]) reads a fresh showLog value.
@@ -1868,13 +1872,16 @@ export default function BattleFrontManager() {
     // WT-2: role-tagged ledger entries (was bare strings). Cap raised to fit both roles.
     msgLog.current = [...msgLog.current, { role: "wizard", text }].slice(-14);
     if (prefsRef.current.mute) return;
+    lastSayAt.current = Date.now(); // WT-4: any visible utterance resets the ambient recency gap
     const dur = Math.max(6500, ms || Math.min(26000, 5200 + text.split(/\s+/).length * 320));
     setBubble({ text });
     clearTimeout(bubbleTimer.current);
     bubbleTimer.current = setTimeout(() => setBubble(null), dur);
   };
+  const AMBIENT_MIN_GAP = 50000; // WT-4: don't re-pop ambient banter sooner than ~50s after any say
   const sayAmbient = (text, ms) => {
     if (bubbleRef.current) return; // never talk over an existing message
+    if (Date.now() - lastSayAt.current < AMBIENT_MIN_GAP) return; // recency throttle
     say(text, ms);
   };
   const flashMood = (m, ms = 1300) => {
@@ -2392,6 +2399,11 @@ export default function BattleFrontManager() {
     if (!loaded || prefs.mute) return;
     const iv = setInterval(() => {
       if (assistBusy || modal || clarify || confirmBox || battlingRef.current || overlayActive() || agentBusyRef.current) return;
+      // WT-4: brief cooldown after an overlay (war room / focus) closes, so its close message isn't
+      // immediately chased by ambient banter.
+      if (Date.now() - lastOverlayCloseAt.current < 22000) return;
+      // WT-4: most ticks stay silent — softer cadence on top of the longer interval.
+      if (Math.random() < 0.5) return;
       const top = [...openTasks].sort(smartCmpStatic(t))[0];
       const r = Math.random();
       if (r < 0.28) {
@@ -2417,7 +2429,7 @@ export default function BattleFrontManager() {
           if (Math.random() < 0.5) setTimeout(() => { flashMood("cast", 600); sayAmbient(`${knightNameOf(f)} reports from ${f.name}. ${pick(WIZ_RETORTS)}`, 5000); }, 1600);
         }
       } else dragonFly();
-    }, 70000);
+    }, 140000);
     return () => clearInterval(iv);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, items, fronts, prefs.mute, assistBusy, modal, clarify, confirmBox]);
@@ -2428,7 +2440,7 @@ export default function BattleFrontManager() {
   const voiceStarting = useRef(false);
   // R12: stop any dangling SpeechRecognition on unmount so it can't fire setState after teardown
   useEffect(() => () => { try { recRef.current && recRef.current.stop(); } catch { /* noop */ } }, []);
-  const clearChatter = () => { setBubble(null); setCreatureTalk(null); setClarify(null); };
+  const clearChatter = () => { setBubble(null); setCreatureTalk(null); setClarify(null); lastOverlayCloseAt.current = Date.now(); };
   const blastDelete = (id, after) => {
     const r = itemRect(id);
     const fin = () => burnThen([id], after);
