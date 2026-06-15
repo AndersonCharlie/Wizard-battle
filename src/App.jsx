@@ -1972,6 +1972,7 @@ export default function BattleFrontManager() {
   const pokeCount = useRef(0);
   const pokeTimer = useRef(null);
   const [shaking, setShaking] = useState(false);
+  const [shakeLvl, setShakeLvl] = useState(0);
   const [gulping, setGulping] = useState(false);
   const [focus, setFocus] = useState(null);
   const focusRef = useRef(null);
@@ -2214,6 +2215,16 @@ export default function BattleFrontManager() {
     addFx({ kind: "vial", x, y, dx: r.left + r.width / 2 - x, dy: r.top + 14 - y }, 640);
   };
   const shake = () => { if (reduced) return; setShaking(true); setTimeout(() => setShaking(false), 320); };
+  // R6: graded micro-shake. Reuses the .bfm.shaking seam; level 1..3 picks .s1/.s2/.s3.
+  const shakeN = (level = 1) => { if (reduced) return; setShakeLvl(level); setShaking(true); setTimeout(() => { setShaking(false); setShakeLvl(0); }, level >= 3 ? 420 : 320); };
+  // R6: layered impact burst (sits ON TOP of the existing boom). big = heavier, arc = arcane violet.
+  const impactBurst = (x, y, { big = false, arc = false } = {}) => { if (reduced) return; addFx({ kind: "impact", x, y, big, arc }, 560); };
+  // R6: directional metal hit-sparks. n capped at 7 per the particle budget.
+  const hitSparks = (x, y, n = 5, cool = false) => { if (reduced) return; const base = rand(0, 360); for (let i = 0; i < Math.min(n, 7); i++) { addFx({ kind: "hitspark", x, y, a: base + (i / Math.min(n, 7)) * 360 + rand(-14, 14), d: rand(22, 46), cool }, 380); } };
+  // R6: kicked-up dust + ember puff. n capped at 6; motes drift up-and-out.
+  const dustPuff = (x, y, n = 4, ash = false) => { if (reduced) return; for (let i = 0; i < Math.min(n, 6); i++) { const a = rand(-Math.PI * 0.85, -Math.PI * 0.15); const d = rand(16, 40); addFx({ kind: "emberdust", x, y, dx: Math.cos(a) * d, dy: Math.sin(a) * d - 12, ash }, 820); } };
+  // R6: combo flare — ring count/reach scale with the combo (tier 1..3).
+  const comboFlareAt = (x, y, combo = 1) => { if (reduced) return; addFx({ kind: "comboflare", x, y, ct: Math.min(3, Math.floor(combo / 3) + 1) }, 660); };
   const levitate = (id, ms = 1000) => {
     setLevitating((p) => new Set(p).add(id));
     setTimeout(() => setLevitating((p) => { const n = new Set(p); n.delete(id); return n; }), ms);
