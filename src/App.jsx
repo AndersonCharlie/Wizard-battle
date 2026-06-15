@@ -319,6 +319,13 @@ const quip = (k, vars = {}) => {
   return s;
 };
 const short = (s, n = 32) => (s.length > n + 2 ? s.slice(0, n) + "…" : s);
+/* normalize a title/query for fuzzy matching + duplicate detection: lowercase, strip possessive 's, collapse non-alphanumerics to single spaces, trim. Shared by fuzzyTask + strategicSignals. */
+const normalize = (str) =>
+  String(str || "")
+    .toLowerCase()
+    .replace(/'s\b/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 
 /* ═══════════════ wizard + dragon sprites ═══════════════ */
 
@@ -2688,10 +2695,29 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
   };
 
   const fuzzyTask = (q) => {
-    const ql = q.toLowerCase().trim();
-    if (!ql) return null;
+    const nq = normalize(q);
+    if (!nq) return null;
     const open = itemsRef.current.filter((i) => i.status === "open");
-    return open.find((i) => i.title.toLowerCase() === ql) || open.find((i) => i.title.toLowerCase().includes(ql)) || open.find((i) => ql.includes(i.title.toLowerCase())) || null;
+    const hit =
+      open.find((i) => normalize(i.title) === nq) ||
+      open.find((i) => normalize(i.title).includes(nq)) ||
+      open.find((i) => nq.includes(normalize(i.title)));
+    if (hit) return hit;
+    /* word-overlap fallback for parent refs like "Kerstin's work" vs "Kerstin Rao work" */
+    const qWords = nq.split(" ").filter((w) => w.length >= 3);
+    if (!qWords.length) return null;
+    let best = null,
+      bestShared = 0;
+    for (const i of open) {
+      const tWords = new Set(normalize(i.title).split(" ").filter((w) => w.length >= 3));
+      const shared = qWords.filter((w) => tWords.has(w)).length;
+      if (shared > bestShared) {
+        bestShared = shared;
+        best = i;
+      }
+    }
+    if (best && bestShared >= 1 && bestShared / qWords.length >= 0.5) return best;
+    return null;
   };
   /* zero-mana command engine: executes common orders instantly, no AI required */
   const tryLocalCommand = (raw) => {
