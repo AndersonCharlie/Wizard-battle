@@ -955,7 +955,7 @@ function PressureBar({ p, color }) {
 
 /* ═══════════════ small bits ═══════════════ */
 
-const PTag = ({ p }) => <span className={`bfm-ptag p${p}`}>P{p}</span>;
+const PTag = ({ p }) => <span key={p} className={`bfm-ptag p${p}`}>P{p}</span>;
 function FrontChip({ front, onClick }) {
   if (!front) return null;
   return <button className="bfm-chip" onClick={onClick} style={{ borderColor: front.color, color: front.color }}>{front.name}</button>;
@@ -5509,6 +5509,19 @@ const CSS = `
 /* (14) Cauldron tier label — keyed remount on level-up pops the new tier text. */
 .bfm-cauldlbl { display: inline-block; animation: v26-tier-up var(--bfm-dur-beat, .4s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)) both; }
 @keyframes v26-tier-up { 0% { opacity: 0; transform: scale(.85); } 55% { opacity: 1; transform: scale(1.15); } 100% { opacity: 1; transform: scale(1); } }
+/* (5) Priority tag flip — keyed remount on priority change pops + tilts the new
+   PTag; P1 gets a brief red drop-shadow flash. Rests at identity, no shadow. */
+.bfm-ptag { display: inline-block; transform-origin: center; animation: v26-ptag-flip var(--bfm-dur-quick, .22s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)) both; }
+@keyframes v26-ptag-flip { 0% { opacity: 0; transform: scale(.7) rotate(-8deg); } 55% { opacity: 1; transform: scale(1.14) rotate(3deg); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+.bfm-ptag.p1 { animation: v26-ptag-flip-p1 var(--bfm-dur-quick, .22s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)) both; }
+@keyframes v26-ptag-flip-p1 {
+  0% { opacity: 0; transform: scale(.7) rotate(-8deg); filter: drop-shadow(0 0 0 rgba(214,69,22,0)); }
+  55% { opacity: 1; transform: scale(1.14) rotate(3deg); filter: drop-shadow(0 0 7px rgba(214,69,22,.8)); }
+  100% { opacity: 1; transform: scale(1) rotate(0); filter: drop-shadow(0 0 0 rgba(214,69,22,0)); }
+}
+/* (4) Segment toggle pop — when a toggle button gains .on it pops in place. */
+.bfm-toggle button.on { animation: v26-seg-pop var(--bfm-dur-quick, .22s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)) both; }
+@keyframes v26-seg-pop { 0% { transform: scale(.92); } 55% { transform: scale(1.05); } 100% { transform: scale(1); } }
 /* (10) First-move card arrival + left-accent sweep. Card rests at identity; the
    ::before sweep bar rests at opacity 0 (invisible after the one-shot). */
 @keyframes v26-firstmove-in { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
