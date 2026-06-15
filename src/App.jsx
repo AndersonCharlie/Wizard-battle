@@ -3254,7 +3254,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       return (
         <div key={f.id} className="bfm-card" style={{ borderLeft: `4px solid ${f.color}`, position: "relative" }}>
           <div className="bfm-fronthead">
-            <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+            <div className="bfm-fronthead-id">
               {c && (
                 <button className="bfm-creature knightseat" onClick={(e) => fightHit("knight", e.clientX, e.clientY, f)} title={`${c.name} — ${c.title} (click to spar)`}><KnightIdle color={f.color} size={68} tier={knightGear(f.id)} fancy={fancyIds.has(f.id)} /></button>
               )}
@@ -3278,7 +3278,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
                 {f.note && <div className="bfm-frontnote">{f.note}</div>}
               </div>
             </div>
-            <div style={{ display: "flex", gap: 6 }}>
+            <div className="bfm-fronthead-actions">
               <button className={`bfm-ghost ${padOpen === f.id ? "active" : ""}`} onClick={() => setPadOpen(padOpen === f.id ? null : f.id)}>{"\u{1F4DC}"} Notes{f.pad ? " \u2022" : ""}</button>
               <button className="bfm-ghost" onClick={() => setBrainFront(f.id)}>⚡ Brainstorm</button>
               <button className="bfm-ghost" onClick={() => newDraft({ frontId: f.id })}>+ Add</button>
@@ -4573,6 +4573,25 @@ const CSS = `
 .bfm-subchip { border: none; cursor: pointer; font-weight: 600; transition: transform .12s ease; }
 .bfm-subchip:hover { transform: scale(1.05); color: var(--bfm-wiz, ${WIZ}); }
 .bfm-subchip.open { color: var(--bfm-wiz, ${WIZ}); }
+
+/* design-r13-1: space / hierarchy / density pass. Additive overrides only — these
+   reference --bfm-sp-* tokens so spacing is consistent and tune-able in one place.
+   (1) the front header wraps cleanly on narrow widths: the title/identity block is
+   primary and the action buttons collapse into a group that wraps to its own line.
+   (2) the per-front knight gets a reserved column so it stays prominent/anchored
+   and never gets squeezed. (3) card padding + main gap routed to tokens.
+   (4) empty/done sections get a touch more breathing room. Layout only. */
+.bfm-fronthead { flex-wrap: wrap; row-gap: var(--bfm-sp-2, 8px); column-gap: var(--bfm-sp-3, 12px); }
+.bfm-fronthead-id { display: flex; gap: var(--bfm-sp-3, 12px); align-items: flex-start; flex: 1 1 240px; min-width: 0; }
+.bfm-fronthead-actions { display: flex; gap: var(--bfm-sp-2, 8px); flex-wrap: wrap; align-items: flex-start; margin-left: auto; }
+/* reserve a fixed, prominent knight column (Animator owns the motion; this owns the
+   space). 68px sprite + a little breathing room; never shrinks below this. */
+.bfm-fronthead .bfm-creature.knightseat { flex: 0 0 auto; min-width: 56px; display: flex; justify-content: center; }
+.bfm-main { gap: var(--bfm-sp-4, 16px); }
+/* desktop-only so the 640px phone rule (.bfm-card padding 12px 10px) still wins */
+@media (min-width: 641px) { .bfm-card { padding: var(--bfm-sp-4, 16px) calc(var(--bfm-sp-4, 16px) + 2px); } }
+.bfm-card .bfm-empty { padding: var(--bfm-sp-2, 8px) var(--bfm-sp-1, 4px); }
+.bfm-done summary { padding: var(--bfm-sp-2, 8px) 0 var(--bfm-sp-1, 4px); }
 
 /* ═══ v26 PRODUCTIVITY ═══ */
 /* Productivity tail fence: first-move card, dependency/blocked markers.
