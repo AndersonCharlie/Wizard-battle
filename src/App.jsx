@@ -406,18 +406,18 @@ const KnightSprite = React.memo(function KnightSprite({ color = "#8A66D6", size 
   return (
     <svg className={`knight ${pose}`} viewBox="0 0 26 28" width={size} height={Math.round(size * 1.05)} shapeRendering="crispEdges" style={{ overflow: "visible" }}>
       {hi && <rect className="kcape" x="2.6" y="12" width="4" height="11" fill={color} opacity="0.55" />}
-      <rect className="kplume" x="11" y="0" width="4" height="2" fill="#2A2F3A" />
+      <g className="kplume"><rect x="11" y="-1" width="1.6" height="3" fill="#1F232B" /><rect className="kplumef" x="10.2" y="-4" width="5.6" height="5" rx="2.4" fill={color} /><rect className="kplumef2" x="11.2" y="-5" width="3.4" height="4" rx="1.6" fill="#FFFFFF" opacity="0.45" /><rect x="10.6" y="0.4" width="4.8" height="1.4" fill="#2A2F3A" /></g>
       <rect x="5" y="2" width="16" height="11" fill={color} />
       <rect x="5" y="2" width="16" height="2.2" fill="#FFFFFF" opacity="0.35" />
       <path d="M10.6,2 L13,7.6 L15.4,2 Z" fill="#F2F4F8" />
       <rect className="kvisor" x="7.5" y="8.6" width="11" height="3.4" fill="#23272F" />
       <g className="keyes"><rect x="10" y="9.6" width="1.6" height="1.4" fill="#EAF2FF" /><rect x="14.4" y="9.6" width="1.6" height="1.4" fill="#EAF2FF" /></g>
-      <rect x="8" y="13" width="10" height="7" fill="#E9ECF2" />
+      <g className="kplate"><rect x="8" y="13" width="10" height="7" fill="#E9ECF2" /><rect x="8" y="13" width="10" height="2.6" fill="#D3D9E2" /><rect x="8" y="16.6" width="10" height="0.7" fill="#B8C0CC" /><rect className="ksheen" x="8.6" y="13" width="2.2" height="7" fill="#FFFFFF" opacity="0" /></g>
       <rect x="8" y="13" width="10" height="1.4" fill="#C9CFDA" />
       <rect x="12.2" y="14" width="1.8" height="5" fill={color} /><rect x="10.6" y="15.6" width="5" height="1.8" fill={color} />
       <rect x="6" y="13" width="2.4" height="2.6" fill="#AEB6C2" /><rect x="17.6" y="13" width="2.4" height="2.6" fill="#AEB6C2" />
       <rect x="5.6" y="15" width="2.6" height="4.6" fill="#9AA2B0" /><rect x="17.8" y="15" width="2.6" height="4.6" fill="#9AA2B0" />
-      {hi && <g className="kshield"><rect x="0.6" y="13.6" width="5.4" height="7.4" fill={color} /><rect x="0.6" y="13.6" width="5.4" height="1.4" fill="#F2F4F8" /><rect x="2.4" y="16" width="1.8" height="2.6" fill="#F2F4F8" /></g>}
+      {hi && <g className="kshield"><rect x="0.6" y="13.6" width="5.4" height="7.4" fill={color} /><rect x="0.6" y="13.6" width="5.4" height="1.4" fill="#F2F4F8" /><rect x="2.4" y="16" width="1.8" height="2.6" fill="#F2F4F8" /><path className="kemblem" d="M3.3,15.4 L4.6,17.3 L3.3,19.2 L2,17.3 Z" fill="#2A2F3A" opacity="0.85" /></g>}
       {fancy
         ? <g className="ksword fsword"><rect x="20.8" y="-1" width="3.6" height="15.4" fill="#EAF6FF" /><rect x="20.8" y="-1" width="1.3" height="15.4" fill="#9FD8FF" /><rect className="kgleam" x="20.8" y="-1" width="3.6" height="2.6" fill="#FFFFFF" /><rect x="18.8" y="13.4" width="7.4" height="2.2" fill="#FFD978" /><rect x="21.6" y="12.2" width="2" height="1.4" fill="#43D9C0" /><rect x="21.6" y="15.6" width="2" height="3.6" fill="#8A5C36" /><circle className="ftip" cx="22.6" cy="-1.5" r="1.5" fill="#BFefff" /></g>
         : <g className="ksword"><rect x="21.2" y="1" width="2.8" height="13.4" fill="#EDF0F5" /><rect x="21.2" y="1" width="1.1" height="13.4" fill="#C2C9D4" /><rect className="kgleam" x="21.2" y="1" width="2.8" height="2.4" fill="#FFFFFF" /><rect x="19.4" y="13.4" width="6.2" height="2" fill="#D9B36A" /><rect x="21.8" y="15.4" width="1.6" height="3.4" fill="#6B4426" /></g>}
@@ -430,6 +430,7 @@ const KnightSprite = React.memo(function KnightSprite({ color = "#8A66D6", size 
       {tier >= 2 && <g className="ktier2"><rect x="6.6" y="0.6" width="1.6" height="2" fill="#D9B36A" /><rect x="12.2" y="-0.6" width="1.6" height="2.6" fill="#D9B36A" /><rect x="17.8" y="0.6" width="1.6" height="2" fill="#D9B36A" /><rect x="5" y="2" width="16" height="11" fill="#FFD978" opacity="0.12" /></g>}
       <rect x="9" y="20" width="3.2" height="4.6" fill="#586070" /><rect x="13.8" y="20" width="3.2" height="4.6" fill="#586070" />
       <rect x="8" y="24.6" width="4.6" height="2.4" fill="#343A45" /><rect x="13.4" y="24.6" width="4.6" height="2.4" fill="#343A45" />
+      <g className="kimpact" opacity="0"><circle className="kimpring" cx="24" cy="6" r="2.4" fill="none" stroke="#FFF3C2" strokeWidth="0.9" /><rect x="23.5" y="1.6" width="1" height="3" fill="#FFEFAF" /><rect x="26" y="5.5" width="3" height="1" fill="#FFEFAF" /><rect x="23.5" y="7.5" width="1" height="3" fill="#FFEFAF" /><rect x="19" y="5.5" width="3" height="1" fill="#FFEFAF" /></g>
     </svg>
   );
 });
