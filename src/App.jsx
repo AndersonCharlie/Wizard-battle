@@ -1789,6 +1789,7 @@ export default function BattleFrontManager() {
   /* fx / agent / modes */
   const [fx, setFx] = useState([]);
   const fxId = useRef(0);
+  const fxTimers = useRef(new Set()); // S6-A: live fx-expiry timer ids, cleared on unmount (no setState after teardown)
   const [burning, setBurning] = useState(() => new Set());
   const [spawned, setSpawned] = useState(() => new Set());
   const [scorched, setScorched] = useState(() => new Set());
@@ -1883,11 +1884,16 @@ export default function BattleFrontManager() {
   }, [momentum, loaded]);
 
   /* ═══ fx engine ═══ */
+  const MAX_FX = 80; // S6-A: drop-oldest cap so burst-heavy beats (luckShower/meteorClear/S3 flares) bound concurrent .bfm-* nodes; dropped entries' expiry timers fire a harmless no-op filter.
   const addFx = (entry, ttl) => {
-    const id = ++fxId.current;
-    setFx((p) => [...p, { id, ...entry }]);
-    setTimeout(() => setFx((p) => p.filter((f) => f.id !== id)), ttl);
+    const id = ++fxId.current; // load-bearing: render keys on f.id (3485)
+    setFx((p) => { const next = [...p, { id, ...entry }]; return next.length > MAX_FX ? next.slice(next.length - MAX_FX) : next; });
+    const t = setTimeout(() => { fxTimers.current.delete(t); setFx((p) => p.filter((f) => f.id !== id)); }, ttl);
+    fxTimers.current.add(t);
   };
+  // S6-A: clear any pending fx-expiry timers on unmount so they can't setState after teardown (precedent: R12 @2361).
+  // NOTE (S6-A4): this covers ONLY fx-expiry timers; burnThen/markSpawned/ceremony/say/scorched timers are out of scope this round.
+  useEffect(() => () => { fxTimers.current.forEach((t) => clearTimeout(t)); fxTimers.current.clear(); }, []);
   const activeWizEl = () => focusWizRef.current || warWizRef.current || recWizRef.current || wizRef.current;
   const wizOrigin = () => {
     const r = activeWizEl()?.getBoundingClientRect();
@@ -2118,7 +2124,7 @@ export default function BattleFrontManager() {
       for (let k = 0; k < n; k++) setTimeout(() => meteorAt(rand(w * 0.25, w * 0.85), rand(140, hgt * 0.55)), k * 240);
       await sleep(700);
     }
-    burnThen(ids, () => setItems((p) => p.filter((it) => !ids.includes(it.id))), 55);
+    burnThen(ids, () => removeItems(ids), 55);
     await sleep(500 + ids.length * 55);
   };
 
@@ -2478,7 +2484,13 @@ export default function BattleFrontManager() {
     }
     setModal(null);
   };
-  const deleteItem = (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "item", 24)}'`); setModal(null); blastDelete(id, () => setItems((p) => p.filter((i) => i.id !== id))); say(`Burned to ash. Say "undo" to bring it back.`, 4500); };
+  // S6-B: THE single delete seam. Drops the item AND any one-level subtasks (parentId===id),
+  // fixing the orphaned-subtask bug across every delete path (deleteItem / tryLocalCommand /
+  // rowProps.onDelete / war-room / multi-id applyActions). One-level model confirmed (canAddSub @930).
+  // Undo is child-safe — pushUndo snapshots the full items array. Future cull motion routes through here.
+  const removeItem = (id) => setItems((p) => p.filter((i) => i.id !== id && i.parentId !== id));
+  const removeItems = (ids) => { const set = new Set(ids); setItems((p) => p.filter((i) => !set.has(i.id) && !set.has(i.parentId))); };
+  const deleteItem = (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "item", 24)}'`); setModal(null); blastDelete(id, () => removeItem(id)); say(`Burned to ash. Say "undo" to bring it back.`, 4500); };
   const newDraft = (over = {}) => {
     // design-r5-2: with zero fronts a task would get frontId:undefined. Steer the
     // user to forge a front first instead of opening a broken modal.
@@ -2960,7 +2972,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       if (a.type === "reopen" && a.ids?.length) setItems((p) => p.map((it) => (a.ids.includes(it.id) ? { ...it, status: "open", completedAt: null } : it)));
       if (a.type === "delete" && a.ids?.length) {
         for (const id of a.ids) { throwAtItem(id, () => {}); await sleep(220); }
-        burnThen(a.ids, () => setItems((p) => p.filter((it) => !a.ids.includes(it.id))), 80);
+        burnThen(a.ids, () => removeItems(a.ids), 80);
         await sleep(500);
       }
       if (a.type === "clear_tasks") {
@@ -3047,7 +3059,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
     }
     if (m.startsWith("delete ") || m.startsWith("remove ")) {
       const it = fuzzyTask(m.replace(/^(delete|remove)\s+/, ""));
-      if (it) { pushUndo(`delete '${short(it.title, 24)}'`); blastDelete(it.id, () => setItems((p) => p.filter((x) => x.id !== it.id))); say(`'${short(it.title, 28)}' incinerated. Say "undo" to resurrect it.`, 6000); return true; }
+      if (it) { pushUndo(`delete '${short(it.title, 24)}'`); blastDelete(it.id, () => removeItem(it.id)); say(`'${short(it.title, 28)}' incinerated. Say "undo" to resurrect it.`, 6000); return true; }
     }
     // prod-4: reschedule — "move/reschedule/due <when> <task>" or "<task> by <when>"
     if (m.startsWith("move ") || m.startsWith("reschedule ") || m.startsWith("due ") || / \bby\b /.test(` ${m} `)) {
@@ -3186,7 +3198,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
     setItems((p) => [...p, { id: uid(), parentId, frontId: parent.frontId, type: "task", title, priority: 3, status: "open", createdAt: Date.now() }]);
     setExpandedSubs((prev) => { const n = new Set(prev); n.add(parentId); return n; });
   };
-  const rowProps = { onToggle: toggle, onEdit: (it) => setModal({ ...it }), onSnooze: snooze, onGcal: (it) => gcalPush(it), onAddSub: addSubInline, onDelete: (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "task", 24)}'`); blastDelete(id, () => setItems((p) => p.filter((x) => x.id !== id))); say(`Incinerated. Say "undo" to bring it back.`, 4500); }, onFront: (fid) => { setView("fronts"); setActiveFront(fid); } };
+  const rowProps = { onToggle: toggle, onEdit: (it) => setModal({ ...it }), onSnooze: snooze, onGcal: (it) => gcalPush(it), onAddSub: addSubInline, onDelete: (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "task", 24)}'`); blastDelete(id, () => removeItem(id)); say(`Incinerated. Say "undo" to bring it back.`, 4500); }, onFront: (fid) => { setView("fronts"); setActiveFront(fid); } };
   const rowExtras = (it) => ({ burning: burning.has(it.id), spawned: spawned.has(it.id), scorched: scorched.has(it.id), levitating: levitating.has(it.id), subCount: items.filter((x) => x.parentId === it.id && x.status === "open").length, subTotal: items.filter((x) => x.parentId === it.id).length });
   // design-r3-2: render a parent row, and when expanded, its child subtasks
   // indented beneath it (TaskRow isSub). The subTotal chip caret toggles expand.
@@ -3598,7 +3610,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
                     <button className="bfm-optchip war" onClick={() => warComplete(it.id)}>✓</button>
                     <button className="bfm-optchip war" onClick={() => warCyclePriority(it.id)}>P{it.priority}</button>
                     <button className="bfm-optchip war" onClick={() => snooze(it.id)}>→1d</button>
-                    <button className="bfm-optchip war danger" onClick={() => { burnThen([it.id], () => setItems((p) => p.filter((x) => x.id !== it.id))); }}>🗑</button>
+                    <button className="bfm-optchip war danger" onClick={() => { burnThen([it.id], () => removeItem(it.id)); }}>🗑</button>
                   </span>
                 </div>
               ))}
@@ -3881,7 +3893,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
         allItems={items}
         subs={modal.id ? items.filter((x) => x.parentId === modal.id) : []}
         onQuickSub={(t) => { setItems((p) => [...p, { id: uid(), parentId: modal.id, frontId: modal.frontId, type: "task", title: t, priority: 3, status: "open", createdAt: Date.now() }]); }}
-        onToggleSub={toggle} onOpenSub={(x) => setModal({ ...x })} onDeleteSub={(id) => { pushUndo("delete subtask"); setItems((p) => p.filter((x) => x.id !== id && x.parentId !== id)); }} />}
+        onToggleSub={toggle} onOpenSub={(x) => setModal({ ...x })} onDeleteSub={(id) => { pushUndo("delete subtask"); removeItem(id); }} />}
       {frontsModal && <FrontsModal fronts={fronts} onChange={setFronts} onClose={() => setFrontsModal(false)} itemsByFront={itemsByFront} onDeleteFront={deleteFront} />}
       {frontModal && <FrontNameModal
         mode={frontModal.mode}
