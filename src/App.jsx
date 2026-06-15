@@ -1971,6 +1971,14 @@ export default function BattleFrontManager() {
       addFx({ kind: "pop", x, y, dx: Math.cos(a) * d, dy: Math.sin(a) * d - 20, hue: Math.random() < 0.5 ? "#FFC65A" : "#B79CE8", ch: Math.random() < 0.5 ? "✦" : "✧" }, 850);
     }
   };
+  // fx-2: tiny warm ember spray on fire impacts (reuses the pop fx with flame hues).
+  const emberSpray = (x, y, n = 6) => {
+    if (reduced) return;
+    for (let i = 0; i < n; i++) {
+      const a = rand(-Math.PI * 0.85, -Math.PI * 0.15), d = rand(22, 58);
+      addFx({ kind: "pop", x, y, dx: Math.cos(a) * d, dy: Math.sin(a) * d - 14, hue: pick(["#FF8C2B", "#FFC65A", "#FFF3C2"]), ch: Math.random() < 0.5 ? "✦" : "•" }, 760);
+    }
+  };
   const luckShower = () => {
     if (reduced) return;
     const w = window.innerWidth || 800;
@@ -1983,7 +1991,7 @@ export default function BattleFrontManager() {
     const { x, y } = originOverride || wizOrigin();
     addFx({ kind: "ball", x, y, dx: tx - x, dy: ty - y }, 540);
     if (!agentBusyRef.current) flashMood("cast", 550);
-    setTimeout(() => { addFx({ kind: "boom", x: tx, y: ty }, 700); onImpact && onImpact(); }, 510);
+    setTimeout(() => { addFx({ kind: "boom", x: tx, y: ty }, 700); emberSpray(tx, ty, 5); onImpact && onImpact(); }, 510);
   };
   const throwAtItem = (iid, onImpact) => {
     const el = document.querySelector(`[data-iid="${iid}"]`);
@@ -1994,7 +2002,7 @@ export default function BattleFrontManager() {
   };
   const meteorAt = (tx, ty) => {
     addFx({ kind: "meteor", x: tx, y: ty }, 780);
-    setTimeout(() => { addFx({ kind: "boom", x: tx, y: ty, big: true }, 750); shake(); }, 680);
+    setTimeout(() => { addFx({ kind: "boom", x: tx, y: ty, big: true }, 750); emberSpray(tx, ty, 8); shake(); }, 680);
   };
   const conjureAt = (x, y) => addFx({ kind: "conjure", x, y }, 1000);
   const dragonFly = () => {
@@ -3586,8 +3594,8 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
         {fx.map((f) => {
           if (f.kind === "ball") return <div key={f.id} className="bfm-ball" style={{ left: f.x, top: f.y, "--dx": f.dx + "px", "--dy": f.dy + "px" }}><i className="bfm-ball-trail" /><i className="bfm-ball-core" /></div>;
           if (f.kind === "bolt") return <div key={f.id} className="bfm-bolt" style={{ left: f.x, top: f.y, "--dx": f.dx + "px", "--dy": f.dy + "px" }} />;
-          if (f.kind === "boom") return <div key={f.id} className={`bfm-boom ${f.big ? "big" : ""}`} style={{ left: f.x, top: f.y }} />;
-          if (f.kind === "boomdark") return <div key={f.id} className="bfm-boom dark" style={{ left: f.x, top: f.y }} />;
+          if (f.kind === "boom") return <div key={f.id} className={`bfm-boom ${f.big ? "big" : ""}`} style={{ left: f.x, top: f.y }}><i className="bfm-boom-flash" /><i className="bfm-boom-ring" /><i className="bfm-boom-ring r2" /></div>;
+          if (f.kind === "boomdark") return <div key={f.id} className="bfm-boom dark" style={{ left: f.x, top: f.y }}><i className="bfm-boom-flash" /><i className="bfm-boom-ring" /><i className="bfm-boom-ring r2" /></div>;
           if (f.kind === "shield") return <div key={f.id} className="bfm-shield" style={{ left: f.x, top: f.y }} />;
           if (f.kind === "vial") return <div key={f.id} className="bfm-vial" style={{ left: f.x, top: f.y, "--dx": f.dx + "px", "--dy": f.dy + "px" }} />;
           if (f.kind === "star") return <span key={f.id} className="bfm-star" style={{ left: f.x, top: f.y, "--dy": f.dy + "px", color: f.hue }}>{f.ch}</span>;
@@ -4217,9 +4225,19 @@ const CSS = `
 @keyframes fxthrow { 0% { transform: translate(0,0) scale(.7); } 100% { transform: translate(var(--dx), var(--dy)) scale(.95); } }
 .bfm-bolt { position: absolute; width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #E8D6FF, #9B6BE8 45%, #5B3FA8 80%, #2A1A52); box-shadow: 0 0 16px 5px rgba(123,79,224,.6); animation: fxbolt .7s linear forwards; }
 @keyframes fxbolt { 0% { transform: translate(0,0) scale(.8); } 100% { transform: translate(var(--dx), var(--dy)) scale(1); } }
-.bfm-boom { position: absolute; width: 16px; height: 16px; margin: -8px; border-radius: 50%; border: 3px solid #FF8C2B; animation: fxboom .55s ease-out forwards; }
-.bfm-boom.big { width: 26px; height: 26px; margin: -13px; border-width: 5px; animation-name: fxboombig; }
-.bfm-boom.dark { border-color: #9B6BE8; animation-name: fxboomdark; }
+/* fx-2: layered fire impact. The wrapper is a 0-size anchor (no animation of its
+   own) carrying a heat-glow drop-shadow + per-variant color vars; children are the
+   white-hot flash + two staggered shockwave rings. .big scales up the burst; .dark
+   recolors to arcane violet. transform/opacity/border-color + filter:drop-shadow
+   only. The legacy fxboom* keyframes are kept below for back-compat. */
+.bfm-boom { position: absolute; width: 0; height: 0; --bcol: #FF8C2B; --bglow: rgba(255,140,43,.8); --bmax: 3.6; filter: drop-shadow(0 0 9px var(--bglow)); }
+.bfm-boom.big { --bmax: 4.6; }
+.bfm-boom.dark { --bcol: #9B6BE8; --bglow: rgba(123,79,224,.75); --bmax: 3.2; }
+.bfm-boom-flash { position: absolute; left: 0; top: 0; width: 30px; height: 30px; margin: -15px; border-radius: 50%; background: radial-gradient(circle, #FFF6D0 0%, #FFE0A0 40%, rgba(255,198,90,.5) 66%, transparent 78%); transform: scale(.2); animation: v26-fxflash .24s ease-out forwards; }
+.bfm-boom.big .bfm-boom-flash { width: 46px; height: 46px; margin: -23px; }
+.bfm-boom-ring { position: absolute; left: 0; top: 0; width: 16px; height: 16px; margin: -8px; border-radius: 50%; border: 3px solid var(--bcol); transform: scale(.4); animation: v26-fxshock .55s ease-out forwards; }
+.bfm-boom.big .bfm-boom-ring { width: 26px; height: 26px; margin: -13px; border-width: 5px; }
+.bfm-boom-ring.r2 { animation: v26-fxshock2 .62s ease-out .07s forwards; opacity: 0; }
 @keyframes fxboom { 0% { transform: scale(.4); opacity: 1; box-shadow: 0 0 18px 6px rgba(255,140,43,.7); } 100% { transform: scale(3.6); opacity: 0; } }
 @keyframes fxboombig { 0% { transform: scale(.4); opacity: 1; box-shadow: 0 0 30px 12px rgba(255,140,43,.8); } 100% { transform: scale(4.6); opacity: 0; } }
 @keyframes fxboomdark { 0% { transform: scale(.4); opacity: 1; box-shadow: 0 0 18px 6px rgba(123,79,224,.7); } 100% { transform: scale(3.2); opacity: 0; } }
@@ -5242,6 +5260,14 @@ const CSS = `
 /* fx-6 reuses v26-fxflicker (head pulse for meteor/star/pop). */
 @keyframes v26-fxflicker { 0% { transform: scale(1); } 100% { transform: scale(1.14); } }
 @keyframes v26-fxtrailfade { 0% { opacity: 0; transform: scaleX(.4); } 25% { opacity: .9; } 100% { opacity: 0; transform: scaleX(1.25); } }
+
+/* fx-2: impact burst layers. Flash = white-hot core that pops then collapses; ring
+   = bright fast shockwave; r2 = a delayed, larger, dimmer wave for depth (scales to
+   the per-variant --bmax). transform/opacity only; reduced-motion blanket (4076)
+   strips them and the boom paths are reduced-gated at their call sites. */
+@keyframes v26-fxflash { 0% { transform: scale(.2); opacity: 1; } 60% { transform: scale(1.6); opacity: .9; } 100% { transform: scale(1.2); opacity: 0; } }
+@keyframes v26-fxshock { 0% { transform: scale(.4); opacity: 1; border-color: #FFF3C2; } 100% { transform: scale(var(--bmax, 3.6)); opacity: 0; border-color: var(--bcol, #FF8C2B); } }
+@keyframes v26-fxshock2 { 0% { transform: scale(.5); opacity: 0; } 18% { opacity: .55; } 100% { transform: scale(calc(var(--bmax, 3.6) * 1.18)); opacity: 0; } }
 `;
 
 
