@@ -1844,9 +1844,25 @@ export default function BattleFrontManager() {
   const reduced = reducedMo || prefs.fxLevel === "min";
   const overlayActive = () => !!(focusRef.current || warRef.current || recoveryRef.current);
 
+  // WT-2: token-aware transcript trim. Keeps the most recent turns within an approximate token
+  // budget (chars/4 heuristic) instead of a fixed count, so longer chats keep more context and
+  // short chats are not needlessly truncated. Preserves order (oldest dropped first).
+  const trimTranscript = (turns, budget = 3500) => {
+    let total = 0;
+    const kept = [];
+    for (let i = turns.length - 1; i >= 0; i--) {
+      const t = turns[i];
+      const cost = Math.ceil(String(t && t.content || "").length / 4) + 4;
+      if (kept.length && total + cost > budget) break;
+      total += cost;
+      kept.unshift(t);
+    }
+    return kept;
+  };
   const say = (text, ms) => {
     if (!text) return;
-    msgLog.current = [...msgLog.current, text].slice(-8);
+    // WT-2: role-tagged ledger entries (was bare strings). Cap raised to fit both roles.
+    msgLog.current = [...msgLog.current, { role: "wizard", text }].slice(-14);
     if (prefsRef.current.mute) return;
     const dur = Math.max(6500, ms || Math.min(26000, 5200 + text.split(/\s+/).length * 320));
     setBubble({ text });
@@ -3168,12 +3184,15 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
     if (!msg || assistBusy) return;
     if (!internal && tryLocalCommand(msg)) { if (assistRef.current) assistRef.current.value = ""; return; }
     if (!internal && assistRef.current) assistRef.current.value = "";
+    // WT-2: surface the user's prompt in the visible ledger (skip internal probes so war-question
+    // / internal turns don't clutter it). Wizard replies are added by say() below.
+    if (!internal) msgLog.current = [...msgLog.current, { role: "user", text: msg }].slice(-14);
     setAssistBusy(true); setWizMood("think"); setClarify(null); setConfirmBox(null);
-    transcript.current = [...transcript.current, { role: "user", content: msg }].slice(-16);
+    transcript.current = trimTranscript([...transcript.current, { role: "user", content: msg }]);
     try {
       const raw = await callClaude(transcript.current, assistSystem());
       const parsed = parseJSON(raw);
-      transcript.current = [...transcript.current, { role: "assistant", content: raw }].slice(-16);
+      transcript.current = trimTranscript([...transcript.current, { role: "assistant", content: raw }]);
       saveKey("bfm-chatmem", transcript.current);
       if (parsed.clarify && parsed.clarify.question) {
         setClarify({ question: parsed.clarify.question, options: (parsed.clarify.options || []).slice(0, 4) });
@@ -3912,7 +3931,16 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
               <div className="bfm-logpanel" onClick={(e) => e.stopPropagation()}>
                 <div className="bfm-loghead">WIZARD'S LEDGER</div>
                 {msgLog.current.length === 0 && <div className="bfm-logline" style={{ opacity: .6 }}>Silence. For now.</div>}
-                {[...msgLog.current].reverse().map((m, i) => <div key={i} className="bfm-logline">{m}</div>)}
+                {[...msgLog.current].reverse().map((m, i) => {
+                  const txt = typeof m === "string" ? m : m.text;
+                  const role = typeof m === "string" ? "wizard" : (m.role || "wizard");
+                  return (
+                    <div key={i} className={`bfm-logline role-${role}`}>
+                      <span className="bfm-logrole">{role === "user" ? "You" : "🧙"}</span>
+                      <span className="bfm-logtext">{txt}</span>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -4363,7 +4391,12 @@ const CSS = `
 .bfm-logbtn:hover { background: ${FIELD}; }
 .bfm-logpanel { position: absolute; bottom: 108%; left: 0; width: 300px; background: #fff; border: 1px solid ${LINE}; border-radius: 12px; padding: 10px 13px; box-shadow: 0 8px 24px rgba(26,33,41,.18); z-index: 8; max-height: 250px; overflow-y: auto; cursor: default; }
 .bfm-loghead { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 12.5px; letter-spacing: .16em; color: #8B948E; margin-bottom: 6px; }
-.bfm-logline { font-size: 13px; padding: 5px 0; border-bottom: 1px solid #EFF2EE; line-height: 1.35; }
+.bfm-logline { font-size: 13px; padding: 5px 0; border-bottom: 1px solid #EFF2EE; line-height: 1.35; display: flex; gap: 7px; align-items: flex-start; }
+.bfm-logrole { flex-shrink: 0; font-size: 10px; font-weight: 700; letter-spacing: .04em; line-height: 1.7; min-width: 26px; text-align: center; border-radius: 6px; padding: 0 4px; }
+.bfm-logline.role-user .bfm-logrole { background: ${FIELD}; color: #6B7570; }
+.bfm-logline.role-wizard .bfm-logrole { background: transparent; }
+.bfm-logline.role-user .bfm-logtext { color: #4A554F; }
+.bfm-logtext { flex: 1; }
 .bfm-logline:last-child { border-bottom: none; }
 
 .bfm-gcalbar { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #6B7470; font-family: ui-monospace, monospace; margin-bottom: 10px; flex-wrap: wrap; }
