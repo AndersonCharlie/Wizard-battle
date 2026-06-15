@@ -859,6 +859,15 @@ function Wizard({ mood, size = 92 }) {
       <path d="M86,78 Q100,66 108,54" stroke={"url(#" + gid + "r)"} strokeWidth="11.5" strokeLinecap="round" fill="none" />
       <circle cx="25" cy="68" r="6" fill="#F2C49B" />
       <circle cx="109" cy="53" r="6" fill="#F2C49B" />
+      {/* wizx: sleeve cuffs (deep-robe band where sleeve meets wrist) + a soft front robe-fold highlight. Static detail, no animation. */}
+      <g className="wcuff">
+        <path d="M30,72 Q25,67 22,63" stroke="#3E2C73" strokeWidth="13" strokeLinecap="round" fill="none" />
+        <path d="M30,72 Q25,67 22,63" stroke="#7B5BC4" strokeWidth="2.4" strokeLinecap="round" fill="none" opacity="0.55" />
+        <path d="M104,57 Q108,52 111,48" stroke="#3E2C73" strokeWidth="13" strokeLinecap="round" fill="none" />
+        <path d="M104,57 Q108,52 111,48" stroke="#7B5BC4" strokeWidth="2.4" strokeLinecap="round" fill="none" opacity="0.55" />
+      </g>
+      <path className="wfold" d="M70,62 Q66,98 60,136" stroke="#8A66D6" strokeWidth="1.8" strokeLinecap="round" fill="none" opacity="0.4" />
+      <path className="wfold" d="M78,70 Q82,100 90,134" stroke="#3E2C73" strokeWidth="2.2" strokeLinecap="round" fill="none" opacity="0.45" />
       {/* living fireball: layered flames + rising embers */}
       <g className="fire" filter={"url(#" + gid + "g)"}>
         <path className="fl1" d="M115,28 Q124,38 123,46 Q123,56 115,57 Q107,56 107,46 Q106,38 115,28" fill={"url(#" + gid + "f)"} />
@@ -889,6 +898,14 @@ function Wizard({ mood, size = 92 }) {
       <circle cx="70.5" cy="47" r="3.4" fill="#E8A87C" />
       {/* hat with curl + charm */}
       <path d="M70,3 Q82,-1 80,9 Q77,16 88,33 L47,34 Q62,16 70,3" fill={"url(#" + gid + "h)"} />
+      {/* wizx: transient 'cast' flourishes — rest hidden (opacity 0), animated once by .wiz.cast rules. */}
+      <path className="wizx-sweep" d="M100,60 Q120,52 132,40 Q126,62 110,74 Q104,70 100,60" fill="#7B5BC4" opacity="0" />
+      <g className="wizx-hatburst" opacity="0" stroke="#FFF6D0" strokeWidth="1.5" strokeLinecap="round">
+        <line x1="79" y1="-2" x2="79" y2="14" />
+        <line x1="71" y1="6" x2="87" y2="6" />
+        <line x1="73.5" y1="0.5" x2="84.5" y2="11.5" />
+        <line x1="73.5" y1="11.5" x2="84.5" y2="0.5" />
+      </g>
       <circle className="hatstar" cx="79" cy="6" r="2.6" fill="#FFC65A" filter={"url(#" + gid + "g)"} />
       <rect x="49" y="28.5" width="42" height="6.5" rx="2" fill="#3E2C73" />
       <rect x="66" y="28" width="8" height="7.5" rx="1.5" fill="#D9B36A" />
