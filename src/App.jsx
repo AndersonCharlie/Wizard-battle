@@ -2671,14 +2671,16 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
         say(`A new front rises: ${nf.name}. ${CREATURES[ck].name} answers the call!`, 6500);
       }
       if (a.type === "create" && Array.isArray(a.items)) {
-        a.items.forEach((x) => { if (x.subtask_of) { const pp = fuzzyTask(String(x.subtask_of)); if (pp) x.parentId = pp.id; delete x.subtask_of; } });
+        a.items.forEach((x) => { if (x.subtask_of) { const pp = fuzzyTask(String(x.subtask_of)); if (pp) { x.parentId = pp.id; x._parentFront = pp.frontId; } delete x.subtask_of; } });
         const wr = warRef.current;
         const valid = a.items.filter((x) => x.title).map((x) => ({
           id: uid(),
-          frontId: fMap[x.frontId] ? x.frontId : (wr ? wr.queue[wr.idx] : fronts[0]?.id),
+          frontId: x._parentFront || (fMap[x.frontId] ? x.frontId : (wr ? wr.queue[wr.idx] : fronts[0]?.id)),
           type: x.type === "event" ? "event" : "task",
-          title: x.title, notes: x.notes || "", priority: [1, 2, 3].includes(x.priority) ? x.priority : 2,
+          title: x.title, notes: x.notes || "", priority: x.parentId ? ([1, 2, 3].includes(x.priority) ? x.priority : 3) : ([1, 2, 3].includes(x.priority) ? x.priority : 2),
           due: x.due || null, time: x.time || null, estMin: x.estMin || null,
+          recurrence: ["daily", "weekly", "weekdays", "monthly"].includes(x.recurrence) ? x.recurrence : "none",
+          parentId: x.parentId || null,
           gcal: x.type === "event" ? !!x.gcal : false,
           status: "open", createdAt: Date.now(), aiRank: null, aiNote: null,
         }));
