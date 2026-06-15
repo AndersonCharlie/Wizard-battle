@@ -3960,9 +3960,14 @@ const darkCSS = (P) => `
 .bfm-subrow { border-color: ${P.line}; }
 .bfm-subcheck { border-color: ${P.line}; color: ${P.ink}; }
 `;
+/* design-2: parchment promoted into THEMES with its current light palette + a
+   12th `wiz` key on ALL FOUR P objects. parchment.css stays "" so its render
+   path is unchanged (base CSS already paints the light theme); the p field is
+   informational/token-parity only. The wiz key is consumed by design-4 in
+   darkCSS — adding it here is render-neutral until then. */
 const THEMES = {
-  parchment: { css: "" },
-  midnight: { css: darkCSS({ bg: "#141921", panel: "#1C232E", panel2: "#27303C", line: "#2C3642", soft: "#222A35", ink: "#E6EAF0", sub: "#9AA8B7", faint: "#6E7B89", accent: "#6FA8DC", btn: "#E6EAF0", btnInk: "#141921" }) },
-  ember: { css: darkCSS({ bg: "#191210", panel: "#231A15", panel2: "#2F2119", line: "#3C2D22", soft: "#2A1F18", ink: "#F2E8E0", sub: "#C2A78F", faint: "#8A7361", accent: "#FF8C2B", btn: "#D64516", btnInk: "#FFFFFF" }) },
-  arcane: { css: darkCSS({ bg: "#15121F", panel: "#1E1930", panel2: "#2A2245", line: "#372D55", soft: "#241D3A", ink: "#EAE4F5", sub: "#AB9ECB", faint: "#7C6FA0", accent: "#9B6BE8", btn: "#6B4FA0", btnInk: "#FFFFFF" }) },
+  parchment: { css: "", p: { bg: FIELD, panel: "#FFFFFF", panel2: "#E7EDF3", line: LINE, soft: "#EFF2EE", ink: INK, sub: "#6B7470", faint: "#8B948E", accent: SIGNAL, btn: INK, btnInk: "#FFFFFF", wiz: "#5B3FA8" } },
+  midnight: { css: darkCSS({ bg: "#141921", panel: "#1C232E", panel2: "#27303C", line: "#2C3642", soft: "#222A35", ink: "#E6EAF0", sub: "#9AA8B7", faint: "#6E7B89", accent: "#6FA8DC", btn: "#E6EAF0", btnInk: "#141921", wiz: "#9B86E0" }) },
+  ember: { css: darkCSS({ bg: "#191210", panel: "#231A15", panel2: "#2F2119", line: "#3C2D22", soft: "#2A1F18", ink: "#F2E8E0", sub: "#C2A78F", faint: "#8A7361", accent: "#FF8C2B", btn: "#D64516", btnInk: "#FFFFFF", wiz: "#B98AE0" }) },
+  arcane: { css: darkCSS({ bg: "#15121F", panel: "#1E1930", panel2: "#2A2245", line: "#372D55", soft: "#241D3A", ink: "#EAE4F5", sub: "#AB9ECB", faint: "#7C6FA0", accent: "#9B6BE8", btn: "#6B4FA0", btnInk: "#FFFFFF", wiz: "#B79BF0" }) },
 };
