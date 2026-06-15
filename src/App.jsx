@@ -1090,9 +1090,8 @@ function ItemModal({ draft, fronts, onSave, onDelete, onClose, onFocus, subs = [
 
 /* ═══════════════ fronts manager ═══════════════ */
 
-function FrontsModal({ fronts, onChange, onClose, itemsByFront }) {
+function FrontsModal({ fronts, onChange, onClose, itemsByFront, onDeleteFront }) {
   const [name, setName] = useState("");
-  const [warn, setWarn] = useState(null);
   const rename = (id, v) => onChange(fronts.map((f) => (f.id === id ? { ...f, name: v } : f)));
   const recolor = (id) => onChange(fronts.map((f) => {
     if (f.id !== id) return f;
@@ -1104,10 +1103,9 @@ function FrontsModal({ fronts, onChange, onClose, itemsByFront }) {
     const i = CREATURE_KEYS.indexOf(f.creature || CREATURE_KEYS[0]);
     return { ...f, creature: CREATURE_KEYS[(i + 1) % CREATURE_KEYS.length] };
   }));
-  const remove = (id) => {
-    if ((itemsByFront[id] || 0) > 0) { setWarn(id); setTimeout(() => setWarn((w) => (w === id ? null : w)), 3000); return; }
-    onChange(fronts.filter((f) => f.id !== id));
-  };
+  // r3(#3): route ✕ through the shared deleteFront flow (move-then-delete) instead of silently
+  // refusing non-empty fronts. Falls back to a direct removal only if no handler was passed.
+  const remove = (id) => { if (onDeleteFront) onDeleteFront(id); else onChange(fronts.filter((f) => f.id !== id)); };
   const add = () => {
     if (!name.trim()) return;
     onChange([...fronts, { id: uid(), name: name.trim(), color: FRONT_COLORS[fronts.length % FRONT_COLORS.length], creature: CREATURE_KEYS[fronts.length % CREATURE_KEYS.length], note: "", order: fronts.length }]);
@@ -1126,17 +1124,15 @@ function FrontsModal({ fronts, onChange, onClose, itemsByFront }) {
         <div className="bfm-modalhead" id="bfm-frontsmodal-head">Battle fronts</div>
         <div className="bfm-empty" style={{ paddingTop: 0 }}>Tap the creature to change a front's sidekick; tap the swatch to recolor.</div>
         {fronts.map((f) => (
-          <React.Fragment key={f.id}>
-            <div className="bfm-frontedit">
-              <button className="bfm-creaturepick" onClick={() => recreature(f.id)} title={CREATURES[f.creature]?.name || "Assign knight"}><KnightSprite color={f.color} size={18} detail="low" /></button>
-              <button className="bfm-swatch" style={{ background: f.color }} onClick={() => recolor(f.id)} title="Cycle color" />
-              <input className="bfm-input" value={f.name} onChange={(e) => rename(f.id, e.target.value)} />
-              <button className="bfm-ghost" onClick={() => move(f.id, -1)}>↑</button>
-              <button className="bfm-ghost" onClick={() => move(f.id, 1)}>↓</button>
-              <button className="bfm-ghost danger" onClick={() => remove(f.id)}>✕</button>
-            </div>
-            {warn === f.id && <div className="bfm-connsub" style={{ color: SIGNAL, marginTop: -4 }}>Move or delete this front's items first.</div>}
-          </React.Fragment>
+          <div className="bfm-frontedit" key={f.id}>
+            <button className="bfm-creaturepick" onClick={() => recreature(f.id)} title={CREATURES[f.creature]?.name || "Assign knight"}><KnightSprite color={f.color} size={18} detail="low" /></button>
+            <button className="bfm-swatch" style={{ background: f.color }} onClick={() => recolor(f.id)} title="Cycle color" />
+            <input className="bfm-input" value={f.name} onChange={(e) => rename(f.id, e.target.value)} />
+            <button className="bfm-ghost" onClick={() => move(f.id, -1)}>↑</button>
+            <button className="bfm-ghost" onClick={() => move(f.id, 1)}>↓</button>
+            {/* r3(#3): ✕ now routes through the shared move-then-delete flow instead of silently blocking non-empty fronts. */}
+            <button className="bfm-ghost danger" title="Delete front" onClick={() => remove(f.id)}>✕</button>
+          </div>
         ))}
         <div className="bfm-frontedit">
           <input className="bfm-input" placeholder="New front name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
@@ -1168,6 +1164,46 @@ function FrontNameModal({ mode, initial, onCommit, onClose }) {
         <div className="bfm-modalfoot">
           <button className="bfm-ghost" onClick={onClose}>Cancel</button>
           <button className="bfm-btn" onClick={commit} disabled={!name.trim()}>{isRename ? "Save" : "Create"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// r3(#3): STABLE top-level "Delete front" modal (move-then-delete). For a NON-EMPTY front it
+// shows a destination picker so the tasks move to another front before this one is removed.
+// If it's the ONLY front, there's nowhere to move tasks → offer "Delete front + its tasks".
+// An empty front just confirms. Deletion is recoverable (parent pushUndo's a fronts snapshot).
+function DeleteFrontModal({ front, fronts, count, onMoveAndDelete, onDeleteWithTasks, onClose }) {
+  const others = fronts.filter((f) => f.id !== front.id);
+  const [dest, setDest] = useState(others[0]?.id || "");
+  const modalRef = useModalA11y();
+  const nonEmpty = count > 0;
+  const onlyFront = others.length === 0;
+  return (
+    <div className="bfm-backdrop" onClick={onClose}>
+      <div className="bfm-modal" onClick={(e) => e.stopPropagation()} ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="bfm-delfrontmodal-head">
+        <div className="bfm-modalhead" id="bfm-delfrontmodal-head">Delete {front.name}</div>
+        {!nonEmpty && (
+          <div className="bfm-empty" style={{ paddingTop: 0 }}>This front is clear. Remove it?</div>
+        )}
+        {nonEmpty && onlyFront && (
+          <div className="bfm-empty" style={{ paddingTop: 0 }}>This is your only battlefront, so there's nowhere to move its {count} {count === 1 ? "order" : "orders"}. You can delete the front and its orders together.</div>
+        )}
+        {nonEmpty && !onlyFront && (
+          <>
+            <div className="bfm-empty" style={{ paddingTop: 0 }}>This front has {count} {count === 1 ? "order" : "orders"}. Move {count === 1 ? "it" : "them"} to another front, then delete this one.</div>
+            <div className="bfm-connsub">Move orders to</div>
+            <select className="bfm-input" value={dest} onChange={(e) => setDest(e.target.value)}>
+              {others.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+          </>
+        )}
+        <div className="bfm-modalfoot">
+          <button className="bfm-ghost" onClick={onClose}>Cancel</button>
+          {nonEmpty && !onlyFront
+            ? <button className="bfm-btn" onClick={() => onMoveAndDelete(dest)} disabled={!dest}>Move &amp; delete</button>
+            : <button className="bfm-btn danger" onClick={onDeleteWithTasks}>{nonEmpty ? "Delete front + orders" : "Delete front"}</button>}
         </div>
       </div>
     </div>
@@ -1501,6 +1537,8 @@ export default function BattleFrontManager() {
   // r3(#2): drives the STABLE FrontNameModal for create/rename — replaces the focus-fragile
   // inline inputs. Shape: null | { mode:"create"|"rename", frontId } (frontId only for rename).
   const [frontModal, setFrontModal] = useState(null);
+  // r3(#3): id of the front pending deletion → drives the DeleteFrontModal (move-then-delete).
+  const [deleteFrontId, setDeleteFrontId] = useState(null);
   const [expandedSubs, setExpandedSubs] = useState(() => new Set()); // design-r3-2: inline-expanded parents
   const toggleSubExpand = (id) => setExpandedSubs((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const [brainFront, setBrainFront] = useState(null);
@@ -1534,11 +1572,14 @@ export default function BattleFrontManager() {
   const [showBugs, setShowBugs] = useState(false);
   const logBug = (where, msg) => { bugLog.current = [...bugLog.current, { t: new Date().toISOString().slice(0, 19), where, msg: String(msg).slice(0, 280) }].slice(-50); saveKey("bfm-buglog", bugLog.current); };
   const undoStack = useRef([]);
-  const pushUndo = (label) => { undoStack.current = [...undoStack.current, { label, items: itemsRef.current }].slice(-12); };
+  // r3(#3): optional `frontsSnap` lets a front deletion be fully recoverable. Existing callers
+  // omit it (undefined) → doUndo leaves fronts untouched, exactly as before (backward compatible).
+  const pushUndo = (label, frontsSnap) => { undoStack.current = [...undoStack.current, { label, items: itemsRef.current, fronts: frontsSnap }].slice(-12); };
   const doUndo = () => {
     const last = undoStack.current.pop();
     if (!last) { say("Nothing left to unwind, Commander.", 4500); return; }
     setItems(last.items);
+    if (last.fronts) setFronts(last.fronts); // r3(#3): restore fronts only when a snapshot was captured (delete-front)
     if (!reduced) addFx({ kind: "conjure", tw: true, x: (window.innerWidth || 800) / 2, y: 200 }, 1000);
     say(`Time magic: undid ${last.label}. The threads of fate rewoven.`, 5500);
   };
@@ -2408,6 +2449,31 @@ export default function BattleFrontManager() {
     setFronts((p) => (p.length ? p : [{ id: nid, name: "General", color: FRONT_COLORS[0], creature: CREATURE_KEYS[0], note: "", order: 0 }]));
     return nid;
   };
+  // r3(#3): delete a battlefront. Opens the DeleteFrontModal which (for a non-empty front) lets
+  // Charlie move its tasks to another front before removing it, or — if it's the only front —
+  // delete the front AND its tasks. Empty fronts confirm-and-go. Everything routes through the two
+  // executors below, which pushUndo (with a fronts snapshot) FIRST so doUndo fully restores.
+  const deleteFront = (frontId) => { if (frontId) setDeleteFrontId(frontId); };
+  // Move this front's items to destId, then remove the front. (destId must be a different real front.)
+  const moveTasksAndDeleteFront = (frontId, destId) => {
+    if (!frontId || !destId || frontId === destId) return;
+    pushUndo("delete a battlefront", fronts);
+    setItems((p) => p.map((i) => (i.frontId === frontId ? { ...i, frontId: destId } : i)));
+    setFronts((p) => p.filter((f) => f.id !== frontId).map((f, k) => ({ ...f, order: k })));
+    if (activeFront === frontId) setActiveFront(destId);
+    setDeleteFrontId(null);
+    say(`Front folded in. Its orders moved over. Say "undo" to restore.`, 5000);
+  };
+  // Remove the front AND every item on it (used for an empty front, or the only-front case).
+  const deleteFrontAndTasks = (frontId) => {
+    if (!frontId) return;
+    pushUndo("delete a battlefront and its tasks", fronts);
+    setItems((p) => p.filter((i) => i.frontId !== frontId));
+    setFronts((p) => p.filter((f) => f.id !== frontId).map((f, k) => ({ ...f, order: k })));
+    if (activeFront === frontId) setActiveFront("all");
+    setDeleteFrontId(null);
+    say(`Battlefront razed. Say "undo" to bring it back.`, 5000);
+  };
   const quickAddTask = (frontId, title, extra = {}) => {
     const nid = uid();
     // prod-3: pull a trailing/inline due phrase out of the title; explicit extra.due wins.
@@ -3266,6 +3332,8 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
               <button className={`bfm-ghost ${padOpen === f.id ? "active" : ""}`} onClick={() => setPadOpen(padOpen === f.id ? null : f.id)}>{"\u{1F4DC}"} Notes{f.pad ? " \u2022" : ""}</button>
               <button className="bfm-ghost" onClick={() => setBrainFront(f.id)}>⚡ Brainstorm</button>
               <button className="bfm-ghost" onClick={() => newDraft({ frontId: f.id })}>+ Add</button>
+              {/* r3(#3): delete this front (move-then-delete via DeleteFrontModal). */}
+              <button className="bfm-ghost danger" title="Delete front" aria-label="Delete front" onClick={() => deleteFront(f.id)}>{"\u{1F5D1}"}</button>
             </div>
           </div>
           {padOpen === f.id && (
@@ -3729,12 +3797,19 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
         subs={modal.id ? items.filter((x) => x.parentId === modal.id) : []}
         onQuickSub={(t) => { setItems((p) => [...p, { id: uid(), parentId: modal.id, frontId: modal.frontId, type: "task", title: t, priority: 3, status: "open", createdAt: Date.now() }]); }}
         onToggleSub={toggle} onOpenSub={(x) => setModal({ ...x })} onDeleteSub={(id) => { pushUndo("delete subtask"); setItems((p) => p.filter((x) => x.id !== id && x.parentId !== id)); }} />}
-      {frontsModal && <FrontsModal fronts={fronts} onChange={setFronts} onClose={() => setFrontsModal(false)} itemsByFront={itemsByFront} />}
+      {frontsModal && <FrontsModal fronts={fronts} onChange={setFronts} onClose={() => setFrontsModal(false)} itemsByFront={itemsByFront} onDeleteFront={deleteFront} />}
       {frontModal && <FrontNameModal
         mode={frontModal.mode}
         initial={frontModal.mode === "rename" ? (fronts.find((f) => f.id === frontModal.frontId)?.name || "") : ""}
         onCommit={(nm) => { if (frontModal.mode === "rename") renameFront(frontModal.frontId, nm); else createFront(nm); }}
         onClose={() => setFrontModal(null)} />}
+      {deleteFrontId && fronts.find((f) => f.id === deleteFrontId) && <DeleteFrontModal
+        front={fronts.find((f) => f.id === deleteFrontId)}
+        fronts={fronts}
+        count={items.filter((i) => i.frontId === deleteFrontId).length}
+        onMoveAndDelete={(destId) => moveTasksAndDeleteFront(deleteFrontId, destId)}
+        onDeleteWithTasks={() => deleteFrontAndTasks(deleteFrontId)}
+        onClose={() => setDeleteFrontId(null)} />}
       {settingsOpen && <SettingsModal prefs={prefs} setPrefs={setPrefs} onClose={() => setSettingsOpen(false)} onManageFronts={() => { setSettingsOpen(false); setFrontsModal(true); }} triageActive={triageOn} gcalSyncedAt={gcal.syncedAt} gcalBusy={gcal.busy} onGcalSync={() => gcalSync()} acct={acct} onGcalConnect={async () => { try { const ev = await googleCalendarConnect(); setGcal((g) => ({ ...g, events: ev, syncedAt: Date.now() })); say(`Linked ${ev.length} Google events.`, 5000); } catch (e) { say("Google Calendar connect failed \u2014 check your Client ID and that the domain is authorized.", 7000); } }} onBugs={() => { setSettingsOpen(false); setShowBugs(true); }} />}
     </div>
   );
@@ -4598,6 +4673,10 @@ const CSS = `
 }
 .bfm-fronthead:hover .bfm-frontrename { opacity: .8; }
 .bfm-frontrename:hover { opacity: 1 !important; transform: scale(1.12); color: var(--bfm-accent, ${SIGNAL}); }
+
+/* r3(#3): destructive primary button (Delete-front modal) + hover for the danger ghosts. */
+.bfm-btn.danger { background: var(--bfm-accent, ${SIGNAL}); color: #fff; }
+.bfm-ghost.danger:hover { background: var(--bfm-accent, ${SIGNAL}); border-color: var(--bfm-accent, ${SIGNAL}); color: #fff; }
 
 /* design-r5-1 / design-r13-2: dashed ghost '+ Add battlefront' at the rail bottom,
    plus the inline name input it swaps to. Reuses .bfm-frontbtn metrics; dashed
