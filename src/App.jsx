@@ -920,7 +920,7 @@ function Cauldron({ momentum, gulping, onClick, innerRef }) {
         <circle className="cb b2" cx="48" cy="37" r="1.7" fill="#FFE9DA" opacity="0" />
         <circle className="cb b3" cx="56" cy="36" r="2" fill="#FFF3C2" opacity="0" />
       </svg>
-      <span className="bfm-cauldlbl" style={{ color }}>{momentum} · {label}</span>
+      <span key={label} className="bfm-cauldlbl" style={{ color }}>{momentum} · {label}</span>
     </button>
   );
 }
@@ -3439,11 +3439,11 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
           <div className="bfm-herodate">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
         </div>
         <div className="bfm-stats">
-          <div className="bfm-stat"><span className="bfm-statn">{openTasks.length}</span><span className="bfm-statl">open</span></div>
-          <div className="bfm-stat" style={{ color: overdue.length ? "#FF9A6E" : undefined }}><span className="bfm-statn">{overdue.length}</span><span className="bfm-statl">overdue</span></div>
-          <div className="bfm-stat"><span className="bfm-statn">{plannedMin ? fmtMin(plannedMin) : "0"}</span><span className="bfm-statl">today's load</span></div>
-          <div className="bfm-stat"><span className="bfm-statn">🔥{doneToday.length}</span><span className="bfm-statl">done today</span></div>
-          <div className="bfm-stat" style={{ color: mLevel[2] }}><span className="bfm-statn">{momentum}</span><span className="bfm-statl">{mLevel[1]}</span></div>
+          <div className="bfm-stat"><span key={openTasks.length} className="bfm-statn">{openTasks.length}</span><span className="bfm-statl">open</span></div>
+          <div className="bfm-stat" style={{ color: overdue.length ? "#FF9A6E" : undefined }}><span key={overdue.length} className="bfm-statn">{overdue.length}</span><span className="bfm-statl">overdue</span></div>
+          <div className="bfm-stat"><span key={plannedMin} className="bfm-statn">{plannedMin ? fmtMin(plannedMin) : "0"}</span><span className="bfm-statl">today's load</span></div>
+          <div className="bfm-stat"><span key={doneToday.length} className="bfm-statn">🔥{doneToday.length}</span><span className="bfm-statl">done today</span></div>
+          <div className="bfm-stat" style={{ color: mLevel[2] }}><span key={momentum} className="bfm-statn">{momentum}</span><span className="bfm-statl">{mLevel[1]}</span></div>
         </div>
       </div>
       {openTasks.length > 0 && prefs.firstMoveHidden !== t && (() => {
@@ -5488,6 +5488,13 @@ const CSS = `
 /* (3) Tab fill swap — INK pill wipes in horizontally. (6) Front-rail accent bar. */
 @keyframes v26-tab-fill { from { transform: scaleX(.6); opacity: .4; } to { transform: scaleX(1); opacity: 1; } }
 @keyframes v26-railbar-in { from { transform: scaleY(0); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
+/* (8) Stat number tick — the keyed .bfm-statn span remounts on value change and
+   rolls up like an odometer. Rests at translateY(0)/opacity 1. */
+.bfm-statn { display: inline-block; animation: v26-stat-tick var(--bfm-dur-quick, .22s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)) both; }
+@keyframes v26-stat-tick { 0% { opacity: 0; transform: translateY(-9px); } 60% { opacity: 1; transform: translateY(2px); } 100% { opacity: 1; transform: translateY(0); } }
+/* (14) Cauldron tier label — keyed remount on level-up pops the new tier text. */
+.bfm-cauldlbl { display: inline-block; animation: v26-tier-up var(--bfm-dur-beat, .4s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)) both; }
+@keyframes v26-tier-up { 0% { opacity: 0; transform: scale(.85); } 55% { opacity: 1; transform: scale(1.15); } 100% { opacity: 1; transform: scale(1); } }
 `;
 
 
