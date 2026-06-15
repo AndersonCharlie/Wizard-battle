@@ -1356,13 +1356,13 @@ function WeekView({ items, fronts, gcal, onDay, weekAnchor, setWeekAnchor, onSyn
           const its = items.filter((i) => i.due === ds);
           return (
             <div key={ds} className={`bfm-weekday ${ds === t ? "today" : ""}`}>
-              <button className="bfm-weekhead" onClick={() => onDay(ds)}>{fmtDate(ds, { weekday: "short", day: "numeric" })}</button>
+              <button className="bfm-weekhead" onClick={() => onDay(ds)} aria-label={`${fmtDate(ds, { weekday: "long", month: "long", day: "numeric" })}${(gEv.length + its.length) ? `, ${gEv.length + its.length} item${(gEv.length + its.length) === 1 ? "" : "s"}` : ", no items"}`}>{fmtDate(ds, { weekday: "short", day: "numeric" })}</button>
               <div className="bfm-weekitems">
                 {gEv.map((e, i) => (
-                  <div key={"g" + i} className="bfm-weekchip g" title={e.title} onClick={() => onDay(ds)}>{e.time ? e.time + " " : ""}{short(e.title, 24)}</div>
+                  <div key={"g" + i} className="bfm-weekchip g" title={e.title} onClick={() => onDay(ds)} aria-hidden="true">{e.time ? e.time + " " : ""}{short(e.title, 24)}</div>
                 ))}
                 {its.map((it) => (
-                  <div key={it.id} className={`bfm-weekchip ${it.status === "done" ? "done" : ""}`} style={{ borderLeftColor: fMap[it.frontId]?.color || "#888" }} title={it.title} onClick={() => onDay(ds)}>
+                  <div key={it.id} className={`bfm-weekchip ${it.status === "done" ? "done" : ""}`} style={{ borderLeftColor: fMap[it.frontId]?.color || "#888" }} title={it.title} onClick={() => onDay(ds)} aria-hidden="true">
                     {it.time ? it.time + " " : ""}{short(it.title, 24)}
                   </div>
                 ))}
@@ -1409,7 +1409,8 @@ function CalendarView({ items, fronts, onDay, monthAnchor, setMonthAnchor, gcal,
           const ds = `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
           const dayItems = byDay[ds] || [];
           return (
-            <button key={i} className={`bfm-calday ${ds === t ? "today" : ""}`} onClick={() => onDay(ds)}>
+            <button key={i} className={`bfm-calday ${ds === t ? "today" : ""}`} onClick={() => onDay(ds)}
+              aria-label={`${fmtDate(ds, { weekday: "long", month: "long", day: "numeric" })}${dayItems.length ? `, ${dayItems.length} item${dayItems.length === 1 ? "" : "s"}` : ", no items"}`}>
               <span className="bfm-caldn">{d}</span>
               <span className="bfm-caldots">
                 {dayItems.slice(0, 4).map((it) => (
