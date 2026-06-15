@@ -1,0 +1,3917 @@
+import React, { useState, useEffect, useRef, useMemo } from "react";
+
+/* ═══════════════ constants ═══════════════ */
+
+const SIGNAL = "#D64516";
+const INK = "#1A2129";
+const FIELD = "#F1F3EF";
+const LINE = "#D9DED8";
+const WIZ = "#5B3FA8";
+
+const FRONT_COLORS = ["#3D5A80", "#5F7A4E", "#B07D2B", "#5C6672", "#4A4E8C", "#7D4E6E", "#2E7D74", "#8C5A3C"];
+const SKEY = { fronts: "bfm-fronts", items: "bfm-items", chats: "bfm-brainstorms", prefs: "bfm-prefs", gcal: "bfm-gcal" };
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const addDaysStr = (s, n) => {
+  const [y, m, d] = s.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + n);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+};
+const fmtDate = (s, opts = { month: "short", day: "numeric" }) => {
+  if (!s) return "";
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", opts);
+};
+const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}` : `${m}m`);
+const fmtClock = (ms) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+};
+const DEP_RE = /block|depend|before|after|wait/i;
+
+/* ═══════════════ creatures ═══════════════ */
+
+const CREATURES = {
+  goblin: { e: "👺", name: "Sir Forge", title: "Knight of the Hunt", lines: ["Ship the ugly version NOW — iterate under fire.", "A lead list rots in two weeks. Strike while it's warm.", "Scrape, verify, send — in that order. Skip verify and your domain burns."] },
+  owl: { e: "🦉", name: "Sage-Knight Lumen", title: "scholar of the realm", lines: ["Cite it or it didn't happen.", "Block 25 focused minutes — the realm's deepest magic.", "Deadlines slip silently. Check the syllabus TODAY."] },
+  knight: { e: "🛡️", name: "Sir Herald", title: "Knight of Banners", lines: ["One warm intro outranks fifty cold letters.", "Follow up within 48 hours or the bridge cools.", "Give value FIRST. The network repays with interest."] },
+  merchant: { e: "🪙", name: "Sir Aurum", title: "Knight of Riches", lines: ["Stack the value until YES is the obvious answer.", "Fortunes live in the follow-up. Send it.", "Price the OUTCOME, not the hours.", "WARNING: cold sender domains need warming — blast too early and you rot in spam for a season."] },
+  dragon: { e: "🐉", name: "Sir Pyre", title: "Dragon-Knight", lines: ["Wake me for BIG wins only.", "Burn the busywork. Hoard the wins."] },
+  golem: { e: "🗿", name: "Sir Bastion", title: "Steward-Knight", lines: ["Big task? Break. Into. Pieces.", "Ops debt compounds — pay it weekly or it raids you monthly.", "Slow is smooth. Smooth is fast."] },
+  fox: { e: "🦊", name: "Dame Lyra", title: "the Artist-Knight", lines: ["Honor the artist's hand — AI runs the ops, NEVER the art.", "Personalize the first line. Always works.", "WARNING: an unaudited email list is a minefield — audit before any send."] },
+  cat: { e: "🐈‍⬛", name: "Dame Quill", title: "Knight of the Town Crier", lines: ["Post the lesson, not the highlight reel.", "Consistency beats virality. Mrow.", "One pillar post → five cuts. Work smart."] },
+};
+const CREATURE_KEYS = Object.keys(CREATURES);
+// Each knight reads its front through a doctrine lens and gives SPECIFIC, data-driven counsel.
+const DOCTRINE = {
+  goblin: "Momentum", owl: "Focus", knight: "Relationships", merchant: "Revenue",
+  dragon: "Leverage", golem: "Systems", fox: "Craft", cat: "Consistency",
+};
+function knightCounsel(creatureKey, st, t0) {
+  // st: { f, n, od, p1, road, next, done, done7 }
+  const d = DOCTRINE[creatureKey] || "Order";
+  const title = short((st.next && st.next.title) || "", 30);
+  const noDue = st.next && st.next.type === "task" && st.next.priority === 1 && !st.next.due;
+  if (st.n === 0) return { d, urgent: false, t: `${st.f.name} is clear. Reinforce a busier front or scout the next objective.` };
+  if (st.od) return { d, urgent: true, t: `${st.od} order${st.od === 1 ? "" : "s"} OVERDUE on ${st.f.name}. By my doctrine of ${d}: strike the oldest first \u2014 '${title}' \u2014 or cull what no longer matters.` };
+  if (creatureKey === "merchant" && st.p1) return { d, urgent: true, t: `${st.p1} revenue order${st.p1 === 1 ? "" : "s"} at P1. Which one CLOSES a deal? March '${title}' first \u2014 coin before comfort.` };
+  if (creatureKey === "owl" && st.n >= 3) return { d, urgent: false, t: `${st.n} open on ${st.f.name}. Batch them into one 25-minute focus block \u2014 start with '${title}'.` };
+  if (creatureKey === "knight" && st.n) return { d, urgent: false, t: `Relationships cool fast. Follow up within 48h \u2014 '${title}' is the bridge to hold.` };
+  if (creatureKey === "golem" && st.n >= 3) return { d, urgent: false, t: `${st.n} orders \u2014 break the biggest into pieces and automate the repeats. Begin '${title}'.` };
+  if (creatureKey === "dragon") return { d, urgent: false, t: st.n >= 4 ? `${st.n} on the pile. Burn the busywork, hoard the win \u2014 '${title}' is the one that matters.` : `Small spoils here. Wake me for the big strike.` };
+  if (noDue) return { d, urgent: true, t: `'${title}' is P1 with NO deadline \u2014 a date or it drifts. Set it now, Commander.` };
+  if (st.p1) return { d, urgent: true, t: `${st.p1} at P1 on ${st.f.name}. Doctrine of ${d}: '${title}' leads the charge.` };
+  return { d, urgent: false, t: `${st.n} holding on ${st.f.name}. Next: '${title}'. ${st.done7 ? `${st.done7} struck this week \u2014 keep the tempo.` : "No kills in 7 days \u2014 break the stall."}` };
+}
+const ADVISORS = {
+  khan: { e: "\u{1F3F9}", name: "Khan", title: "grand strategist \u2014 cross-front priorities & dependencies" },
+  steel: { e: "\u{1F916}", name: "Sgt. Steel", title: "discipline engine \u2014 relentless execution" },
+  wolf: { e: "\u{1F43A}", name: "Belmont", title: "coin wolf \u2014 revenue, costs, leverage" },
+};
+const WIZ_RETORTS = ["Hmph. The creature speaks truth.", "Noted. Now BURN through it.", "Even the beast works harder than you today.", "Wise words. ACT on them."];
+
+/* ═══════════════ seed ═══════════════ */
+
+const SEED_FRONTS = [
+  { name: "Client Acquisition", color: "#3D5A80", creature: "merchant", note: "#1 priority — close new deals. Pipeline: Kerstin (Vivid Cottage) + mid-June warm connection." },
+  { name: "Vivid Cottage", color: "#5F7A4E", creature: "fox", note: "Kerstin Rao. AI = marketing ops only, never art. No performance guarantees. Email list = primary play. Site rebuild = optional Phase 2." },
+  { name: "Lead Scraper / Outreach", color: "#B07D2B", creature: "goblin", note: "Dependency: outreach message must be updated BEFORE scraping leads." },
+  { name: "General Ops", color: "#5C6672", creature: "golem", note: "" },
+  { name: "University", color: "#4A4E8C", creature: "owl", note: "Weekly Fairfield shift." },
+  { name: "Networking", color: "#7D4E6E", creature: "knight", note: "" },
+  { name: "Social Content", color: "#2E7D74", creature: "cat", note: "" },
+];
+
+function seedData() {
+  // Clean slate: new users (and the shared default link) start empty and go through orientation.
+  return { fronts: [], items: [] };
+}
+function _legacySeed() {
+  const fronts = SEED_FRONTS.map((f, i) => ({ id: uid() + i, order: i, ...f }));
+  const fid = (n) => fronts.find((f) => f.name.startsWith(n)).id;
+  const now = Date.now();
+  const items = [
+    { id: uid() + "a", frontId: fid("Lead"), type: "task", title: "Update outreach message", notes: "Blocks lead scraping — do first.", priority: 1, due: null, time: null, estMin: 60, status: "open", createdAt: now },
+    { id: uid() + "b", frontId: fid("Lead"), type: "task", title: "Scrape first lead batch", notes: "After outreach message is updated.", priority: 2, due: null, time: null, estMin: 45, status: "open", createdAt: now },
+    { id: uid() + "c", frontId: fid("Vivid"), type: "task", title: "Draft Phase 1 email-list audit proposal", notes: "Transparent audit framing, no guarantees.", priority: 1, due: null, time: null, estMin: 90, status: "open", createdAt: now },
+    { id: uid() + "d", frontId: fid("Networking"), type: "task", title: "Prep warm-connection meeting", notes: "Confirm exact mid-June date.", priority: 1, due: null, time: null, estMin: 30, status: "open", createdAt: now },
+    { id: uid() + "e", frontId: fid("General"), type: "event", title: "Global Entry interview — Bradley Airport", notes: "Windsor Locks, CT", priority: 2, due: "2026-06-24", time: null, estMin: null, status: "open", createdAt: now },
+  ];
+  return { fronts, items };
+}
+
+/* ═══════════════ storage / AI ═══════════════ */
+
+async function loadKey(key) {
+  try { const r = await window.storage.get(key); return r ? JSON.parse(r.value) : null; } catch (e) { return null; }
+}
+async function saveKey(key, val) {
+  try { await window.storage.set(key, JSON.stringify(val)); return true; } catch (e) { console.error("save failed", e); return false; }
+}
+let GROQ_KEY = "";
+let ANTHROPIC_KEY = "";
+// ---- Google Calendar (web build) via Google Identity Services ----
+let GIS_CLIENT_ID = "";
+const setGcalClientId = (id) => { GIS_CLIENT_ID = (id || "").trim(); };
+function gisAvailable() { return typeof window !== "undefined" && window.google && window.google.accounts && window.google.accounts.oauth2; }
+function loadGis() {
+  return new Promise((res, rej) => {
+    if (gisAvailable()) return res();
+    if (typeof document === "undefined") return rej(new Error("no-dom"));
+    let sc = document.getElementById("bfm-gis");
+    if (sc) { sc.addEventListener("load", () => res()); sc.addEventListener("error", () => rej(new Error("gis-load"))); return; }
+    sc = document.createElement("script");
+    sc.id = "bfm-gis"; sc.src = "https://accounts.google.com/gsi/client"; sc.async = true; sc.defer = true;
+    sc.onload = () => res(); sc.onerror = () => rej(new Error("gis-load"));
+    document.head.appendChild(sc);
+  });
+}
+async function googleCalendarConnect() {
+  if (!GIS_CLIENT_ID) throw new Error("no-client-id");
+  await loadGis();
+  const token = await new Promise((res, rej) => {
+    const client = window.google.accounts.oauth2.initTokenClient({
+      client_id: GIS_CLIENT_ID,
+      scope: "https://www.googleapis.com/auth/calendar.readonly",
+      callback: (resp) => { if (resp && resp.access_token) res(resp.access_token); else rej(new Error("no-token")); },
+    });
+    client.requestAccessToken({ prompt: "" });
+  });
+  const now = new Date();
+  const end = new Date(now.getTime() + 35 * 864e5);
+  const url = "https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime"
+    + "&timeMin=" + encodeURIComponent(now.toISOString()) + "&timeMax=" + encodeURIComponent(end.toISOString()) + "&maxResults=100";
+  const r = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+  const d = await r.json();
+  if (!r.ok) throw new Error((d.error && d.error.message) || "calendar-fetch");
+  const events = (d.items || []).map((e) => {
+    const startISO = (e.start && (e.start.dateTime || e.start.date)) || "";
+    const date = startISO.slice(0, 10);
+    const time = e.start && e.start.dateTime ? startISO.slice(11, 16) : "";
+    return { id: e.id, date, time, title: e.summary || "(no title)", calendar: "Google" };
+  }).filter((e) => e.date);
+  return events;
+}
+let onGroqEvent = null;
+const setGroqKey = (k) => { GROQ_KEY = (k || "").trim(); };
+const setAnthropicKey = (k) => { ANTHROPIC_KEY = (k || "").trim(); };
+const isQuotaMsg = (msg) => /exceeded_limit|rate.?limit|429|overloaded|quota/i.test(msg || "");
+async function callGroq(messages, system) {
+  const msgs = [
+    ...(system ? [{ role: "system", content: system }] : []),
+    ...messages.map((m) => ({ role: m.role, content: typeof m.content === "string" ? m.content : JSON.stringify(m.content) })),
+  ];
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${GROQ_KEY}` },
+    body: JSON.stringify({ model: "llama-3.3-70b-versatile", messages: msgs, max_tokens: 1600, temperature: 0.55 }),
+  });
+  const d = await res.json();
+  if (!res.ok || !d.choices || !d.choices[0]) throw new Error(JSON.stringify(d));
+  return (d.choices[0].message && d.choices[0].message.content) || "";
+}
+async function callAnthropic(messages, system) {
+  const headers = { "Content-Type": "application/json" };
+  if (ANTHROPIC_KEY) {
+    headers["x-api-key"] = ANTHROPIC_KEY;
+    headers["anthropic-version"] = "2023-06-01";
+    headers["anthropic-dangerous-direct-browser-access"] = "true";
+  }
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST", headers,
+    body: JSON.stringify({ model: "claude-sonnet-4-6", max_tokens: 1600, messages, ...(system ? { system } : {}) }),
+  });
+  const data = await res.json();
+  if (data.error || data.type === "exceeded_limit" || !Array.isArray(data.content)) {
+    throw new Error((data.error && data.error.message) ? data.error.message : JSON.stringify(data));
+  }
+  return (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+}
+// Unified wizard call. Standalone web build has no injected Anthropic auth, so it routes
+// through GROQ by default when a Groq key is set. Anthropic is optional via a pasted key
+// (best quality). Automatic Anthropic→Groq failover on quota/limit errors.
+async function callClaude(messages, system) {
+  if (GROQ_KEY && !ANTHROPIC_KEY) {
+    try { return await callGroq(messages, system); }
+    catch (e) { if (onGroqEvent) onGroqEvent("fail"); throw e; }
+  }
+  if (!GROQ_KEY && !ANTHROPIC_KEY) {
+    if (onGroqEvent) onGroqEvent("nokey");
+    throw new Error("needs-a-brain");
+  }
+  try {
+    return await callAnthropic(messages, system);
+  } catch (e) {
+    if (isQuotaMsg(e.message)) {
+      if (GROQ_KEY) {
+        try { const t = await callGroq(messages, system); if (onGroqEvent) onGroqEvent("used"); return t; }
+        catch (e2) { if (onGroqEvent) onGroqEvent("fail"); throw e; }
+      }
+      if (onGroqEvent) onGroqEvent("nokey");
+    }
+    throw e;
+  }
+}
+const parseJSON = (raw) => {
+  const cleaned = String(raw || "").replace(/```json|```/gi, "").trim();
+  // strip any prose before the first { or [ (smaller/blunt models add chatter)
+  const sObj = cleaned.indexOf("{"), sArr = cleaned.indexOf("[");
+  const s = sObj < 0 ? sArr : sArr < 0 ? sObj : Math.min(sObj, sArr);
+  const e = Math.max(cleaned.lastIndexOf("}"), cleaned.lastIndexOf("]"));
+  const slice = s >= 0 && e > s ? cleaned.slice(s, e + 1) : cleaned;
+  try { return JSON.parse(slice); }
+  catch (err) { throw new Error("ai-parse: model returned non-JSON"); }
+};
+
+/* ═══════════════ quips ═══════════════ */
+
+const QUIPS = {
+  idle: ["My beard grows faster than this list shrinks. FIX that.", "I have watched ten thousand to-do lists die. Not THIS one.", "The cauldron hungers for victories, not intentions.", "Somewhere a deadline sharpens its knife. Strike first.", "'{t}' will not defeat itself. MOVE.", "The front grows restless. Strike '{t}'.", "Less scrolling. More CONQUERING.", "I have incinerated armies for less idleness.", "Pick a task. Burn it down.", "Your enemies are organized. Are YOU?"],
+  overdue: ["{n} OVERDUE. The front is COLLAPSING. FIX IT.", "Overdue tasks?! In MY war room?!", "{n} tasks past deadline. I am FURIOUS."],
+  celebrate: ["DESTROYED. A luck charm upon you — next.", "EXCELLENT. The fire approves. Potion added.", "One falls. The cauldron stirs faster. GO.", "That's the FURY I want to see! Blessed."],
+  add: ["Logged. Now actually DO it.", "Another foe enters the field.", "Noted. It dies by your hand."],
+  scorch: ["Just keeping '{t}' warm for you.", "A warning shot at '{t}'. It mocks you.", "'{t}' flinched. It knows its time is near."],
+  dance: ["The victory dance awaits more victories. HINT HINT.", "Even my FEET work harder than your list today.", "I dance. You work. That is the arrangement."],
+  poke: ["Poke me again and become cinders.", "I am NOT a pet.", "Careful. The robe is flammable. For YOU, I mean."],
+  battle: ["A DARK MAGE?! Stand back — and keep WORKING while I deal with this!", "You focus on the tasks. I focus on INCINERATION.", "BLOCKED! Pathetic sorcery!", "Is that ALL you've got?! Charlie — eyes on your work!", "FEEL THE FLAME, shadow-filth!", "A METEOR? For YOU? You shouldn't have. (You really shouldn't.)", "Your darkness is SLOPPY. My flames are ARTISANAL.", "Charlie \u2014 status report on that P1 while I roast this fool!"],
+  battleEnd: ["The dark mage FLEES! Let that be a lesson. Back to the fronts.", "Threat eliminated. Your only excuse left is yourself. WORK."],
+  focus: ["Eyes on the target. Nothing else exists.", "Every minute locked in, the spell grows stronger.", "Distraction is the enemy's magic. RESIST.", "Still here? GOOD. Finish it."],
+};
+const quip = (k, vars = {}) => {
+  let s = pick(QUIPS[k]);
+  Object.entries(vars).forEach(([key, v]) => { s = s.replace(`{${key}}`, v); });
+  return s;
+};
+const short = (s, n = 32) => (s.length > n + 2 ? s.slice(0, n) + "…" : s);
+
+/* ═══════════════ wizard + dragon sprites ═══════════════ */
+
+function KnightSprite({ color = "#8A66D6", size = 28, pose = "idle", detail = "hi", tier = 0, fancy = false }) {
+  const hi = detail === "hi";
+  return (
+    <svg className={`knight ${pose}`} viewBox="0 0 26 28" width={size} height={Math.round(size * 1.05)} shapeRendering="crispEdges" style={{ overflow: "visible" }}>
+      {hi && <rect className="kcape" x="2.6" y="12" width="4" height="11" fill={color} opacity="0.55" />}
+      <rect className="kplume" x="11" y="0" width="4" height="2" fill="#2A2F3A" />
+      <rect x="5" y="2" width="16" height="11" fill={color} />
+      <rect x="5" y="2" width="16" height="2.2" fill="#FFFFFF" opacity="0.35" />
+      <path d="M10.6,2 L13,7.6 L15.4,2 Z" fill="#F2F4F8" />
+      <rect className="kvisor" x="7.5" y="8.6" width="11" height="3.4" fill="#23272F" />
+      <g className="keyes"><rect x="10" y="9.6" width="1.6" height="1.4" fill="#EAF2FF" /><rect x="14.4" y="9.6" width="1.6" height="1.4" fill="#EAF2FF" /></g>
+      <rect x="8" y="13" width="10" height="7" fill="#E9ECF2" />
+      <rect x="8" y="13" width="10" height="1.4" fill="#C9CFDA" />
+      <rect x="12.2" y="14" width="1.8" height="5" fill={color} /><rect x="10.6" y="15.6" width="5" height="1.8" fill={color} />
+      <rect x="6" y="13" width="2.4" height="2.6" fill="#AEB6C2" /><rect x="17.6" y="13" width="2.4" height="2.6" fill="#AEB6C2" />
+      <rect x="5.6" y="15" width="2.6" height="4.6" fill="#9AA2B0" /><rect x="17.8" y="15" width="2.6" height="4.6" fill="#9AA2B0" />
+      {hi && <g className="kshield"><rect x="0.6" y="13.6" width="5.4" height="7.4" fill={color} /><rect x="0.6" y="13.6" width="5.4" height="1.4" fill="#F2F4F8" /><rect x="2.4" y="16" width="1.8" height="2.6" fill="#F2F4F8" /></g>}
+      {fancy
+        ? <g className="ksword fsword"><rect x="20.8" y="-1" width="3.6" height="15.4" fill="#EAF6FF" /><rect x="20.8" y="-1" width="1.3" height="15.4" fill="#9FD8FF" /><rect className="kgleam" x="20.8" y="-1" width="3.6" height="2.6" fill="#FFFFFF" /><rect x="18.8" y="13.4" width="7.4" height="2.2" fill="#FFD978" /><rect x="21.6" y="12.2" width="2" height="1.4" fill="#43D9C0" /><rect x="21.6" y="15.6" width="2" height="3.6" fill="#8A5C36" /><circle className="ftip" cx="22.6" cy="-1.5" r="1.5" fill="#BFefff" /></g>
+        : <g className="ksword"><rect x="21.2" y="1" width="2.8" height="13.4" fill="#EDF0F5" /><rect x="21.2" y="1" width="1.1" height="13.4" fill="#C2C9D4" /><rect className="kgleam" x="21.2" y="1" width="2.8" height="2.4" fill="#FFFFFF" /><rect x="19.4" y="13.4" width="6.2" height="2" fill="#D9B36A" /><rect x="21.8" y="15.4" width="1.6" height="3.4" fill="#6B4426" /></g>}
+      {hi && <g className="kstone"><rect x="23.8" y="4" width="2.6" height="3.4" fill="#8E939C" /></g>}
+      {hi && <g className="kpipe"><rect x="17.4" y="10.8" width="3.2" height="1.3" fill="#6B4426" /><rect x="20.2" y="9.8" width="1.5" height="2.4" fill="#6B4426" /></g>}
+      {hi && <g className="kpuffs"><circle className="pf p1" cx="21.2" cy="8.2" r="1.1" fill="#C9CFD8" /><circle className="pf p2" cx="22" cy="6.8" r="1.4" fill="#C9CFD8" /><circle className="pf p3" cx="22.9" cy="5.2" r="1.8" fill="#C9CFD8" /></g>}
+      {tier >= 1 && <g><rect x="8" y="18.6" width="10" height="1.2" fill="#D9B36A" /><rect x="6" y="13" width="2.4" height="1" fill="#D9B36A" /><rect x="17.6" y="13" width="2.4" height="1" fill="#D9B36A" /></g>}
+      {tier >= 2 && <g className="ktier2"><rect x="6.6" y="0.6" width="1.6" height="2" fill="#D9B36A" /><rect x="12.2" y="-0.6" width="1.6" height="2.6" fill="#D9B36A" /><rect x="17.8" y="0.6" width="1.6" height="2" fill="#D9B36A" /><rect x="5" y="2" width="16" height="11" fill="#FFD978" opacity="0.12" /></g>}
+      <rect x="9" y="20" width="3.2" height="4.6" fill="#586070" /><rect x="13.8" y="20" width="3.2" height="4.6" fill="#586070" />
+      <rect x="8" y="24.6" width="4.6" height="2.4" fill="#343A45" /><rect x="13.4" y="24.6" width="4.6" height="2.4" fill="#343A45" />
+    </svg>
+  );
+}
+function KnightIdle({ color, size = 56, detail = "hi", tier = 0, fancy = false }) {
+  const [pose, setPose] = useState("idle");
+  const [act, setAct] = useState("");
+  useEffect(() => {
+    let a, b;
+    const loop = () => {
+      // pick a fresh behavior, then return to idle so motions read as distinct beats
+      const next = pick(["idle", "sharpen", "smoke", "salute", "patrol", "cheer", "guard", "fight"].filter((x) => x !== pose));
+      setPose(next === "idle" ? "idle" : next);
+      setAct(next === "salute" || next === "cheer" || next === "patrol" || next === "guard" ? next : "");
+      a = setTimeout(() => { setAct(""); setPose("idle"); }, 1700 + Math.random() * 900);
+      b = setTimeout(loop, 3200 + Math.random() * 3600); // varied cadence so knights aren't synchronized
+    };
+    b = setTimeout(loop, 800 + Math.random() * 2600);
+    return () => { clearTimeout(a); clearTimeout(b); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return <span className={`bfm-kidle ${act}`}><KnightSprite color={color} size={size} pose={pose} detail={detail} tier={tier} fancy={fancy} /></span>;
+}
+function GoblinSprite({ size = 15, i = 0 }) {
+  return (
+    <svg className="goblin" viewBox="0 0 12 14" width={size} height={Math.round(size * 1.16)} shapeRendering="crispEdges" style={{ animationDelay: `${(i % 4) * 0.22}s` }}>
+      <rect x="1" y="2" width="2" height="2" fill="#5E8C3A" /><rect x="9" y="2" width="2" height="2" fill="#5E8C3A" />
+      <rect x="3" y="1" width="6" height="5" fill="#76A845" />
+      <rect x="4" y="3" width="1.4" height="1.4" fill="#D6452E" /><rect x="6.6" y="3" width="1.4" height="1.4" fill="#D6452E" />
+      <rect x="3.6" y="6" width="4.8" height="4" fill="#5E8C3A" />
+      <rect x="9" y="5" width="1.4" height="5" fill="#8A5C36" />
+      <rect x="3.4" y="10" width="2" height="3" fill="#46682B" /><rect x="6.6" y="10" width="2" height="3" fill="#46682B" />
+    </svg>
+  );
+}
+function HorseSprite({ size = 38, color = "#8A66D6" }) {
+  return (
+    <svg className="khorse" viewBox="0 0 24 18" width={size} height={Math.round(size * 0.75)} shapeRendering="crispEdges">
+      <rect x="3" y="6" width="14" height="6" fill="#7A5230" />
+      <rect x="3" y="6" width="14" height="3" fill={color} opacity="0.85" />
+      <rect x="3" y="8.6" width="14" height="0.9" fill="#D9B36A" />
+      <rect x="16" y="2" width="4.6" height="6" fill="#7A5230" />
+      <rect x="16" y="2" width="4.6" height="2.4" fill="#C8CDD6" />
+      <rect x="19.6" y="0.4" width="2" height="2" fill={color} />
+      <rect x="1" y="6" width="2.4" height="7" fill="#5C3D22" />
+      <rect x="4" y="12" width="2.2" height="5.4" fill="#5C3D22" /><rect x="8" y="12" width="2.2" height="5.4" fill="#5C3D22" /><rect x="12" y="12" width="2.2" height="5.4" fill="#5C3D22" /><rect x="14.8" y="12" width="2.2" height="5.4" fill="#5C3D22" />
+    </svg>
+  );
+}
+const ARRIVED = new Set();
+function KnightArrival({ color, size = 64, fid = "", tier = 0, fancy = false }) {
+  const [phase, setPhase] = useState(() => (ARRIVED.has(fid) ? "posted" : "ride"));
+  useEffect(() => {
+    if (phase !== "ride") return;
+    ARRIVED.add(fid);
+    const t = setTimeout(() => setPhase("posted"), 3000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (phase === "posted") return <KnightIdle color={color} size={size} tier={tier} fancy={fancy} />;
+  return (
+    <span className="bfm-arrive" style={{ width: size + 12, height: size + 8 }}>
+      <span className="bfm-arr-horse"><HorseSprite size={Math.round(size * 1.08)} color={color} /></span>
+      <span className="bfm-arr-knight"><KnightSprite color={color} size={Math.round(size * 0.8)} tier={tier} fancy={fancy} /></span>
+    </span>
+  );
+}
+function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) {
+  const [step, setStep] = useState(0);
+  const [ans, setAns] = useState({ goals: "", fronts: "", urgent: "", blockers: "" });
+  const [busy, setBusy] = useState(false);
+  const [calState, setCalState] = useState("");
+  const set = (k) => (e) => setAns((a) => ({ ...a, [k]: e.target.value }));
+  const STEPS = [
+    { key: "welcome" },
+    { key: "groq" },
+    { key: "calendar" },
+    { key: "goals", q: "What are you trying to accomplish? Your main goals right now.", ph: "e.g. land 3 paying clients, launch my product, finish my thesis\u2026", field: "goals" },
+    { key: "fronts", q: "What are the main areas you're juggling? Each becomes a battle front.", ph: "e.g. Client work, Sales & outreach, Product, Personal, Finances\u2026", field: "fronts" },
+    { key: "urgent", q: "What's on fire right now? The things that need to happen first.", ph: "e.g. send proposal to Kerstin, fix the landing page, file taxes\u2026", field: "urgent" },
+    { key: "blockers", q: "Anything blocking you? (optional)", ph: "e.g. waiting on feedback, no clear offer yet\u2026", field: "blockers" },
+    { key: "forge" },
+  ];
+  const cur = STEPS[step];
+  const next = () => setStep((x) => Math.min(x + 1, STEPS.length - 1));
+  const back = () => setStep((x) => Math.max(x - 1, 0));
+  const doConnectCal = async () => {
+    setCalState("connecting");
+    try { const n = await onConnectCal(); setCalState("ok:" + n); }
+    catch (e) { setCalState("err:" + ((e && e.message) || "failed")); }
+  };
+  const forge = async () => {
+    setBusy(true);
+    try { await onGenerate(ans); setPrefs((p) => ({ ...p, onboarded: true })); }
+    catch (e) { setPrefs((p) => ({ ...p, onboarded: true })); }
+    setBusy(false);
+  };
+  const wizMood = step === STEPS.length - 1 ? "cast" : step === 0 ? "celebrate" : "idle";
+  return (
+    <div className="bfm-onboard">
+      <div className="bfm-ob-sky" />
+      <div className="bfm-ob-card">
+        <div className="bfm-ob-wiz"><Wizard mood={wizMood} size={110} /></div>
+        <div className="bfm-ob-dots">{STEPS.map((_, i) => <span key={i} className={i === step ? "on" : i < step ? "done" : ""} />)}</div>
+
+        {cur.key === "welcome" && (
+          <div className="bfm-ob-body">
+            <h2>Welcome to the War Room.</h2>
+            <p>I'm your war-room wizard. In about a minute, we'll map your world into <b>battle fronts</b> \u2014 each guarded by a knight \u2014 and line up your first orders. Ready to build your map?</p>
+            <div className="bfm-ob-actions"><button className="bfm-btn big" onClick={next}>{"\u2694\uFE0F"} Begin orientation {"\u2192"}</button></div>
+          </div>
+        )}
+
+        {cur.key === "groq" && (
+          <div className="bfm-ob-body">
+            <h2>First \u2014 give me a brain.</h2>
+            <p>The wizard runs on a <b>free</b> AI key from Groq (no credit card). Grab one at <b>console.groq.com</b> {"\u2192"} API Keys, and paste it here. You can skip and add it later in Settings, but I'll be far smarter with it.</p>
+            <input className="bfm-cs-input" type="password" placeholder="gsk_\u2026 paste your free Groq key" value={prefs.groqKey || ""} onChange={(e) => setPrefs((p) => ({ ...p, groqKey: e.target.value }))} onBlur={(e) => setPrefs((p) => ({ ...p, groqKey: e.target.value.trim() }))} style={{ width: "100%" }} />
+            <div className="bfm-ob-actions"><button className="bfm-ghost" onClick={next}>Skip for now</button><button className="bfm-btn" onClick={next}>{prefs.groqKey ? "Brain online \u2192" : "Next \u2192"}</button></div>
+          </div>
+        )}
+
+        {cur.key === "calendar" && (
+          <div className="bfm-ob-body">
+            <h2>Bring in your calendar? <span className="bfm-ob-opt">optional</span></h2>
+            <p>Connect Google Calendar so your real events sit on the war map. {calClientId ? "Tap connect and approve read-only access." : "This activates once your app's Google Client ID is set in Settings (one-time setup) \u2014 you can do it later."}</p>
+            {calClientId
+              ? <button className="bfm-btn" onClick={doConnectCal} disabled={calState === "connecting"}>{calState === "connecting" ? "Connecting\u2026" : calState.startsWith("ok") ? `\u2713 ${calState.split(":")[1]} events linked` : "\u{1F5D3} Connect Google Calendar"}</button>
+              : <div className="bfm-ob-note">No Client ID yet \u2014 skip; add Google Calendar later in Settings.</div>}
+            {calState.startsWith("err") && <div className="bfm-ob-note err">Couldn't connect ({calState.split(":")[1]}). You can retry later in Settings.</div>}
+            <div className="bfm-ob-actions"><button className="bfm-ghost" onClick={next}>Skip</button><button className="bfm-btn" onClick={next}>Next {"\u2192"}</button></div>
+          </div>
+        )}
+
+        {["goals", "fronts", "urgent", "blockers"].includes(cur.key) && (
+          <div className="bfm-ob-body">
+            <h2>{cur.q}</h2>
+            <textarea className="bfm-ob-text" placeholder={cur.ph} value={ans[cur.field]} onChange={set(cur.field)} autoFocus rows={4} />
+            <div className="bfm-ob-actions">
+              <button className="bfm-ghost" onClick={back}>{"\u2190"} Back</button>
+              {cur.key === "blockers"
+                ? <button className="bfm-btn" onClick={next}>Forge my map {"\u2192"}</button>
+                : <button className="bfm-btn" onClick={next} disabled={!ans[cur.field].trim() && cur.key !== "blockers"}>Next {"\u2192"}</button>}
+            </div>
+          </div>
+        )}
+
+        {cur.key === "forge" && (
+          <div className="bfm-ob-body">
+            {busy ? (
+              <div className="bfm-ob-forging">
+                <div className="bfm-ob-rune" />
+                <h2>Forging your battle map\u2026</h2>
+                <p>Summoning fronts, assigning knights, drafting your first orders.</p>
+              </div>
+            ) : (
+              <>
+                <h2>Ready to forge.</h2>
+                <p>I'll turn what you told me into your fronts, knights, and opening tasks. You can edit anything after.</p>
+                <div className="bfm-ob-actions"><button className="bfm-ghost" onClick={back}>{"\u2190"} Back</button><button className="bfm-btn big" onClick={forge}>{"\u2728"} Forge the war room {"\u2192"}</button></div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, gearOf = () => 0, fancyIds = new Set(), onSpeak, onMarchFront }) {
+  const t0 = todayStr();
+  const kname = (f) => (CREATURES[f.creature] || {}).name || "Knight";
+  const stats = fronts.map((f) => {
+    const o = items.filter((i) => i.frontId === f.id && i.status === "open");
+    const od = o.filter((i) => i.due && i.due < t0).length;
+    const p1 = o.filter((i) => i.priority === 1).length;
+    const road = o.find((i) => i.roadblock);
+    const next = o.find((i) => i.type === "task") || o[0];
+    const done = items.filter((i) => i.frontId === f.id && i.status === "done").length;
+    return { f, n: o.length, od, p1, road, next, done, score: p1 * 2 + od * 3 + o.length };
+  }).sort((x, y) => y.score - x.score);
+  const ranked = stats.filter((x) => x.n);
+  const totalOpen = ranked.reduce((s2, x) => s2 + x.n, 0);
+  const totalOd = ranked.reduce((s2, x) => s2 + x.od, 0);
+  const strike = ranked[0] && ranked[0].next;
+  const done7 = (fid) => items.filter((i) => i.frontId === fid && i.status === "done" && i.completedAt && Date.now() - i.completedAt < 7 * 864e5).length;
+  const cns = (x) => knightCounsel(x.f.creature, { ...x, done7: done7(x.f.id) }, t0);
+  const reports = ranked.slice(0, 4).map((x) => ({ who: x.f.id, t: `${kname(x.f)} \u2014 ${cns(x).t}` }));
+  const hot = ranked.length ? [...ranked].sort((x, y) => done7(y.f.id) - done7(x.f.id))[0] : null;
+  const stalled = ranked.find((x) => x.n >= 2 && done7(x.f.id) === 0);
+  const heavyShare = totalOpen ? Math.round(((ranked[0] && ranked[0].n) || 0) * 100 / totalOpen) : 0;
+  const noP1 = ranked.length > 0 && !ranked.some((x) => x.p1);
+  const rb = ranked.find((x) => x.road);
+  const doneToday = items.filter((i) => i.status === "done" && i.completedAt && new Date(i.completedAt).toDateString() === new Date().toDateString()).length;
+  const ask = noP1
+    ? "Nothing in the realm is marked P1. If everything matters, NOTHING does \u2014 which one order wins today? Speak it below and I will hold you to it."
+    : rb ? `What single act unblocks '${short(rb.road.title, 30)}' before the sun is high? Tell the council \u2014 roadblocks fall first or they fester.`
+    : totalOd ? `These ${totalOd} overdue order${totalOd === 1 ? "" : "s"} \u2014 conquer or cull? An order not worth doing is worth deleting. Your word, Commander.`
+    : "If only ONE front could advance this week, which \u2014 and why? Your answer below sets the rounds.";
+  const debate = ranked.length >= 2 ? [
+    { who: ranked[0].f.id, t: `${kname(ranked[0].f)}: ${ranked[0].f.name} bleeds most \u2014 ${ranked[0].od ? `${ranked[0].od} siege${ranked[0].od === 1 ? "" : "s"} already OVERDUE` : `${ranked[0].n} open assaults`}. I claim the first march.` },
+    { who: ranked[1].f.id, t: `${kname(ranked[1].f)}: Bold words. Yet ${ranked[1].f.name} ${ranked[1].p1 ? `holds ${ranked[1].p1} P1 order${ranked[1].p1 === 1 ? "" : "s"}` : `musters ${ranked[1].n} of its own`}${done7(ranked[1].f.id) ? ` \u2014 and ${done7(ranked[1].f.id)} struck down this week. Momentum dies when ignored` : ""}. Weigh it true, Archmage.` },
+  ] : [];
+  const counsel = heavyShare >= 50 && ranked.length >= 2
+    ? { who: "wiz", t: `Counsel of balance: ${ranked[0].f.name} alone carries ${heavyShare}% of the realm's burden. Clear it, split it, or admit the other fronts are paused \u2014 but choose deliberately, Commander.` }
+    : stalled ? { who: "wiz", t: `Mark this: ${stalled.f.name} holds ${stalled.n} open orders and NOTHING struck down in seven days. A front that never advances is a front already lost \u2014 revive it or retire it.` }
+    : hot && done7(hot.f.id) >= 2 ? { who: "wiz", t: `Honor where due: ${kname(hot.f)} felled ${done7(hot.f.id)} orders this week on ${hot.f.name}. THAT is the tempo the realm should march to.` }
+    : null;
+  const ruling = ranked.length
+    ? { who: "wiz", t: `Enough. My ruling \u2014 ${ranked[0].od ? "overdue debts outrank fresh conquests" : ranked[0].p1 ? "the P1 seal decides it" : "weight of numbers decides it"}: ${ranked.slice(0, 3).map((x, i) => `${i + 1}) ${x.f.name}`).join("   ")}. First strike: '${short((strike && strike.title) || "", 34)}'.` }
+    : null;
+  const lines = phase === "council" ? [
+    { who: "wiz", t: `The council convenes. ${totalOpen} open order${totalOpen === 1 ? "" : "s"}${totalOd ? ` \u2014 ${totalOd} OVERDUE` : ""}${gcalToday ? `, ${gcalToday} engagement${gcalToday === 1 ? "" : "s"} on today's calendar` : ""}. Knights \u2014 report.` },
+    ...reports,
+    ...debate,
+    ...(counsel ? [counsel] : []),
+    ...(ruling ? [ruling] : []),
+    { who: "wiz", t: ask },
+    ...(ranked.length ? [] : [{ who: "wiz", t: "A quiet realm. Suspicious. We ride the rounds anyway." }]),
+  ] : [
+    { who: "wiz", t: `The rounds are complete. ${doneToday ? `${doneToday} order${doneToday === 1 ? "" : "s"} felled today \u2014 well struck. ` : ""}Final reckoning:` },
+    ...ranked.slice(0, 5).map((x) => ({ who: x.f.id, t: `${kname(x.f)} \u2014 ${cns(x).t}` })),
+    { who: "wiz", t: totalOpen ? `The realm marches on ${ranked[0].f.name} first \u2014 strike '${short((strike && strike.title) || "", 30)}'. Council adjourned. To WORK.` : "Every field clear. Savor it for exactly one minute." },
+  ];
+  const [step, setStep] = useState(0);
+  const [log, setLog] = useState([]);
+  const [pinged, setPinged] = useState(null);
+  const inRef = useRef(null);
+  useEffect(() => { setStep(0); setLog([]); setPinged(null); }, [phase]);
+  useEffect(() => {
+    if (pinged || step >= lines.length - 1) return;
+    const tm = setTimeout(() => setStep((x) => x + 1), 3800);
+    return () => clearTimeout(tm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, phase, pinged]);
+  const ln = pinged || lines[Math.min(step, lines.length - 1)];
+  const speaker = ln && ln.who !== "wiz" && ln.who !== "you" ? fronts.find((f) => f.id === ln.who) : null;
+  const speak = () => {
+    const v = inRef.current && inRef.current.value.trim();
+    if (!v) return;
+    inRef.current.value = "";
+    setLog((p) => [...p.slice(-3), { who: "you", t: v }]);
+    if (onSpeak) onSpeak(v);
+  };
+  const mpos = (i) => ({ x: 15 + ((i * 37) % 68), y: 24 + ((i * 53) % 46) });
+  return (
+    <div className="bfm-councilscene" onClick={() => { if (pinged) { setPinged(null); return; } setStep((x) => Math.min(x + 1, lines.length - 1)); }}>
+      <div className="bfm-cs-wall" />
+      <div className="bfm-cs-vault" />
+      <div className="bfm-cs-window"><span className="bfm-cs-beam" /></div>
+      <div className="bfm-cs-grandbanner"><span /></div>
+      <div className="bfm-cs-brazier l"><i /><b /></div>
+      <div className="bfm-cs-brazier r"><i /><b /></div>
+      <div className="bfm-cs-torch l"><span /></div>
+      <div className="bfm-cs-torch r"><span /></div>
+      {fronts.slice(0, 6).map((f, i) => <div key={f.id} className="bfm-cs-banner" style={{ left: `${9 + i * 15.5}%`, background: f.color }} />)}
+      <div className="bfm-cs-dust">{Array.from({ length: 14 }).map((_, i) => <span key={i} style={{ left: `${(i * 7.3) % 100}%`, top: `${(i * 13.7) % 90}%`, animationDelay: `${(i % 7) * 0.8}s`, animationDuration: `${7 + (i % 5)}s` }} />)}</div>
+      <div className="bfm-cs-bar top" /><div className="bfm-cs-bar bot" />
+
+      <div className="bfm-cs-main">
+        <div className="bfm-cs-stage">
+          <div className="bfm-cs-table">
+            <svg className="bfm-cs-map" viewBox="0 0 100 80" preserveAspectRatio="none">
+              <rect x="2" y="2" width="96" height="76" rx="3" fill="#D9C49A" stroke="#8A6B3A" strokeWidth="1.5" />
+              <path d="M8,58 Q28,40 50,52 T94,28" stroke="#7FA8C9" strokeWidth="2" fill="none" opacity="0.65" />
+              <path d="M8,22 L30,13 L54,24 L78,15" stroke="#8A6B3A" strokeWidth="1" fill="none" opacity="0.5" strokeDasharray="2 2" />
+              {stats.map((x, i) => { const mp = mpos(i); return (
+                <g key={x.f.id} className="bfm-cs-marker" onClick={(e) => { e.stopPropagation(); const c = cns(x); setPinged({ who: x.f.id, t: c.t, doctrine: c.d, fid: x.f.id }); }}>
+                  <line x1={mp.x} y1={mp.y} x2={mp.x} y2={mp.y - 8} stroke="#5C4326" strokeWidth="1.2" />
+                  <path d={`M${mp.x},${mp.y - 8} l7,2.2 l-7,2.2 z`} fill={x.f.color} />
+                  <circle cx={mp.x} cy={mp.y} r={Math.min(4.6, 1.6 + x.n * 0.5)} fill={x.f.color} opacity="0.85" className={x.od ? "od" : ""} />
+                  <text x={mp.x} y={mp.y + 1.3} fontSize="3.6" fill="#2A2014" fontWeight="700" textAnchor="middle">{x.n}</text>
+                </g>
+              ); })}
+            </svg>
+          </div>
+          <div className="bfm-cs-wiz"><Wizard mood={ln && ln.who === "wiz" ? "cast" : "idle"} size={106} /></div>
+          {stats.slice(0, 7).map((x, i) => (
+            <div key={x.f.id} className={`bfm-cs-knight ${speaker && speaker.id === x.f.id ? "talking" : ""}`}
+              style={{ left: `${20 + i * 11}%`, bottom: `${i % 2 ? 44 : 30}%`, zIndex: i % 2 ? 1 : 3 }}
+              onClick={(e) => { e.stopPropagation(); const c = cns(x); setPinged({ who: x.f.id, t: c.t, doctrine: c.d, fid: x.f.id }); }}>
+              <KnightSprite color={x.f.color} size={i % 2 ? 40 : 50} tier={gearOf(x.f.id)} fancy={fancyIds.has(x.f.id)} />
+              <span className="bfm-cs-kname">{kname(x.f).split(" ").slice(-1)[0]}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="bfm-cs-side" onClick={(e) => e.stopPropagation()}>
+          <div className="bfm-cs-sidetitle">{"\u2694\uFE0F"} ORDER OF MARCH</div>
+          {ranked.slice(0, 5).map((x, i) => (
+            <div key={x.f.id} className="bfm-cs-rank">
+              <span className="bfm-cs-ranknum">{i + 1}</span>
+              <KnightSprite color={x.f.color} size={17} detail="low" tier={gearOf(x.f.id)} fancy={fancyIds.has(x.f.id)} />
+              <span className="bfm-cs-rankname">{x.f.name}</span>
+              <span className="bfm-cs-rankmeta">{x.p1 ? `${x.p1} P1 \u00b7 ` : ""}{x.od ? `${x.od} late \u00b7 ` : ""}{x.n} open</span>
+            </div>
+          ))}
+          {!ranked.length && <div className="bfm-cs-rankmeta" style={{ padding: "6px 2px" }}>All fields clear.</div>}
+          {strike && <div className="bfm-cs-strike">FIRST STRIKE: {short(strike.title, 44)}</div>}
+        </div>
+      </div>
+
+      <div className="bfm-cs-dialog" key={(pinged ? "p" + pinged.who : "s" + step) + phase}>
+        {pinged && pinged.doctrine && <span className="bfm-cs-doctrine">{"\u2694\uFE0F"} {pinged.doctrine}</span>}
+        {!speaker && ln && ln.who === "wiz" && <b>{"\u{1F9D9}"} Archmage: </b>}
+        {ln ? ln.t : ""}
+        {pinged && pinged.fid && onMarchFront && <button className="bfm-cs-march" onClick={(e) => { e.stopPropagation(); onMarchFront(pinged.fid); }}>March on this front {"\u2192"}</button>}
+        {!pinged && step < lines.length - 1 && <span className="bfm-cs-hint">{"\u25b8"} click</span>}
+      </div>
+      {log.length > 0 && <div className="bfm-cs-log" onClick={(e) => e.stopPropagation()}>{log.map((l, i) => <div key={i}><b>You:</b> {l.t}</div>)}</div>}
+
+      <div className="bfm-cs-actions" onClick={(e) => e.stopPropagation()}>
+        <input ref={inRef} className="bfm-cs-input" placeholder="Address the council \u2014 context, priorities, decrees\u2026"
+          onKeyDown={(e) => { if (e.key === "Enter") speak(); }} />
+        <button className="bfm-ghost" onClick={speak}>Speak</button>
+        {phase === "council"
+          ? <button className="bfm-btn" onClick={onProceed}>{"\u2694\uFE0F"} Begin the rounds {"\u2192"}</button>
+          : <button className="bfm-btn" onClick={onAdjourn}>{"\u{1F3F0}"} Adjourn</button>}
+      </div>
+    </div>
+  );
+}
+
+function Wizard({ mood, size = 92 }) {
+  const gid = useMemo(() => "wz" + Math.random().toString(36).slice(2, 7), []);
+  return (
+    <span className="bfm-wizwrap2"><span className="bfm-wizaura" /><svg className={`wiz ${mood}`} viewBox="0 0 140 150" width={size} height={Math.round(size * 1.065)} aria-label="Battle wizard" style={{ overflow: "visible" }}>
+      <defs>
+        <linearGradient id={gid + "r"} x1="0" y1="0" x2="0.3" y2="1">
+          <stop offset="0%" stopColor="#7B5BC4" /><stop offset="55%" stopColor="#5B3FA8" /><stop offset="100%" stopColor="#3E2C73" />
+        </linearGradient>
+        <linearGradient id={gid + "h"} x1="0" y1="0" x2="0.4" y2="1">
+          <stop offset="0%" stopColor="#8A66D6" /><stop offset="100%" stopColor="#54409A" />
+        </linearGradient>
+        <radialGradient id={gid + "f"} cx="0.4" cy="0.35" r="0.8">
+          <stop offset="0%" stopColor="#FFF6D0" /><stop offset="35%" stopColor="#FFC65A" /><stop offset="70%" stopColor="#FF8C2B" /><stop offset="100%" stopColor="#D64516" />
+        </radialGradient>
+        <radialGradient id={gid + "o"} cx="0.35" cy="0.3" r="0.9">
+          <stop offset="0%" stopColor="#EAF7FF" /><stop offset="55%" stopColor="#9FD8FF" /><stop offset="100%" stopColor="#4D9DE0" />
+        </radialGradient>
+        <filter id={gid + "g"} x="-80%" y="-80%" width="260%" height="260%">
+          <feGaussianBlur stdDeviation="2.6" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+      </defs>
+      {/* ground shadow + rotating rune aura */}
+      <ellipse className="wshadow" cx="70" cy="145" rx="34" ry="5.5" fill="#1A2129" opacity="0.3" />
+      <circle className="aura" cx="70" cy="96" r="48" fill="none" stroke="#B79CE8" strokeWidth="1.6" strokeDasharray="3 9" opacity="0.35" />
+      <g className="worbit"><circle cx="70" cy="50" r="2.4" fill="#9FD8FF" opacity="0.9" /><circle cx="70" cy="142" r="1.8" fill="#FFC65A" opacity="0.85" /></g>
+      <circle className="aura2" cx="70" cy="96" r="40" fill="none" stroke="#7B5BC4" strokeWidth="1.2" strokeDasharray="2 7" opacity="0.3" />
+      <g className="wrunes" fill="#B79CE8" fontSize="7" fontFamily="serif">
+        <text className="wr r1" x="46" y="118">{"\u16DF"}</text>
+        <text className="wr r2" x="92" y="108">{"\u16B1"}</text>
+        <text className="wr r3" x="56" y="98">{"\u2726"}</text>
+      </g>
+      {/* staff */}
+      <rect x="17" y="42" width="5" height="96" rx="2.5" fill="#6B4426" />
+      <rect x="17" y="42" width="2" height="96" rx="1" fill="#8A5C36" />
+      <path d="M14,38 Q20,28 27,37 Q24,42 20,42 Q16,42 14,38" fill="#4A3320" />
+      <g filter={"url(#" + gid + "g)"}>
+        <circle className="orb" cx="20.5" cy="35" r="8" fill={"url(#" + gid + "o)"} />
+        <path className="orbswirl" d="M15,34 Q20.5,30 26,35 Q20.5,38 15,34" fill="none" stroke="#fff" strokeWidth="1.3" opacity="0.8" strokeLinecap="round" />
+      </g>
+      <path className="wcape" d="M64,58 Q40,92 44,134 L60,122 Q57,92 72,62 Z" fill="#2E2152" opacity="0.92" />
+      {/* robe with hem sway + embroidered stars */}
+      <path d="M70,56 L36,140 Q70,150 104,140 Z" fill={"url(#" + gid + "r)"} />
+      <path d="M70,56 L36,140 Q52,145 70,146 Z" fill="#4D3590" opacity="0.65" />
+      <g className="hem">
+        <path d="M38,134 Q48,142 58,136 Q66,144 74,137 Q84,144 94,136 Q100,141 103,137 L104,140 Q70,150 36,140 Z" fill="#32245E" />
+      </g>
+      <path className="robestar s1" d="M56,98 l1.7,3.4 3.6,.5 -2.6,2.6 .6,3.6 -3.3,-1.7 -3.2,1.7 .6,-3.6 -2.7,-2.6 3.7,-.5 Z" fill="#C9B3F2" opacity="0.85" transform="scale(.62) translate(34,60)" />
+      <path className="robestar s2" d="M84,112 l1.4,2.8 3,.4 -2.2,2.2 .5,3 -2.7,-1.4 -2.7,1.4 .5,-3 -2.2,-2.2 3,-.4 Z" fill="#C9B3F2" opacity="0.7" transform="scale(.7) translate(26,40)" />
+      <circle className="robestar s3" cx="63" cy="124" r="1.6" fill="#C9B3F2" opacity="0.8" />
+      {/* belt + buckle */}
+      <rect x="45" y="109" width="50" height="7.5" rx="3.5" fill="#3E2C73" />
+      <rect x="64" y="107.5" width="12" height="10.5" rx="2.5" fill="#D9B36A" />
+      <rect x="67" y="110" width="6" height="5.5" rx="1.2" fill="#3E2C73" />
+      {/* arms + hands */}
+      <path d="M55,78 Q36,76 26,69" stroke={"url(#" + gid + "r)"} strokeWidth="11.5" strokeLinecap="round" fill="none" />
+      <path d="M86,78 Q100,66 108,54" stroke={"url(#" + gid + "r)"} strokeWidth="11.5" strokeLinecap="round" fill="none" />
+      <circle cx="25" cy="68" r="6" fill="#F2C49B" />
+      <circle cx="109" cy="53" r="6" fill="#F2C49B" />
+      {/* living fireball: layered flames + rising embers */}
+      <g className="fire" filter={"url(#" + gid + "g)"}>
+        <path className="fl1" d="M115,28 Q124,38 123,46 Q123,56 115,57 Q107,56 107,46 Q106,38 115,28" fill={"url(#" + gid + "f)"} />
+        <path className="fl2" d="M115,35 Q120,41 119,47 Q119,53 115,53.5 Q111,53 111,47 Q110,41 115,35" fill="#FFC65A" />
+        <circle cx="115" cy="47" r="3.6" fill="#FFF6D0" />
+      </g>
+      <circle className="femb e1" cx="112" cy="34" r="1.7" fill="#FF8C2B" opacity="0" />
+      <circle className="femb e2" cx="118" cy="32" r="1.4" fill="#FFC65A" opacity="0" />
+      <circle className="femb e3" cx="115" cy="30" r="1.2" fill="#FFF3C2" opacity="0" />
+      <circle className="burst" cx="115" cy="44" r="13" fill="none" stroke="#FF8C2B" strokeWidth="3" />
+      {/* head */}
+      <circle cx="70" cy="44" r="17" fill="#F2C49B" />
+      <path d="M55,38 Q60,33 70,33 Q80,33 85,38 Q80,30 70,30 Q60,30 55,38" fill="#E8B286" opacity="0.6" />
+      {/* beard */}
+      <path d="M52,46 Q48,66 53,74 Q58,80 70,79 Q82,80 87,74 Q92,66 88,46 Q82,60 70,57 Q58,60 52,46" fill="#F2F2F7" />
+      <path d="M56,52 Q60,62 66,66 M84,52 Q80,62 74,66" stroke="#D8D8E4" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+      <path d="M58,50 Q64,56 70,53 Q76,56 82,50" fill="none" stroke="#D8D8E2" strokeWidth="2" />
+      {/* eyes */}
+      <g className="eye"><circle cx="63" cy="41" r="4.5" fill="#fff" /><circle className="pupil" cx="63.6" cy="41.5" r="2" fill="#1A2129" /><circle cx="64.4" cy="40.6" r="0.7" fill="#fff" /></g>
+      <g className="eye"><circle cx="78" cy="41" r="4.5" fill="#fff" /><circle className="pupil" cx="78.6" cy="41.5" r="2" fill="#1A2129" /><circle cx="79.4" cy="40.6" r="0.7" fill="#fff" /></g>
+      <rect className="brow bl" x="57" y="33.5" width="10" height="3" rx="1.5" fill="#F2F2F7" />
+      <rect className="brow br" x="73" y="33.5" width="10" height="3" rx="1.5" fill="#F2F2F7" />
+      <circle cx="70.5" cy="47" r="3.4" fill="#E8A87C" />
+      {/* hat with curl + charm */}
+      <path d="M70,3 Q82,-1 80,9 Q77,16 88,33 L47,34 Q62,16 70,3" fill={"url(#" + gid + "h)"} />
+      <circle className="hatstar" cx="79" cy="6" r="2.6" fill="#FFC65A" filter={"url(#" + gid + "g)"} />
+      <rect x="49" y="28.5" width="42" height="6.5" rx="2" fill="#3E2C73" />
+      <rect x="66" y="28" width="8" height="7.5" rx="1.5" fill="#D9B36A" />
+      <ellipse cx="70" cy="35" rx="31" ry="6" fill={"url(#" + gid + "h)"} />
+      <ellipse cx="70" cy="33.6" rx="31" ry="5" fill="#7B5BC4" opacity="0.45" />
+    </svg><span className="bfm-wizspark s1" /><span className="bfm-wizspark s2" /><span className="bfm-wizspark s3" /></span>
+  );
+}
+
+function DragonSprite() {
+  return (
+    <svg viewBox="0 0 220 110" width="190" height="95">
+      <g className="dwing"><path d="M95,46 Q70,2 40,14 Q72,28 80,52 Z" fill="#3E7D5A" /></g>
+      <path d="M30,62 Q60,38 110,46 Q160,52 196,40 Q188,62 150,70 Q90,82 48,74 Q34,70 30,62 Z" fill="#4E9C72" />
+      <path d="M186,38 Q206,32 214,42 Q206,52 190,50 Z" fill="#4E9C72" />
+      <circle cx="201" cy="41" r="2.6" fill="#1A2129" />
+      <path d="M30,62 Q10,66 2,78 Q20,76 32,70 Z" fill="#3E7D5A" />
+      <g className="dflame"><circle cx="218" cy="46" r="6" fill="#FF8C2B" /><circle cx="226" cy="47" r="3.6" fill="#FFC65A" /></g>
+      <path d="M70,50 Q90,44 120,50" stroke="#3E7D5A" strokeWidth="4" fill="none" />
+    </svg>
+  );
+}
+
+/* ═══════════════ momentum ═══════════════ */
+
+const MOMENTUM_LEVELS = [[0, "COLD", "#8B948E"], [1, "EMBERS", "#B07D2B"], [20, "WARM", "#D9912B"], [40, "HOT", "#E0701F"], [65, "BLAZING", "#D64516"], [85, "INFERNO", "#C2185B"]];
+const momentumLevel = (m) => { let lv = MOMENTUM_LEVELS[0]; for (const l of MOMENTUM_LEVELS) if (m >= l[0]) lv = l; return lv; };
+
+function Cauldron({ momentum, gulping, onClick, innerRef }) {
+  const [, label, color] = momentumLevel(momentum);
+  const spinDur = momentum <= 0 ? 0 : Math.max(0.6, 9 - momentum * 0.082);
+  const glow = `drop-shadow(0 0 ${4 + momentum / 5}px rgba(255,140,43,${0.12 + momentum / 120}))`;
+  return (
+    <button className={`bfm-cauldwrap ${gulping ? "gulp" : ""}`} onClick={onClick} ref={innerRef} title="Momentum cauldron — completions feed it, idleness cools it">
+      <svg viewBox="0 0 90 96" width="64" height="68" style={{ filter: glow, overflow: "visible" }}>
+        <g className="cfire" style={{ opacity: Math.min(1, 0.25 + momentum / 70) }}>
+          <path d="M30,88 Q33,78 38,84 Q40,76 45,82 Q50,74 52,84 Q57,78 60,88 Z" fill="#FF8C2B" />
+          <path d="M37,88 Q40,82 44,86 Q47,80 51,86 Q53,84 53,88 Z" fill="#FFC65A" />
+        </g>
+        <rect x="24" y="78" width="5" height="12" rx="2" fill="#23282E" transform="rotate(14 26 84)" />
+        <rect x="61" y="78" width="5" height="12" rx="2" fill="#23282E" transform="rotate(-14 64 84)" />
+        <path d="M12,38 Q12,82 45,82 Q78,82 78,38 Z" fill="#2B3138" />
+        <path d="M12,38 Q12,82 45,82 Q45,40 12,38 Z" fill="#23282E" />
+        <ellipse cx="45" cy="38" rx="34" ry="9" fill="#383F47" />
+        <ellipse cx="45" cy="38" rx="28" ry="6.5" fill={color} opacity="0.92" />
+        <g className="cswirl" style={{ animationDuration: spinDur ? `${spinDur}s` : undefined, animationPlayState: spinDur ? "running" : "paused" }}>
+          <path d="M25,38 Q45,31 65,38" stroke="#FFF3C2" strokeWidth="2.5" fill="none" opacity="0.75" strokeLinecap="round" />
+          <path d="M30,40 Q45,45 60,40" stroke="#FFE9DA" strokeWidth="2" fill="none" opacity="0.5" strokeLinecap="round" />
+          <circle cx="58" cy="36" r="1.8" fill="#FFF3C2" opacity="0.9" />
+        </g>
+        <circle className="cb b1" cx="36" cy="36" r="2.2" fill="#FFF3C2" opacity="0" />
+        <circle className="cb b2" cx="48" cy="37" r="1.7" fill="#FFE9DA" opacity="0" />
+        <circle className="cb b3" cx="56" cy="36" r="2" fill="#FFF3C2" opacity="0" />
+      </svg>
+      <span className="bfm-cauldlbl" style={{ color }}>{momentum} · {label}</span>
+    </button>
+  );
+}
+
+/* ═══════════════ pressure ═══════════════ */
+
+function frontPressure(frontId, items) {
+  const t = todayStr();
+  let w = 0, overdue = false;
+  for (const it of items) {
+    if (it.frontId !== frontId || it.status !== "open") continue;
+    let b = 4 - (it.priority || 2);
+    if (it.due) {
+      if (it.due < t) { b *= 2; overdue = true; }
+      else if (it.due <= addDaysStr(t, 2)) b *= 1.5;
+    }
+    w += b;
+  }
+  return { w, overdue, seg: Math.min(10, Math.round(w)) };
+}
+function PressureBar({ p, color }) {
+  const n = Math.min(8, p.seg);
+  return (
+    <span className="bfm-pressure scene" title={`${n ? n + " task goblin" + (n > 1 ? "s" : "") + " assault this front" : "front at peace"} · load ${p.w.toFixed(1)}${p.overdue ? " · OVERDUE — they breach the walls!" : ""}`}>
+      <KnightSprite color={color} size={20} pose={n ? "fight" : "idle"} detail="low" />
+      {n > 0 && <span className="bfm-fray">{"\u2726"}</span>}
+      {n === 0 ? <span className="bfm-peace">🏰</span> : Array.from({ length: n }).map((_, i) => <GoblinSprite key={i} size={14} i={i} />)}
+      {p.overdue && n > 0 && <span className="bfm-clash">✦</span>}
+    </span>
+  );
+}
+
+/* ═══════════════ small bits ═══════════════ */
+
+const PTag = ({ p }) => <span className={`bfm-ptag p${p}`}>P{p}</span>;
+function FrontChip({ front, onClick }) {
+  if (!front) return null;
+  return <button className="bfm-chip" onClick={onClick} style={{ borderColor: front.color, color: front.color }}>{front.name}</button>;
+}
+
+/* ═══════════════ task row ═══════════════ */
+
+function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDelete, showFront = true, aiNote, burning, spawned, scorched, levitating, subCount = 0, subTotal = 0 }) {
+  const t = todayStr();
+  const overdue = it.status === "open" && it.due && it.due < t;
+  const dueToday = it.status === "open" && it.due === t;
+  const dep = it.status === "open" && DEP_RE.test(it.notes || "");
+  return (
+    <div className={`bfm-row ${it.status === "done" ? "done" : ""} ${burning ? "burning" : ""} ${spawned ? "spawn" : ""} ${scorched ? "scorch" : ""} ${levitating ? "levitate" : ""}`} data-iid={it.id}>
+      <button className="bfm-chk" aria-label={it.status === "done" ? "Mark open" : "Mark done"} onClick={() => onToggle(it.id)}
+        style={{ borderColor: front?.color || INK, background: it.status === "done" ? (front?.color || INK) : "transparent" }}>
+        {it.status === "done" ? "✓" : ""}
+      </button>
+      <div className="bfm-rowmain" onClick={() => onEdit(it)}>
+        <div className="bfm-rowtitle">
+          {it.type === "event" && <span className="bfm-evtag">EVT</span>}
+          {dep && <span className="bfm-deptag" title="Dependency noted">⛓</span>}
+          {it.title}
+        </div>
+        {(it.notes || aiNote) && <div className="bfm-rownote">{aiNote ? `↯ ${aiNote}` : it.notes}</div>}
+      </div>
+      <div className="bfm-rowmeta">
+        {onDelete && <button className="bfm-snz" title="Delete (undoable)" onClick={() => onDelete(it.id)}>{"\u{1F5D1}"}</button>}
+        {onGcal && it.type === "event" && it.due && (it.gcalId
+          ? <span className="bfm-est" style={{ color: "#4285F4", fontWeight: 700 }} title="On Google Calendar">G✓</span>
+          : <button className="bfm-snz" style={{ opacity: 1, color: "#4285F4", borderColor: "#B8CFF5" }} title="Push to Google Calendar" onClick={() => onGcal(it)}>→G</button>)}
+        {it.status === "open" && <button className="bfm-snz" title="Push 1 day" onClick={() => onSnooze(it.id)}>+1d</button>}
+        {it.estMin ? <span className="bfm-est">~{fmtMin(it.estMin)}</span> : null}
+        {subTotal ? <span className="bfm-est" title={`Subtasks: ${subTotal - subCount}/${subTotal} done — click the task to manage`}>{"\u25b8"} {subTotal - subCount}/{subTotal}</span> : null}
+        {showFront && <FrontChip front={front} onClick={() => onFront && onFront(front.id)} />}
+        {it.due && (
+          <span className="bfm-due" style={{ color: overdue ? SIGNAL : dueToday ? INK : "#6B7470", fontWeight: overdue || dueToday ? 700 : 500 }}>
+            {overdue ? "OVERDUE · " : ""}{fmtDate(it.due)}{it.time ? ` ${it.time}` : ""}
+          </span>
+        )}
+        {it.type === "task" && <PTag p={it.priority} />}
+      </div>
+    </div>
+  );
+}
+
+/* ═══════════════ editor modal ═══════════════ */
+
+const EST_OPTS = [["", "no est."], [15, "15m"], [30, "30m"], [45, "45m"], [60, "1h"], [90, "1.5h"], [120, "2h"], [180, "3h"], [240, "4h"]];
+
+function ItemModal({ draft, fronts, onSave, onDelete, onClose, onFocus, subs = [], onQuickSub, onToggleSub, onOpenSub, onDeleteSub }) {
+  const [subText, setSubText] = useState("");
+  const [d, setD] = useState(draft);
+  const set = (k, v) => setD((p) => ({ ...p, [k]: v }));
+  return (
+    <div className="bfm-backdrop" onClick={onClose}>
+      <div className="bfm-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="bfm-modalhead">{d.id ? "Edit" : "New"} {d.type}</div>
+        {d.id && d.type === "task" && d.status === "open" && onFocus && (
+          <div className="bfm-focusline">
+            <span>{"\u{1F3AF}"} One enemy at a time — lock in and slay this.</span>
+            <button className="bfm-btn" onClick={() => onFocus(d.id)}>Start focus</button>
+          </div>
+        )}
+        {d.id && d.type === "task" && (
+          <div className="bfm-subs">
+            <div className="bfm-lbl">SUBTASKS{subs.length ? ` (${subs.filter((x) => x.status === "open").length} open)` : ""}</div>
+            {subs.map((x) => (
+              <div key={x.id} className={`bfm-subrow ${x.status === "done" ? "done" : ""}`}>
+                <button className="bfm-subcheck" onClick={() => onToggleSub(x.id)}>{x.status === "done" ? "✓" : ""}</button>
+                <span className="bfm-subtitle" onClick={() => onOpenSub(x)} title="Open — subtasks can hold their own subtasks">{x.title}</span>
+                <button className="bfm-snz" title="Delete subtask" onClick={() => onDeleteSub(x.id)}>{"\u{1F5D1}"}</button>
+              </div>
+            ))}
+            <div className="bfm-subadd">
+              <input className="bfm-input" placeholder="Add a subtask…" value={subText} onChange={(e) => setSubText(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && subText.trim()) { onQuickSub(subText.trim()); setSubText(""); } }} />
+              <button className="bfm-ghost" onClick={() => { if (subText.trim()) { onQuickSub(subText.trim()); setSubText(""); } }}>+ Add</button>
+            </div>
+          </div>
+        )}
+        <input className="bfm-input" autoFocus placeholder={d.type === "event" ? "Event title" : "Task title"} value={d.title}
+          onChange={(e) => set("title", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && d.title.trim()) onSave(d); }} />
+        <div className="bfm-fieldrow">
+          <select className="bfm-select" value={d.frontId} onChange={(e) => set("frontId", e.target.value)}>
+            {fronts.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+          </select>
+          <div className="bfm-toggle">
+            {["task", "event"].map((tp) => <button key={tp} className={d.type === tp ? "on" : ""} onClick={() => set("type", tp)}>{tp}</button>)}
+          </div>
+        </div>
+        {d.type === "task" && (
+          <div className="bfm-fieldrow">
+            <span className="bfm-lbl">Priority</span>
+            <div className="bfm-toggle">
+              {[1, 2, 3].map((p) => <button key={p} className={d.priority === p ? "on" : ""} onClick={() => set("priority", p)}>P{p}</button>)}
+            </div>
+            <span className="bfm-lbl" style={{ marginLeft: 8 }}>Est.</span>
+            <select className="bfm-select" style={{ width: 92, flex: "none" }} value={d.estMin || ""} onChange={(e) => set("estMin", e.target.value ? Number(e.target.value) : null)}>
+              {EST_OPTS.map(([v, l]) => <option key={l} value={v}>{l}</option>)}
+            </select>
+          </div>
+        )}
+        <div className="bfm-fieldrow">
+          <input type="date" className="bfm-input" style={{ flex: 1 }} value={d.due || ""} onChange={(e) => set("due", e.target.value || null)} />
+          <input type="time" className="bfm-input" style={{ width: 112 }} value={d.time || ""} onChange={(e) => set("time", e.target.value || null)} />
+          {d.due && <button className="bfm-ghost" onClick={() => { set("due", null); set("time", null); }}>clear</button>}
+        </div>
+        {d.type === "event" && d.due && !d.gcalId && (
+          <label className="bfm-fieldrow" style={{ fontSize: 13.5, color: "#4A534E", cursor: "pointer" }}>
+            <input type="checkbox" checked={!!d.gcal} onChange={(e) => set("gcal", e.target.checked)} />
+            <span>📅 Also add to Google Calendar</span>
+          </label>
+        )}
+        <textarea className="bfm-textarea" placeholder="Notes / dependencies" rows={2} value={d.notes} onChange={(e) => set("notes", e.target.value)} />
+        <div className="bfm-modalfoot">
+          {d.id ? <button className="bfm-ghost danger" onClick={() => onDelete(d.id)}>Delete</button> : <span />}
+          <div style={{ display: "flex", gap: 8 }}>
+            <button className="bfm-ghost" onClick={onClose}>Cancel</button>
+            <button className="bfm-btn" disabled={!d.title.trim()} onClick={() => onSave(d)}>Save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ═══════════════ fronts manager ═══════════════ */
+
+function FrontsModal({ fronts, onChange, onClose, itemsByFront }) {
+  const [name, setName] = useState("");
+  const rename = (id, v) => onChange(fronts.map((f) => (f.id === id ? { ...f, name: v } : f)));
+  const recolor = (id) => onChange(fronts.map((f) => {
+    if (f.id !== id) return f;
+    const i = FRONT_COLORS.indexOf(f.color);
+    return { ...f, color: FRONT_COLORS[(i + 1) % FRONT_COLORS.length] };
+  }));
+  const recreature = (id) => onChange(fronts.map((f) => {
+    if (f.id !== id) return f;
+    const i = CREATURE_KEYS.indexOf(f.creature || CREATURE_KEYS[0]);
+    return { ...f, creature: CREATURE_KEYS[(i + 1) % CREATURE_KEYS.length] };
+  }));
+  const remove = (id) => {
+    if ((itemsByFront[id] || 0) > 0) { alert("Move or delete this front's items first."); return; }
+    onChange(fronts.filter((f) => f.id !== id));
+  };
+  const add = () => {
+    if (!name.trim()) return;
+    onChange([...fronts, { id: uid(), name: name.trim(), color: FRONT_COLORS[fronts.length % FRONT_COLORS.length], creature: CREATURE_KEYS[fronts.length % CREATURE_KEYS.length], note: "", order: fronts.length }]);
+    setName("");
+  };
+  const move = (id, dir) => {
+    const arr = [...fronts]; const i = arr.findIndex((f) => f.id === id); const j = i + dir;
+    if (j < 0 || j >= arr.length) return;
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+    onChange(arr.map((f, k) => ({ ...f, order: k })));
+  };
+  return (
+    <div className="bfm-backdrop" onClick={onClose}>
+      <div className="bfm-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="bfm-modalhead">Battle fronts</div>
+        <div className="bfm-empty" style={{ paddingTop: 0 }}>Tap the creature to change a front's sidekick; tap the swatch to recolor.</div>
+        {fronts.map((f) => (
+          <div key={f.id} className="bfm-frontedit">
+            <button className="bfm-creaturepick" onClick={() => recreature(f.id)} title={CREATURES[f.creature]?.name || "Assign knight"}><KnightSprite color={f.color} size={18} detail="low" /></button>
+            <button className="bfm-swatch" style={{ background: f.color }} onClick={() => recolor(f.id)} title="Cycle color" />
+            <input className="bfm-input" value={f.name} onChange={(e) => rename(f.id, e.target.value)} />
+            <button className="bfm-ghost" onClick={() => move(f.id, -1)}>↑</button>
+            <button className="bfm-ghost" onClick={() => move(f.id, 1)}>↓</button>
+            <button className="bfm-ghost danger" onClick={() => remove(f.id)}>✕</button>
+          </div>
+        ))}
+        <div className="bfm-frontedit">
+          <input className="bfm-input" placeholder="New front name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+          <button className="bfm-btn" onClick={add}>Add</button>
+        </div>
+        <div className="bfm-modalfoot"><span /><button className="bfm-ghost" onClick={onClose}>Done</button></div>
+      </div>
+    </div>
+  );
+}
+
+/* ═══════════════ settings ═══════════════ */
+
+function SettingsModal({ prefs, setPrefs, onClose, onManageFronts, triageActive, gcalSyncedAt, gcalBusy, onGcalSync, onBugs, acct, onGcalConnect }) {
+  const Row = ({ label, children }) => (
+    <div className="bfm-fieldrow" style={{ justifyContent: "space-between" }}>
+      <span className="bfm-lbl" style={{ fontSize: 14 }}>{label}</span>
+      {children}
+    </div>
+  );
+  return (
+    <div className="bfm-backdrop" onClick={onClose}>
+      <div className="bfm-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="bfm-modalhead">Settings</div>
+        <Row label="Text size">
+          <div className="bfm-toggle">
+            {[[1, "A"], [1.15, "A+"], [1.3, "A++"]].map(([v, l]) => (
+              <button key={l} className={(prefs.textScale || 1) === v ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, textScale: v }))}>{l}</button>
+            ))}
+          </div>
+        </Row>
+        <Row label="Theme">
+          <div className="bfm-toggle">
+            {[["parchment", "\u2600 Parchment"], ["midnight", "\u263e Midnight"], ["ember", "\u{1F525} Ember"], ["arcane", "\u2726 Arcane"]].map(([k, l]) => (
+              <button key={k} className={(prefs.theme || "parchment") === k ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, theme: k }))}>{l}</button>
+            ))}
+          </div>
+        </Row>
+        <Row label="Wizard chatter">
+          <div className="bfm-toggle">
+            <button className={!prefs.mute ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, mute: false }))}>🔔 On</button>
+            <button className={prefs.mute ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, mute: true }))}>🔇 Off</button>
+          </div>
+        </Row>
+        <Row label="War council questions">
+          <div className="bfm-toggle">
+            <button className={prefs.warAsk ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, warAsk: true }))}>Ask me</button>
+            <button className={!prefs.warAsk ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, warAsk: false }))}>Quiet</button>
+          </div>
+        </Row>
+        <Row label="Magic effects">
+          <div className="bfm-toggle">
+            <button className={prefs.fxLevel !== "min" ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, fxLevel: "full" }))}>Full</button>
+            <button className={prefs.fxLevel === "min" ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, fxLevel: "min" }))}>Minimal</button>
+          </div>
+        </Row>
+        {triageActive && (
+          <Row label="Triage filter">
+            <button className="bfm-ghost" onClick={() => setPrefs((p) => ({ ...p, triageDate: null }))}>Show everything</button>
+          </Row>
+        )}
+
+        <div className="bfm-setgroup">CONNECTIONS</div>
+
+        <div className="bfm-conn">
+          <div className="bfm-connrow">
+            <div className="bfm-conninfo">
+              <div className="bfm-connname">{"\u{1F464}"} Account &amp; Sync {acct.email ? <span className="bfm-conndot ok" /> : <span className="bfm-conndot" />}</div>
+              <div className="bfm-connsub">{acct.live ? (acct.email ? `Synced as ${acct.email}` : "Sign in to sync every device") : "Local only on this surface \u2014 syncs in the web app"}</div>
+            </div>
+            {acct.live
+              ? (acct.email
+                  ? <button className="bfm-ghost" onClick={acct.signOut}>Sign out</button>
+                  : <button className="bfm-btn" onClick={acct.send} disabled={acct.busy}>{acct.busy ? "Sending\u2026" : "Magic link"}</button>)
+              : <span className="bfm-lbl">web app</span>}
+          </div>
+          {acct.live && !acct.email && (
+            <input className="bfm-cs-input" type="email" placeholder="you@email.com" value={acct.draft}
+              onChange={(e) => acct.setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") acct.send(); }} style={{ width: "100%", marginTop: 6 }} />
+          )}
+          {!acct.live && (
+            <div style={{ marginTop: 6 }}>
+              {prefs.webUrl
+                ? <a className="bfm-weblink" href={prefs.webUrl} target="_blank" rel="noopener noreferrer">{"\u{1F310}"} Open my web app to sign in &amp; sync {"\u2192"}</a>
+                : <div className="bfm-connsub">Paste your deployed web-app URL once \u2014 then sign-in &amp; full sync live there:</div>}
+              <input className="bfm-cs-input" type="url" placeholder="https://your-app.vercel.app" value={prefs.webUrl || ""}
+                onChange={(e) => setPrefs((p) => ({ ...p, webUrl: e.target.value }))} onBlur={(e) => setPrefs((p) => ({ ...p, webUrl: e.target.value.trim() }))} style={{ width: "100%", marginTop: 6 }} />
+            </div>
+          )}
+
+          <div className="bfm-connrow">
+            <div className="bfm-conninfo">
+              <div className="bfm-connname">{"\u{1F5D3}"} Google Calendar {gcalSyncedAt ? <span className="bfm-conndot ok" /> : <span className="bfm-conndot" />}</div>
+              <div className="bfm-connsub">{gcalSyncedAt ? `Synced ${new Date(gcalSyncedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "Pull today + upcoming events"}</div>
+            </div>
+            <button className="bfm-ghost" onClick={onGcalSync} disabled={gcalBusy}>{gcalBusy ? "Syncing\u2026" : "\u27f3 Sync"}</button>
+          </div>
+          <div style={{ marginTop: 2 }}>
+            {prefs.gcalClientId
+              ? <button className="bfm-ghost" onClick={onGcalConnect}>{"\u{1F5D3}"} Connect Google account (read-only)</button>
+              : <div className="bfm-connsub">Web app: paste your Google OAuth <b>Client ID</b> once to enable live Google Calendar:</div>}
+            <input className="bfm-cs-input" type="text" placeholder="xxxx.apps.googleusercontent.com" value={prefs.gcalClientId || ""}
+              onChange={(e) => setPrefs((p) => ({ ...p, gcalClientId: e.target.value }))} onBlur={(e) => setPrefs((p) => ({ ...p, gcalClientId: e.target.value.trim() }))} style={{ width: "100%", marginTop: 6 }} />
+          </div>
+
+          <div className="bfm-connrow col">
+            <div className="bfm-conninfo">
+              <div className="bfm-connname">{"\u26a1"} Groq AI key {prefs.groqKey ? <span className="bfm-conndot ok" /> : <span className="bfm-conndot" />}</div>
+              <div className="bfm-connsub">{"The wizard\u2019s brain in the web app \u2014 free & fast, no card at console.groq.com"}</div>
+            </div>
+            <input className="bfm-cs-input" type="password" placeholder="gsk_\u2026 free at console.groq.com" defaultValue={prefs.groqKey || ""}
+              onBlur={(e) => setPrefs((p) => ({ ...p, groqKey: e.target.value.trim() }))} style={{ width: "100%", marginTop: 6 }} />
+          </div>
+
+          <div className="bfm-connrow col">
+            <div className="bfm-conninfo">
+              <div className="bfm-connname">{"\u{1F9E0}"} Anthropic key {prefs.anthropicKey ? <span className="bfm-conndot ok" /> : <span className="bfm-conndot" />}</div>
+              <div className="bfm-connsub">{"Optional \u2014 paste a Claude API key to run the wizard on Anthropic (top quality). Otherwise Groq runs it."}</div>
+            </div>
+            <input className="bfm-cs-input" type="password" placeholder="sk-ant-\u2026 (optional)" defaultValue={prefs.anthropicKey || ""}
+              onBlur={(e) => setPrefs((p) => ({ ...p, anthropicKey: e.target.value.trim() }))} style={{ width: "100%", marginTop: 6 }} />
+          </div>
+        </div>
+
+        <button className="bfm-ghost" onClick={onBugs}>{"\u{1F41E}"} Bug report</button>
+        <button className="bfm-ghost" onClick={onManageFronts}>⚙ Manage battle fronts & creatures</button>
+        <div className="bfm-modalfoot"><span /><button className="bfm-btn" onClick={onClose}>Done</button></div>
+      </div>
+    </div>
+  );
+}
+
+/* ═══════════════ brainstorm drawer ═══════════════ */
+
+function Brainstorm({ front, items, chat, onChat, onAddTask, onClose }) {
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const endRef = useRef(null);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [chat, busy]);
+
+  const send = async () => {
+    const text = input.trim();
+    if (!text || busy) return;
+    setErr(null); setInput("");
+    const next = [...chat, { role: "user", content: text }];
+    onChat(next); setBusy(true);
+    try {
+      const open = items.filter((i) => i.frontId === front.id && i.status === "open")
+        .map((i) => `- [P${i.priority}] ${i.title}${i.due ? ` (due ${i.due})` : ""}${i.notes ? ` — ${i.notes}` : ""}`).join("\n");
+      const system = `You are a sharp, no-fluff strategy partner for Charlie Anderson, solo performance-marketing operator (Anderson Marketing, CT). #1 goal: close new clients.
+Battle front in focus: "${front.name}". Front notes: ${front.note || "none"}.
+Open items on this front:\n${open || "none"}
+Today: ${todayStr()}.
+Be direct, concise, tactical. Push back on weak ideas. When proposing concrete action items, put each on its own line starting with "- " so they can be added as tasks. Max ~200 words.`;
+      const reply = await callClaude(next.map((m) => ({ role: m.role, content: m.content })), system);
+      onChat([...next, { role: "assistant", content: reply }]);
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+
+  const renderMsg = (m, idx) => {
+    if (m.role === "user") return <div key={idx} className="bfm-msg user">{m.content}</div>;
+    return (
+      <div key={idx} className="bfm-msg ai">
+        {m.content.split("\n").map((ln, i) => {
+          const mm = ln.match(/^\s*[-•]\s+(.*)/);
+          if (mm) return (
+            <div key={i} className="bfm-idea">
+              <span>{mm[1].replace(/\*\*/g, "")}</span>
+              <button className="bfm-ghost" onClick={() => onAddTask(mm[1].replace(/\*\*/g, ""))}>+ task</button>
+            </div>
+          );
+          return ln.trim() ? <p key={i}>{ln.replace(/\*\*/g, "")}</p> : null;
+        })}
+      </div>
+    );
+  };
+
+  return (
+    <div className="bfm-drawer">
+      <div className="bfm-drawerhead">
+        <span className="bfm-eyebrow" style={{ color: front.color, marginBottom: 0 }}>BRAINSTORM · {front.name.toUpperCase()}</span>
+        <button className="bfm-ghost" onClick={onClose}>✕</button>
+      </div>
+      <div className="bfm-drawerbody">
+        {chat.length === 0 && <div className="bfm-empty">Ask anything about this front. Action items come back addable as tasks.</div>}
+        {chat.map(renderMsg)}
+        {busy && <div className="bfm-msg ai">thinking…</div>}
+        {err && <div className="bfm-msg ai" style={{ color: SIGNAL }}>Error: {err}. Try again.</div>}
+        <div ref={endRef} />
+      </div>
+      <div className="bfm-drawerfoot">
+        <textarea className="bfm-textarea" rows={2} placeholder="e.g. fastest path to first paying client here?" value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+        <button className="bfm-btn" onClick={send} disabled={busy || !input.trim()}>Send</button>
+      </div>
+    </div>
+  );
+}
+
+/* ═══════════════ calendar ═══════════════ */
+
+function WeekView({ items, fronts, gcal, onDay, weekAnchor, setWeekAnchor, onSync }) {
+  const t = todayStr();
+  const fMap = Object.fromEntries(fronts.map((f) => [f.id, f]));
+  const days = Array.from({ length: 7 }).map((_, i) => addDaysStr(weekAnchor, i));
+  return (
+    <div className="bfm-card">
+      <div className="bfm-gcalbar">
+        <span className="bfm-gcaldot" />
+        <span>Google Calendar {gcal?.syncedAt ? `\u00b7 synced ${new Date(gcal.syncedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "\u00b7 not synced yet"}</span>
+        {gcal?.error && <span style={{ color: SIGNAL }}>{"\u00b7"} {short(gcal.error, 60)}</span>}
+        <button className="bfm-ghost" style={{ marginLeft: "auto", padding: "4px 11px" }} onClick={onSync} disabled={gcal?.busy}>{gcal?.busy ? "Syncing\u2026" : "\u27f3 Sync"}</button>
+      </div>
+      <div className="bfm-calhead">
+        <button className="bfm-ghost" onClick={() => setWeekAnchor(addDaysStr(weekAnchor, -7))}>{"\u2190"}</button>
+        <span className="bfm-eyebrow" style={{ marginBottom: 0 }}>{fmtDate(days[0]).toUpperCase()} {"\u2013"} {fmtDate(days[6]).toUpperCase()}</span>
+        <span style={{ display: "flex", gap: 6 }}>
+          <button className="bfm-ghost" onClick={() => { const d = new Date(); setWeekAnchor(addDaysStr(todayStr(), -d.getDay())); }}>Today</button>
+          <button className="bfm-ghost" onClick={() => setWeekAnchor(addDaysStr(weekAnchor, 7))}>{"\u2192"}</button>
+        </span>
+      </div>
+      <div className="bfm-week">
+        {days.map((ds) => {
+          const gEv = ((gcal && gcal.events) || []).filter((e) => e.date === ds).sort((a, b) => ((a.time || "") < (b.time || "") ? -1 : 1));
+          const its = items.filter((i) => i.due === ds);
+          return (
+            <div key={ds} className={`bfm-weekday ${ds === t ? "today" : ""}`}>
+              <button className="bfm-weekhead" onClick={() => onDay(ds)}>{fmtDate(ds, { weekday: "short", day: "numeric" })}</button>
+              <div className="bfm-weekitems">
+                {gEv.map((e, i) => (
+                  <div key={"g" + i} className="bfm-weekchip g" title={e.title} onClick={() => onDay(ds)}>{e.time ? e.time + " " : ""}{short(e.title, 24)}</div>
+                ))}
+                {its.map((it) => (
+                  <div key={it.id} className={`bfm-weekchip ${it.status === "done" ? "done" : ""}`} style={{ borderLeftColor: fMap[it.frontId]?.color || "#888" }} title={it.title} onClick={() => onDay(ds)}>
+                    {it.time ? it.time + " " : ""}{short(it.title, 24)}
+                  </div>
+                ))}
+                {!gEv.length && !its.length && <div className="bfm-weekempty">{"\u2014"}</div>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function CalendarView({ items, fronts, onDay, monthAnchor, setMonthAnchor, gcal, onSync }) {
+  const [y, m] = monthAnchor;
+  const first = new Date(y, m, 1);
+  const startDow = first.getDay();
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+  const cells = [];
+  for (let i = 0; i < startDow; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+  const t = todayStr();
+  const fMap = Object.fromEntries(fronts.map((f) => [f.id, f]));
+  const byDay = {};
+  items.forEach((it) => { if (it.due) (byDay[it.due] = byDay[it.due] || []).push(it); });
+  ((gcal && gcal.events) || []).forEach((e, i) => { (byDay[e.date] = byDay[e.date] || []).push({ ...e, id: "g" + (e.id || i), _g: true }); });
+  return (
+    <div className="bfm-card">
+      <div className="bfm-gcalbar">
+        <span className="bfm-gcaldot" />
+        <span>Google Calendar {gcal?.syncedAt ? `· synced ${new Date(gcal.syncedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "· not synced yet"}</span>
+        {gcal?.error && <span style={{ color: SIGNAL }}>· {gcal.error}</span>}
+        <button className="bfm-ghost" style={{ marginLeft: "auto", padding: "4px 11px" }} onClick={onSync} disabled={gcal?.busy}>{gcal?.busy ? "Syncing…" : "⟳ Sync"}</button>
+      </div>
+      <div className="bfm-calhead">
+        <button className="bfm-ghost" onClick={() => setMonthAnchor(m === 0 ? [y - 1, 11] : [y, m - 1])}>←</button>
+        <span className="bfm-eyebrow" style={{ marginBottom: 0 }}>{first.toLocaleDateString("en-US", { month: "long", year: "numeric" }).toUpperCase()}</span>
+        <button className="bfm-ghost" onClick={() => setMonthAnchor(m === 11 ? [y + 1, 0] : [y, m + 1])}>→</button>
+      </div>
+      <div className="bfm-calgrid">
+        {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => <div key={i} className="bfm-caldow">{d}</div>)}
+        {cells.map((d, i) => {
+          if (d === null) return <div key={i} className="bfm-calday blank" />;
+          const ds = `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+          const dayItems = byDay[ds] || [];
+          return (
+            <button key={i} className={`bfm-calday ${ds === t ? "today" : ""}`} onClick={() => onDay(ds)}>
+              <span className="bfm-caldn">{d}</span>
+              <span className="bfm-caldots">
+                {dayItems.slice(0, 4).map((it) => (
+                  <span key={it.id} className="bfm-dot" style={{ background: it._g ? "#4285F4" : it.status === "done" ? "#C6CCC5" : (it.due < t ? SIGNAL : (fMap[it.frontId]?.color || INK)) }} />
+                ))}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ═══════════════ MAIN APP ═══════════════ */
+
+export default function BattleFrontManager() {
+  const [loaded, setLoaded] = useState(false);
+  const [fronts, setFronts] = useState([]);
+  const [items, setItems] = useState([]);
+  const [chats, setChats] = useState({});
+  const [prefs, setPrefs] = useState({ mute: false, triageDate: null, textScale: 1, warAsk: true, fxLevel: "full", view: "command", activeFront: "all", warIdx: null, warOpen: false, groqKey: "", anthropicKey: "", acctEmail: "", webUrl: "", gcalClientId: "", onboarded: false, theme: "parchment" });
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [view, setView] = useState("command");
+  const [activeFront, setActiveFront] = useState("all");
+  const [modal, setModal] = useState(null);
+  const [frontsModal, setFrontsModal] = useState(false);
+  const [brainFront, setBrainFront] = useState(null);
+  const [sortMode, setSortMode] = useState("smart");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiErr, setAiErr] = useState(null);
+  const [dayPanel, setDayPanel] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const now0 = new Date();
+  const [monthAnchor, setMonthAnchor] = useState([now0.getFullYear(), now0.getMonth()]);
+  const skipSave = useRef(true);
+  const [gcal, setGcal] = useState({ events: [], syncedAt: null, busy: false, error: null });
+  const gcalRef = useRef(gcal);
+  useEffect(() => { gcalRef.current = gcal; }, [gcal]);
+
+  /* assistant + wizard */
+  const [assistText, setAssistText] = useState("");
+  const [assistBusy, setAssistBusy] = useState(false);
+  useEffect(() => { assistBusyRef.current = assistBusy; }, [assistBusy]);
+  const [clarify, setClarify] = useState(null);
+  const [confirmBox, setConfirmBox] = useState(null);
+  const transcript = useRef([]);
+  const [bubble, setBubble] = useState(null);
+  const bubbleTimer = useRef(null);
+  const bubbleRef = useRef(null);
+  useEffect(() => { bubbleRef.current = bubble; }, [bubble]);
+  const msgLog = useRef([]);
+  const [showLog, setShowLog] = useState(false);
+  const agentSince = useRef(0);
+  const bugLog = useRef([]);
+  const [showBugs, setShowBugs] = useState(false);
+  const logBug = (where, msg) => { bugLog.current = [...bugLog.current, { t: new Date().toISOString().slice(0, 19), where, msg: String(msg).slice(0, 280) }].slice(-50); saveKey("bfm-buglog", bugLog.current); };
+  const undoStack = useRef([]);
+  const pushUndo = (label) => { undoStack.current = [...undoStack.current, { label, items: itemsRef.current }].slice(-12); };
+  const doUndo = () => {
+    const last = undoStack.current.pop();
+    if (!last) { say("Nothing left to unwind, Commander.", 4500); return; }
+    setItems(last.items);
+    if (!reduced) addFx({ kind: "conjure", tw: true, x: (window.innerWidth || 800) / 2, y: 200 }, 1000);
+    say(`Time magic: undid ${last.label}. The threads of fate rewoven.`, 5500);
+  };
+  const friendlyErr = (where, e) => {
+    const msg = (e && e.message) || String(e);
+    logBug(where, msg);
+    if (/needs-a-brain/.test(msg)) {
+      return "The wizard needs a brain — add a FREE Groq key in Settings (⚙ → console.groq.com, no card needed), or an Anthropic key for top-quality. Zero-mana commands still work: \"war room\", \"focus me\", \"done <task>\", \"undo\".";
+    }
+    if (/ai-parse/.test(msg)) {
+      return "The wizard's words came back garbled — try that again, or use a simple order: \"war room\", \"focus me\", \"done <task>\", \"undo\".";
+    }
+    if (/exceeded_limit|rate.?limit|429|overloaded|quota/i.test(msg)) {
+      const m2 = msg.match(/"resetsAt"\s*:\s*(\d+)/);
+      const when = m2 ? new Date(+m2[1] * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : null;
+      return `My mana is SPENT \u2014 your Claude usage limit is maxed${when ? ` until ~${when}` : ""}. Simple orders still work without magic: "war room", "focus me", "done <task>", "delete <task>", "undo", "sync calendar". Full sorcery resumes when the limit resets.${prefsRef.current && prefsRef.current.groqKey ? "" : " TIP: add a FREE Groq key in Settings and I will auto-switch next time."}`;
+    }
+    return null;
+  };
+  const [warAdvisor, setWarAdvisor] = useState(null);
+  const [weekAnchor, setWeekAnchor] = useState(() => { const d = new Date(); return addDaysStr(todayStr(), -d.getDay()); });
+  const [entrance, setEntrance] = useState(null);
+  const [patrol, setPatrol] = useState(null);
+  const [padOpen, setPadOpen] = useState(null);
+  const [warPhase, setWarPhase] = useState("fronts");
+  /* bug log + wizard chat memory: load once */
+  useEffect(() => {
+    (async () => {
+      const [bl, cm] = await Promise.all([loadKey("bfm-buglog"), loadKey("bfm-chatmem")]);
+      if (Array.isArray(bl)) bugLog.current = bl;
+      if (Array.isArray(cm)) transcript.current = cm;
+    })();
+  }, []);
+
+  /* account & sync: real in the deployed web build (window.BFM_SYNC), honest "local only" in-artifact */
+  const [acctDraft, setAcctDraft] = useState("");
+  const [acctBusy, setAcctBusy] = useState(false);
+  const [acctEmail, setAcctEmail] = useState("");
+  const syncApi = (typeof window !== "undefined" && window.BFM_SYNC) || null;
+  useEffect(() => {
+    if (syncApi && syncApi.getEmail) { try { setAcctEmail(syncApi.getEmail() || ""); } catch (e) {} }
+  }, [syncApi]);
+  const acct = {
+    live: !!syncApi,
+    email: acctEmail || prefs.acctEmail || "",
+    draft: acctDraft, setDraft: setAcctDraft, busy: acctBusy,
+    send: async () => {
+      const em = (acctDraft || "").trim();
+      if (!em || !syncApi) return;
+      setAcctBusy(true);
+      try { await syncApi.signIn(em); setPrefs((p) => ({ ...p, acctEmail: em })); say(`Magic link sent to ${em}. Tap it to sync this device.`, 8000); }
+      catch (e) { say("Sign-in failed \u2014 check the email and try again.", 6000); }
+      setAcctBusy(false);
+    },
+    signOut: async () => { try { await syncApi.signOut(); } catch (e) {} setAcctEmail(""); setPrefs((p) => ({ ...p, acctEmail: "" })); say("Signed out. This device is now local-only.", 5000); },
+  };
+
+  /* groq backup: keep module key fresh + narrate failovers */
+  const groqNotified = useRef(false);
+  useEffect(() => { setGroqKey(prefs.groqKey); }, [prefs.groqKey]);
+  useEffect(() => { setAnthropicKey(prefs.anthropicKey); }, [prefs.anthropicKey]);
+  useEffect(() => { setGcalClientId(prefs.gcalClientId); }, [prefs.gcalClientId]);
+  useEffect(() => {
+    onGroqEvent = (type) => {
+      if (type === "used") {
+        if (!groqNotified.current) { groqNotified.current = true; say("Claude mana spent \u2014 channeling GROQ reserves. Slightly blunter sorcery, ZERO downtime.", 7000); }
+      } else if (type === "nokey") {
+        say('Claude usage is maxed. Add a FREE Groq key in Settings (console.groq.com \u2014 no card needed) and I will auto-switch next time this happens.', 10000);
+      } else if (type === "fail") {
+        say("Groq reserves failed too \u2014 check the key in Settings, or wait for the Claude limit to reset.", 8000);
+      }
+    };
+    return () => { onGroqEvent = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* resume an unfinished council after reload */
+  useEffect(() => {
+    if (!loaded) return;
+    if (prefs.warOpen && fronts.length) {
+      const q = [...fronts].sort((a, b) => a.order - b.order);
+      const idx = Math.min(Math.max(prefs.warIdx ?? 0, 0), q.length - 1);
+      const f = q[idx];
+      setTimeout(() => say(`You left off mid-council\u2014 FRONT ${idx + 1}: ${f ? f.name.toUpperCase() : ""}. Say "resume" or open the War Room to return to the table.`, 14000), 1400);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded]);
+
+  /* Google Calendar cache: load on boot. NO auto-sync on load (GIS needs a user
+     gesture for its token); once connected this session we gently refresh on focus
+     and every 30 min while the data is stale. */
+  useEffect(() => {
+    let iv = null;
+    const canAuto = () => GIS_CLIENT_ID && gcalRef.current && gcalRef.current.events && gcalRef.current.events.length;
+    const onVis = () => { if (!document.hidden && canAuto() && (!gcalRef.current.syncedAt || Date.now() - gcalRef.current.syncedAt > 20 * 60000)) gcalSync({ quiet: true }); };
+    (async () => {
+      const gc = await loadKey(SKEY.gcal);
+      if (gc) setGcal((g) => ({ ...g, events: gc.events || [], syncedAt: gc.syncedAt || null }));
+      iv = setInterval(() => { if (!document.hidden && canAuto()) gcalSync({ quiet: true }); }, 30 * 60000);
+      document.addEventListener("visibilitychange", onVis);
+    })();
+    return () => { if (iv) clearInterval(iv); document.removeEventListener("visibilitychange", onVis); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    saveKey(SKEY.gcal, { events: gcal.events, syncedAt: gcal.syncedAt });
+  }, [gcal.events, gcal.syncedAt, loaded]);
+
+  /* mobile: ensure proper viewport scaling inside the artifact frame */
+  useEffect(() => {
+    if (!document.querySelector('meta[name="viewport"]')) {
+      const mv = document.createElement("meta");
+      mv.name = "viewport"; mv.content = "width=device-width, initial-scale=1, viewport-fit=cover";
+      document.head.appendChild(mv);
+    }
+  }, []);
+
+  /* watchdog: never let the roaming wizard get stuck mid-flight */
+  useEffect(() => {
+    const iv = setInterval(() => {
+      if (agentBusyRef.current && Date.now() - agentSince.current > 7000) { agentBusyRef.current = false; setAgent(null); }
+    }, 2500);
+    return () => clearInterval(iv);
+  }, []);
+  const assistBusyRef = useRef(false);
+  const [wizMood, setWizMood] = useState("idle");
+  const moodTimer = useRef(null);
+  const [listening, setListening] = useState(false);
+  const recRef = useRef(null);
+  const assistRef = useRef(null);
+  const wizRef = useRef(null);
+  const focusWizRef = useRef(null);
+  const warWizRef = useRef(null);
+  const recWizRef = useRef(null);
+  const cauldronRef = useRef(null);
+
+  /* fx / agent / modes */
+  const [fx, setFx] = useState([]);
+  const fxId = useRef(0);
+  const [burning, setBurning] = useState(() => new Set());
+  const [spawned, setSpawned] = useState(() => new Set());
+  const [scorched, setScorched] = useState(() => new Set());
+  const [levitating, setLevitating] = useState(() => new Set());
+  const [agent, setAgent] = useState(null);
+  const agentBusyRef = useRef(false);
+  const [battling, setBattling] = useState(false);
+  const battlingRef = useRef(false);
+  useEffect(() => { battlingRef.current = battling; }, [battling]);
+  const pokeCount = useRef(0);
+  const pokeTimer = useRef(null);
+  const [shaking, setShaking] = useState(false);
+  const [gulping, setGulping] = useState(false);
+  const [focus, setFocus] = useState(null);
+  const focusRef = useRef(null);
+  useEffect(() => { focusRef.current = focus; }, [focus]);
+  const [warRoom, setWarRoom] = useState(null);
+  const warRef = useRef(null);
+  useEffect(() => { warRef.current = warRoom; }, [warRoom]);
+  const [warIdeas, setWarIdeas] = useState(null);
+  const [warAdd, setWarAdd] = useState("");
+  const [warClearArm, setWarClearArm] = useState(false);
+  const [warNoteEdit, setWarNoteEdit] = useState(null);
+  const [recovery, setRecovery] = useState(null);
+  const recoveryRef = useRef(null);
+  useEffect(() => { recoveryRef.current = recovery; }, [recovery]);
+  const [creatureTalk, setCreatureTalk] = useState(null);
+  const creatureTimer = useRef(null);
+  const [tick, setTick] = useState(0);
+  const [, setFastTick] = useState(0);
+  const itemsRef = useRef(items);
+  useEffect(() => { itemsRef.current = items; }, [items]);
+  const prefsRef = useRef(prefs);
+  useEffect(() => { prefsRef.current = prefs; }, [prefs]);
+  const prevMomentum = useRef(0);
+  const reducedMQ = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = reducedMQ || prefs.fxLevel === "min";
+  const overlayActive = () => !!(focusRef.current || warRef.current || recoveryRef.current);
+
+  const say = (text, ms) => {
+    if (!text) return;
+    msgLog.current = [...msgLog.current, text].slice(-8);
+    if (prefsRef.current.mute) return;
+    const dur = Math.max(6500, ms || Math.min(26000, 5200 + text.split(/\s+/).length * 320));
+    setBubble({ text });
+    clearTimeout(bubbleTimer.current);
+    bubbleTimer.current = setTimeout(() => setBubble(null), dur);
+  };
+  const sayAmbient = (text, ms) => {
+    if (bubbleRef.current) return; // never talk over an existing message
+    say(text, ms);
+  };
+  const flashMood = (m, ms = 1300) => {
+    setWizMood(m);
+    clearTimeout(moodTimer.current);
+    moodTimer.current = setTimeout(() => setWizMood("idle"), ms);
+  };
+  const creatureSpeak = (frontId, text, ms = 5500) => {
+    if (prefsRef.current.mute) return;
+    setCreatureTalk({ frontId, text });
+    clearTimeout(creatureTimer.current);
+    creatureTimer.current = setTimeout(() => setCreatureTalk(null), ms);
+  };
+
+  /* heartbeats */
+  useEffect(() => { const iv = setInterval(() => setTick((x) => x + 1), 30000); return () => clearInterval(iv); }, []);
+  useEffect(() => {
+    if (!focus || focus.stage !== "on") return;
+    const iv = setInterval(() => setFastTick((x) => x + 1), 1000);
+    return () => clearInterval(iv);
+  }, [focus]);
+
+  /* momentum */
+  const momentum = useMemo(() => {
+    const nowMs = Date.now();
+    let s = 0;
+    items.forEach((i) => {
+      if (i.status !== "done" || !i.completedAt) return;
+      const hrs = (nowMs - i.completedAt) / 3.6e6;
+      if (hrs > 24 * 21) return;
+      s += (i.priority === 1 ? 14 : i.priority === 2 ? 9 : 6) * Math.pow(0.5, hrs / 30);
+    });
+    return Math.min(100, Math.round(s));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, tick]);
+
+  useEffect(() => {
+    if (loaded && prevMomentum.current < 65 && momentum >= 65) dragonFly();
+    prevMomentum.current = momentum;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [momentum, loaded]);
+
+  /* ═══ fx engine ═══ */
+  const addFx = (entry, ttl) => {
+    const id = ++fxId.current;
+    setFx((p) => [...p, { id, ...entry }]);
+    setTimeout(() => setFx((p) => p.filter((f) => f.id !== id)), ttl);
+  };
+  const activeWizEl = () => focusWizRef.current || warWizRef.current || recWizRef.current || wizRef.current;
+  const wizOrigin = () => {
+    const r = activeWizEl()?.getBoundingClientRect();
+    return r && r.width ? { x: r.left + r.width * 0.82, y: r.top + r.height * 0.32 } : { x: 90, y: (window.innerHeight || 600) - 120 };
+  };
+  const addBeam = (x1, y1, x2, y2) => {
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const ang = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+    addFx({ kind: "beam", x: x1, y: y1, len, ang }, 480);
+  };
+  const starsAt = (x, y, n = 8) => {
+    if (reduced) return;
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, Math.PI * 2), d = rand(28, 70);
+      addFx({ kind: "pop", x, y, dx: Math.cos(a) * d, dy: Math.sin(a) * d - 20, hue: Math.random() < 0.5 ? "#FFC65A" : "#B79CE8", ch: Math.random() < 0.5 ? "✦" : "✧" }, 850);
+    }
+  };
+  const luckShower = () => {
+    if (reduced) return;
+    const w = window.innerWidth || 800;
+    for (let i = 0; i < 12; i++) {
+      setTimeout(() => addFx({ kind: "star", x: rand(w * 0.15, w * 0.85), y: -20, dy: rand(160, Math.min(420, window.innerHeight * 0.55)), hue: Math.random() < 0.5 ? "#FFC65A" : "#B79CE8", ch: Math.random() < 0.5 ? "✦" : "✧" }, 1400), i * 55);
+    }
+  };
+  const throwBall = (tx, ty, onImpact, originOverride) => {
+    if (reduced) { onImpact && onImpact(); return; }
+    const { x, y } = originOverride || wizOrigin();
+    addFx({ kind: "ball", x, y, dx: tx - x, dy: ty - y }, 540);
+    if (!agentBusyRef.current) flashMood("cast", 550);
+    setTimeout(() => { addFx({ kind: "boom", x: tx, y: ty }, 700); onImpact && onImpact(); }, 510);
+  };
+  const throwAtItem = (iid, onImpact) => {
+    const el = document.querySelector(`[data-iid="${iid}"]`);
+    if (!el) { onImpact && onImpact(); return; }
+    const r = el.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > window.innerHeight || !r.width) { onImpact && onImpact(); return; }
+    throwBall(r.left + Math.min(r.width - 60, 260), r.top + r.height / 2, onImpact);
+  };
+  const meteorAt = (tx, ty) => {
+    addFx({ kind: "meteor", x: tx, y: ty }, 780);
+    setTimeout(() => { addFx({ kind: "boom", x: tx, y: ty, big: true }, 750); shake(); }, 680);
+  };
+  const conjureAt = (x, y) => addFx({ kind: "conjure", x, y }, 1000);
+  const dragonFly = () => {
+    if (reduced) return;
+    addFx({ kind: "dragon", y: rand(70, Math.max(120, (window.innerHeight || 600) * 0.35)) }, 3600);
+    say("THE DRAGON STIRS. Your momentum summons legends.", 5500);
+  };
+  const burnThen = (ids, fn, stagger = 0) => {
+    ids.forEach((id, i) => setTimeout(() => setBurning((p) => new Set(p).add(id)), i * stagger));
+    setTimeout(() => {
+      fn();
+      setBurning((p) => { const n = new Set(p); ids.forEach((id) => n.delete(id)); return n; });
+    }, 480 + ids.length * stagger);
+  };
+  const markSpawned = (ids) => {
+    setSpawned((p) => { const n = new Set(p); ids.forEach((id) => n.add(id)); return n; });
+    setTimeout(() => setSpawned((p) => { const n = new Set(p); ids.forEach((id) => n.delete(id)); return n; }), 1500);
+  };
+  const potionToCauldron = (origin) => {
+    setGulping(true);
+    setTimeout(() => setGulping(false), 700);
+    if (reduced) return;
+    const r = cauldronRef.current?.getBoundingClientRect();
+    if (!r || !r.width) return;
+    const { x, y } = origin || wizOrigin();
+    addFx({ kind: "vial", x, y, dx: r.left + r.width / 2 - x, dy: r.top + 14 - y }, 640);
+  };
+  const shake = () => { if (reduced) return; setShaking(true); setTimeout(() => setShaking(false), 320); };
+  const levitate = (id, ms = 1000) => {
+    setLevitating((p) => new Set(p).add(id));
+    setTimeout(() => setLevitating((p) => { const n = new Set(p); n.delete(id); return n; }), ms);
+  };
+
+  /* ═══ roaming agent wizard ═══ */
+  const dockHome = () => {
+    const r = wizRef.current?.getBoundingClientRect();
+    return r && r.width ? { x: r.left, y: r.top } : { x: 20, y: (window.innerHeight || 600) - 130 };
+  };
+  const canRoam = () => !reduced && !overlayActive() && !agentBusyRef.current && !battlingRef.current;
+  const itemRect = (id) => {
+    const el = document.querySelector(`[data-iid="${id}"]`);
+    const r = el?.getBoundingClientRect();
+    return r && r.width && r.bottom > 0 && r.top < window.innerHeight ? r : null;
+  };
+  const setStatusDone = (id) => { pushUndo(`complete '${short(itemsRef.current.find((x) => x.id === id)?.title || "task", 24)}'`); setItems((p) => p.map((i) => (i.id === id ? { ...i, status: "done", completedAt: Date.now() } : i))); };
+
+  const victoryBurst = (id) => {
+    if (reduced) return;
+    const r = itemRect(id);
+    if (r) addFx({ kind: "victory", x: r.left + Math.min(60, r.width / 2), y: r.top + r.height / 2 }, 900);
+  };
+  const ceremonyBasic = (id, { quiet = false } = {}) => {
+    victoryBurst(id);
+    throwAtItem(id, () => burnThen([id], () => setStatusDone(id)));
+    flashMood("celebrate", 1300);
+    if (!quiet) {
+      setTimeout(luckShower, 560);
+      setTimeout(() => potionToCauldron(), 760);
+      const next = Math.min(100, momentum + 9);
+      say(`${quip("celebrate")} Momentum ${next} — ${momentumLevel(next)[1]}.`, 5500);
+    }
+  };
+
+  const ceremony = async (id, { quiet = false } = {}) => {
+    const it = itemsRef.current.find((i) => i.id === id);
+    const r0 = itemRect(id);
+    if (!canRoam() || !r0) { ceremonyBasic(id, { quiet }); return; }
+    agentBusyRef.current = true; agentSince.current = Date.now();
+    const home = dockHome();
+    setAgent({ x: home.x, y: home.y, mood: "idle", flip: false });
+    await sleep(40);
+    const tx = Math.max(6, r0.left - 92), ty = Math.min(Math.max(60, r0.top + r0.height / 2 - 44), window.innerHeight - 140);
+    setAgent({ x: tx, y: ty, mood: "cast", flip: false });
+    await sleep(840);
+    const h = { x: tx + 56, y: ty + 24 };
+    const r1 = itemRect(id) || r0;
+    const ex = r1.left + Math.min(r1.width - 60, 240), ey = r1.top + r1.height / 2;
+    addBeam(h.x, h.y, ex, ey);
+    await sleep(240);
+    addFx({ kind: "boom", x: ex, y: ey }, 700);
+    starsAt(ex, ey, quiet ? 5 : 9);
+    burnThen([id], () => setStatusDone(id));
+    await sleep(420);
+    if (!quiet) potionToCauldron(h);
+    setAgent({ x: home.x, y: home.y, mood: "idle", flip: true });
+    await sleep(840);
+    setAgent(null);
+    agentBusyRef.current = false;
+    if (!quiet) {
+      flashMood("celebrate", 1200);
+      const next = Math.min(100, momentum + 9);
+      say(`${quip("celebrate")} Momentum ${next} — ${momentumLevel(next)[1]}.`, 5500);
+      if (it?.priority === 1 && Math.random() < 0.45) setTimeout(dragonFly, 900);
+    }
+  };
+
+  const telekinesis = async (id, apply) => {
+    const r0 = itemRect(id);
+    if (!canRoam() || !r0) { apply(); levitate(id, 700); return; }
+    agentBusyRef.current = true; agentSince.current = Date.now();
+    const home = dockHome();
+    setAgent({ x: home.x, y: home.y, mood: "idle", flip: false });
+    await sleep(40);
+    const tx = Math.max(6, r0.left - 92), ty = Math.min(Math.max(60, r0.top - 30), window.innerHeight - 140);
+    setAgent({ x: tx, y: ty, mood: "cast", flip: false });
+    await sleep(840);
+    const h = { x: tx + 56, y: ty + 24 };
+    levitate(id, 1100);
+    addBeam(h.x, h.y, r0.left + 80, r0.top + r0.height / 2);
+    starsAt(r0.left + 60, r0.top + 6, 5);
+    await sleep(520);
+    apply();
+    await sleep(300);
+    setAgent({ x: home.x, y: home.y, mood: "idle", flip: true });
+    await sleep(840);
+    setAgent(null);
+    agentBusyRef.current = false;
+  };
+
+  const openFrontRoam = async (frontId) => {
+    const el = document.querySelector(`[data-frontbtn="${frontId}"]`);
+    const r0 = el?.getBoundingClientRect();
+    if (!canRoam() || !r0 || !r0.width) { setView("fronts"); setActiveFront(frontId); return; }
+    agentBusyRef.current = true; agentSince.current = Date.now();
+    const home = dockHome();
+    setAgent({ x: home.x, y: home.y, mood: "idle", flip: false });
+    await sleep(40);
+    setAgent({ x: Math.max(6, r0.left - 30), y: Math.max(56, r0.top - 50), mood: "cast", flip: false });
+    await sleep(840);
+    starsAt(r0.left + r0.width / 2, r0.top + r0.height / 2, 6);
+    setView("fronts"); setActiveFront(frontId);
+    await sleep(450);
+    setAgent({ x: home.x, y: home.y, mood: "idle", flip: true });
+    await sleep(840);
+    setAgent(null);
+    agentBusyRef.current = false;
+  };
+
+  const conjureCreate = async (valid) => {
+    if (!valid.length) return;
+    const commit = () => { setItems((p) => [...p, ...valid]); markSpawned(valid.map((v) => v.id)); };
+    const mainEl = document.querySelector(".bfm-main");
+    const r0 = mainEl?.getBoundingClientRect();
+    if (!canRoam() || !r0) { commit(); flashMood("cast", 800); return; }
+    agentBusyRef.current = true; agentSince.current = Date.now();
+    const home = dockHome();
+    setAgent({ x: home.x, y: home.y, mood: "idle", flip: false });
+    await sleep(40);
+    const cx = r0.left + Math.min(r0.width * 0.4, 280), cy = Math.min(r0.top + 140, window.innerHeight * 0.45);
+    setAgent({ x: Math.max(6, cx - 130), y: Math.max(56, cy - 40), mood: "cast", flip: false });
+    await sleep(840);
+    conjureAt(cx, cy);
+    starsAt(cx, cy, 7);
+    await sleep(420);
+    commit();
+    await sleep(400);
+    setAgent({ x: home.x, y: home.y, mood: "idle", flip: true });
+    await sleep(840);
+    setAgent(null);
+    agentBusyRef.current = false;
+  };
+
+  const meteorClear = async (ids) => {
+    if (!ids.length) return;
+    pushUndo(`clear ${ids.length} task${ids.length === 1 ? "" : "s"}`);
+    flashMood("cast", 1400);
+    if (!reduced) {
+      const w = window.innerWidth || 800, hgt = window.innerHeight || 600;
+      const n = Math.min(5, Math.max(2, Math.ceil(ids.length / 3)));
+      for (let k = 0; k < n; k++) setTimeout(() => meteorAt(rand(w * 0.25, w * 0.85), rand(140, hgt * 0.55)), k * 240);
+      await sleep(700);
+    }
+    burnThen(ids, () => setItems((p) => p.filter((it) => !ids.includes(it.id))), 55);
+    await sleep(500 + ids.length * 55);
+  };
+
+  /* load */
+  useEffect(() => {
+    (async () => {
+      const [f, it, ch, pr] = await Promise.all([loadKey(SKEY.fronts), loadKey(SKEY.items), loadKey(SKEY.chats), loadKey(SKEY.prefs)]);
+      if (f && f.length) {
+        setFronts(f.map((fr, i) => ({ creature: CREATURE_KEYS[i % CREATURE_KEYS.length], ...fr })));
+        setItems(it || []); setChats(ch || {});
+      } else { setFronts([]); setItems([]); }
+      if (pr) {
+        setPrefs((p) => ({ ...p, ...pr }));
+        if (pr.view) setView(pr.view);
+        if (pr.activeFront) setActiveFront(pr.activeFront);
+      }
+      setLoaded(true);
+      setTimeout(() => { skipSave.current = false; }, 50);
+    })();
+  }, []);
+
+  /* debounced save */
+  useEffect(() => {
+    if (skipSave.current) return;
+    setSaving(true);
+    const tm = setTimeout(async () => {
+      await Promise.all([saveKey(SKEY.fronts, fronts), saveKey(SKEY.items, items), saveKey(SKEY.chats, chats), saveKey(SKEY.prefs, prefs)]);
+      setSaving(false);
+    }, 600);
+    return () => clearTimeout(tm);
+  }, [fronts, items, chats, prefs]);
+
+  /* remember where Charlie is between sessions */
+  useEffect(() => {
+    if (!loaded) return;
+    setPrefs((p) => (p.view === view && p.activeFront === activeFront ? p : { ...p, view, activeFront }));
+  }, [view, activeFront, loaded]);
+
+  const fMap = useMemo(() => Object.fromEntries(fronts.map((f) => [f.id, f])), [fronts]);
+  const itemsByFront = useMemo(() => { const m = {}; items.forEach((i) => { m[i.frontId] = (m[i.frontId] || 0) + 1; }); return m; }, [items]);
+  const t = todayStr();
+
+  const openTasks = items.filter((i) => i.status === "open");
+  const overdue = openTasks.filter((i) => i.due && i.due < t);
+  const dueToday = openTasks.filter((i) => i.due === t);
+  const p1s = openTasks.filter((i) => i.type === "task" && i.priority === 1 && (!i.due || i.due > t));
+  const doneToday = items.filter((i) => i.status === "done" && i.completedAt && new Date(i.completedAt).toDateString() === new Date().toDateString());
+  const plannedMin = [...overdue, ...dueToday].reduce((s, i) => s + (i.estMin || 0), 0);
+  const triageOn = prefs.triageDate === t;
+
+  function smartCmpStatic(today) {
+    return (a, b) => {
+      const bucket = (i) => (i.due && i.due < today ? 0 : i.due === today ? 1 : i.due ? 2 : 3);
+      if (bucket(a) !== bucket(b)) return bucket(a) - bucket(b);
+      if ((a.priority || 2) !== (b.priority || 2)) return a.priority - b.priority;
+      if (a.due && b.due && a.due !== b.due) return a.due < b.due ? -1 : 1;
+      return a.createdAt - b.createdAt;
+    };
+  }
+  const smartCmp = smartCmpStatic(t);
+  const sortItems = (arr) => {
+    arr = arr.filter((i) => !i.parentId);
+    const c = [...arr];
+    if (sortMode === "ai") c.sort((a, b) => (a.aiRank ?? 999) - (b.aiRank ?? 999));
+    else if (sortMode === "due") c.sort((a, b) => ((a.due || "9999") < (b.due || "9999") ? -1 : 1));
+    else if (sortMode === "front") c.sort((a, b) => (fMap[a.frontId]?.order ?? 99) - (fMap[b.frontId]?.order ?? 99) || smartCmp(a, b));
+    else c.sort(smartCmp);
+    return c;
+  };
+  const triageFilter = (arr) => (triageOn ? arr.filter((i) => i.status !== "open" || i.priority === 1 || (i.due && i.due <= t)) : arr);
+
+  /* greeting + overload offer */
+  useEffect(() => {
+    if (!loaded || prefs.mute) return;
+    const greet = setTimeout(() => {
+      if (openTasks.length > 10 || overdue.length >= 4) {
+        setWizMood("angry");
+        say("The fog gathers — your forces are SCATTERED. Press 🆘 or tell me you're overwhelmed, and I will triage.", 12000);
+      } else if (overdue.length) { setWizMood("angry"); say(quip("overdue", { n: overdue.length })); }
+      else say("The war room is open. What falls first?");
+    }, 1200);
+    return () => clearTimeout(greet);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    setWizMood((m) => (["celebrate", "think", "cast", "dance", "guard"].includes(m) ? m : overdue.length ? "angry" : "idle"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, loaded]);
+
+  /* ambient acts */
+  useEffect(() => {
+    if (!loaded || prefs.mute) return;
+    const iv = setInterval(() => {
+      if (assistBusy || modal || clarify || confirmBox || battlingRef.current || overlayActive() || agentBusyRef.current) return;
+      const top = [...openTasks].sort(smartCmpStatic(t))[0];
+      const r = Math.random();
+      if (r < 0.28) {
+        if (top) sayAmbient(quip("idle", { t: short(top.title) }));
+      } else if (r < 0.5) {
+        flashMood("dance", 2600);
+        if (Math.random() < 0.7) sayAmbient(quip("dance"), 5000);
+      } else if (r < 0.72 && openTasks.length) {
+        const target = pick(openTasks);
+        throwAtItem(target.id, () => {
+          setScorched((p) => new Set(p).add(target.id));
+          setTimeout(() => setScorched((p) => { const n = new Set(p); n.delete(target.id); return n; }), 800);
+        });
+        sayAmbient(quip("scorch", { t: short(target.title, 28) }), 5000);
+      } else if (r < 0.95 && fronts.length) {
+        const f = pick(fronts);
+        const c = CREATURES[f.creature];
+        if (c) {
+          creatureSpeak(f.id, pick(c.lines));
+          if (Math.random() < 0.5) setTimeout(() => { flashMood("cast", 600); sayAmbient(`${c.name} reports from ${f.name}. ${pick(WIZ_RETORTS)}`, 5000); }, 1600);
+        }
+      } else dragonFly();
+    }, 70000);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, items, fronts, prefs.mute, assistBusy, modal, clarify, confirmBox]);
+
+  /* poke → battle */
+  const voiceOK = useRef(false);
+  const voiceDenied = useRef(false);
+  const clearChatter = () => { setBubble(null); setCreatureTalk(null); setClarify(null); };
+  const blastDelete = (id, after) => {
+    const r = itemRect(id);
+    const fin = () => burnThen([id], after);
+    if (r && !reduced) { flashMood("cast", 700); throwBall(r.left + Math.min(140, r.width / 2), r.top + r.height / 2, fin); } else fin();
+  };
+  const fightRef2 = useRef({ key: null, hits: 0, last: 0, lockUntil: 0, tiredUntil: 0 });
+  const slashAt = (x, y, big = false) => { if (reduced) return; addFx({ kind: "slash", x, y, big, a: rand(-55, 55) }, 460); };
+  const fightHit = (kind, x, y, f) => {
+    const now = Date.now(); const F = fightRef2.current;
+    const key = kind + (f ? f.id : "");
+    if (kind === "wizard" && F.lockUntil > now) { starsAt(x, y, 3); if (now - (F.lastTalk || 0) > 4500) { F.lastTalk = now; sayAmbient(pick(["I SAID work.", "No. The cauldron remembers your insolence.", "Strike me again AFTER you strike a task."]), 3200); } return; }
+    if (kind === "knight" && F.tiredUntil > now) { slashAt(x + rand(-20, 20), y + rand(-14, 14)); if (now - (F.lastTalk || 0) > 4500) { F.lastTalk = now; say(pick(["*pant* ... a knight... NEVER yields...", "Tired... not beaten. Never beaten.", "My arms burn. My spirit does not."]), 3500); } return; }
+    F.hits = F.key === key && now - F.last < 6000 ? F.hits + 1 : 1;
+    F.key = key; F.last = now;
+    const h = F.hits;
+    if (kind === "wizard") {
+      if (h < 3) { starsAt(x, y, 5); flashMood("angry", 800); if (h === 1) sayAmbient(quip("poke"), 2600); }
+      else if (h < 6) { flashMood("angry", 1000); throwBall(x + rand(-70, 70), y + rand(-50, 30)); if (h === 3) sayAmbient(pick(["Bold. Foolish, but bold.", "You DARE strike the archmage?", "Careful, Commander. I bite back."]), 3000); }
+      else if (h < 9) { const o = wizOrigin(); addBeam(o.x, o.y, x, y); setTimeout(() => addFx({ kind: "boom", x, y }, 700), 220); flashMood("cast", 700); if (Math.random() < 0.25) startBattle(); if (h === 6) sayAmbient(pick(["FEEL the arcane!", "Last warning, mortal.", "My patience burns away faster than my enemies."]), 3000); }
+      else {
+        F.hits = 0; F.lockUntil = now + 30000; flashMood("cast", 1600);
+        [0, 250, 500].forEach((d, i) => setTimeout(() => meteorAt(x + (i - 1) * 90 + rand(-25, 25), y + rand(-25, 25)), d));
+        setTimeout(() => say("ENOUGH. You are DEFEATED, mortal \u2014 the duel is MINE. Thirty seconds of silence... then you WORK.", 9000), 800);
+      }
+    } else {
+      const c2 = f ? CREATURES[f.creature] : null;
+      const nm = c2 ? c2.name : "The knight";
+      if (h === 1) { slashAt(x, y); if (f && c2) creatureSpeak(f.id, pick(["En garde, Commander!", "A spar? GLADLY.", "Test my steel, then!"])); }
+      else if (h < 4) { slashAt(x + rand(-16, 16), y + rand(-12, 12)); }
+      else if (h < 7) { slashAt(x, y, true); slashAt(x + 26, y + 10); setTimeout(() => addFx({ kind: "boom", x, y }, 600), 180); if (h === 4) say(`${nm}: ${pick(["SHIELD BASH!", "You press hard \u2014 GOOD!", "For the front!"])}`, 2600); }
+      else {
+        F.hits = 0; F.tiredUntil = now + 30000;
+        slashAt(x - 22, y, true); slashAt(x + 22, y - 8, true); setTimeout(() => slashAt(x, y + 14, true), 200);
+        say(`${nm}: *panting* You fight... well. I tire \u2014 but a knight's spirit is INDOMITABLE. Honor the duel: go WIN something.`, 8000);
+      }
+    }
+  };
+  const pokeWizard = (e) => { fightHit("wizard", (e && e.clientX) || (window.innerWidth || 800) - 130, (e && e.clientY) || (window.innerHeight || 600) - 170); };
+  const startBattle = () => {
+    if (battlingRef.current) return;
+    setBattling(true);
+    say(QUIPS.battle[0], 5000);
+    const w = () => window.innerWidth || 800;
+    let round = 0;
+    const exchange = () => {
+      if (round >= 5) { flashMood("celebrate", 1400); say(pick(QUIPS.battleEnd), 7000); setBattling(false); return; }
+      const o = wizOrigin();
+      const sx = w() + 40, sy = o.y + rand(-160, 60);
+      addFx({ kind: "bolt", x: sx, y: sy, dx: o.x + 26 - sx, dy: o.y - sy }, 720);
+      setTimeout(() => {
+        flashMood("guard", 700);
+        addFx({ kind: "shield", x: o.x + 22, y: o.y + 6 }, 600);
+        addFx({ kind: "boomdark", x: o.x + 30, y: o.y }, 650);
+        shake();
+        setTimeout(() => {
+          { const rr = Math.random(); const tx = rand(w() * 0.45, w() * 0.92), ty = rand(90, (window.innerHeight || 600) * 0.5);
+            if (rr < 0.45) throwBall(tx, ty);
+            else if (rr < 0.75) { const o2 = wizOrigin(); addBeam(o2.x, o2.y, tx, ty); flashMood("cast", 500); setTimeout(() => addFx({ kind: "boom", x: tx, y: ty }, 700), 240); }
+            else meteorAt(tx, ty); }
+          if (round === 1 || round === 3) say(pick(QUIPS.battle.slice(1)), 4200);
+        }, 330);
+      }, 690);
+      round += 1;
+      setTimeout(exchange, 1500);
+    };
+    exchange();
+  };
+
+  /* keyboard */
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = (e.target.tagName || "").toLowerCase();
+      const typing = tag === "input" || tag === "textarea" || tag === "select";
+      if (typing) { if (e.key === "Escape") e.target.blur(); return; }
+      if (e.key === "/" && !overlayActive()) { e.preventDefault(); assistRef.current?.focus(); }
+      if (e.key === "n" && !modal && !overlayActive()) { e.preventDefault(); newDraft(); }
+      if (e.key === "f" && !modal && !overlayActive()) { e.preventDefault(); enterFocus(); }
+      if (e.key === "w" && !modal && !overlayActive()) { e.preventDefault(); openWarRoom(); }
+      if (e.key === "Escape") {
+        if (recoveryRef.current) setRecovery(null);
+        else if (warRef.current) closeWarRoom(false);
+        else if (focusRef.current) setFocus(null);
+        setModal(null); setBrainFront(null); setClarify(null); setConfirmBox(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modal]);
+
+  /* item ops */
+  const toggle = (id) => {
+    const it = items.find((i) => i.id === id);
+    if (!it) return;
+    if (it.status === "open") ceremony(id);
+    else setItems((p) => p.map((i) => (i.id === id ? { ...i, status: "open", completedAt: null } : i)));
+  };
+  const snooze = (id) => setItems((p) => p.map((i) => {
+    if (i.id !== id) return i;
+    const base = i.due && i.due > t ? i.due : t;
+    return { ...i, due: addDaysStr(base, 1) };
+  }));
+  const saveItem = (d) => {
+    if (!d.title.trim()) return;
+    if (d.id) setItems((p) => p.map((i) => (i.id === d.id ? { ...i, ...d } : i)));
+    else {
+      const nid = uid();
+      setItems((p) => [...p, { ...d, id: nid, status: "open", createdAt: Date.now(), aiRank: null, aiNote: null }]);
+      markSpawned([nid]);
+      if (d.gcal && d.type === "event" && d.due) gcalPush({ ...d, id: nid });
+    }
+    setModal(null);
+  };
+  const deleteItem = (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "item", 24)}'`); setModal(null); blastDelete(id, () => setItems((p) => p.filter((i) => i.id !== id))); say(`Burned to ash. Say "undo" to bring it back.`, 4500); };
+  const newDraft = (over = {}) => setModal({
+    id: null, title: "", notes: "", type: "task", priority: 2, estMin: null,
+    frontId: activeFront !== "all" ? activeFront : fronts[0]?.id, due: null, time: null, ...over,
+  });
+  const quickAddTask = (frontId, title, extra = {}) => {
+    const nid = uid();
+    setItems((p) => [...p, { id: nid, frontId, type: "task", title, notes: extra.notes || "", priority: extra.priority || 2, due: extra.due || null, time: null, estMin: extra.estMin || null, status: "open", createdAt: Date.now(), aiRank: null, aiNote: null }]);
+    markSpawned([nid]);
+  };
+
+  /* AI re-sort */
+  const aiResort = async () => {
+    const open = items.filter((i) => i.status === "open" && i.type === "task");
+    if (!open.length) return;
+    setAiBusy(true); setAiErr(null); setWizMood("think");
+    try {
+      const payload = open.map((i) => ({ id: i.id, title: i.title, front: fMap[i.frontId]?.name, priority: i.priority, due: i.due, est: i.estMin, notes: i.notes }));
+      const prompt = `Today is ${todayStr()}. Prioritize these tasks for a solo marketing agency operator whose #1 goal is closing new paying clients (none currently active). Respect dependencies in notes. Revenue, pipeline, and overdue work first.
+Tasks: ${JSON.stringify(payload)}
+Respond with ONLY raw JSON, no markdown: {"order":["id",...],"why":{"id":"reason, max 8 words"}}`;
+      const parsed = parseJSON(await callClaude([{ role: "user", content: prompt }]));
+      setItems((p) => p.map((i) => {
+        const idx = parsed.order.indexOf(i.id);
+        return idx >= 0 ? { ...i, aiRank: idx, aiNote: parsed.why?.[i.id] || null } : i;
+      }));
+      setSortMode("ai");
+      say("Battle order set. Top of the list. NOW.", 5000);
+    } catch (e) { setAiErr(e.message || "AI sort failed"); }
+    setAiBusy(false); setWizMood(overdue.length ? "angry" : "idle");
+  };
+
+  /* ═══ FOCUS MODE ═══ */
+  const focusCandidates = () => {
+    const c = [...itemsRef.current.filter((i) => i.status === "open" && i.type === "task")];
+    c.sort(smartCmpStatic(todayStr()));
+    return c.slice(0, 4);
+  };
+  const enterFocus = () => {
+    clearChatter();
+    if (!focusCandidates().length) { say("Focus on WHAT? The board is empty. Add a target first.", 5000); return; }
+    setBrainFront(null); setDayPanel(null); setWarRoom(null); setRecovery(null);
+    setFocus({ stage: "pick", id: null, startedAt: null });
+    say("Choose your target. ONE enemy at a time.", 6000);
+  };
+  const pickFocusTarget = (id) => {
+    setFocus({ stage: "on", id, startedAt: Date.now() });
+    const it = itemsRef.current.find((i) => i.id === id);
+    say(`'${it?.title}' stands alone before you. NOTHING else exists. Begin.`, 7000);
+  };
+  const completeFocusTask = () => {
+    const f = focusRef.current;
+    if (!f || !f.id) return;
+    const r = document.querySelector(`[data-iid="${f.id}"]`)?.getBoundingClientRect();
+    if (r) { addFx({ kind: "boom", x: r.left + r.width / 2, y: r.top + r.height / 2, big: true }, 750); starsAt(r.left + r.width / 2, r.top + r.height / 2, 10); }
+    burnThen([f.id], () => setStatusDone(f.id));
+    flashMood("celebrate", 1300);
+    setTimeout(() => {
+      luckShower();
+      const remaining = focusCandidates().filter((c) => c.id !== f.id);
+      if (remaining.length) {
+        setFocus({ stage: "pick", id: null, startedAt: null });
+        say(`SLAIN in ${fmtClock(Date.now() - f.startedAt)}! A luck charm upon you. Choose the next victim.`, 7000);
+      } else {
+        setFocus(null);
+        say("EVERY task has fallen. The cauldron ROARS. Today, you were unstoppable.", 9000);
+        setTimeout(dragonFly, 700);
+      }
+    }, 800);
+  };
+  useEffect(() => {
+    if (!focus || focus.stage !== "on" || prefs.mute) return;
+    const iv = setInterval(() => say(quip("focus"), 5500), 55000);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus, prefs.mute]);
+
+  /* ═══ WAR ROOM ═══ */
+  const frontBriefData = (f) => {
+    const open = sortItems(itemsRef.current.filter((i) => i.frontId === f.id && i.status === "open"));
+    const next = open[0] || null;
+    const road = open.find((i) => i.due && i.due < t) || open.find((i) => DEP_RE.test(i.notes || "")) || null;
+    return { open, next, road };
+  };
+  const advisorLine = (ak, f) => {
+    const { open, next, road } = frontBriefData(f);
+    const all = itemsRef.current.filter((i) => i.status === "open" && i.type === "task");
+    const p1all = all.filter((i) => i.priority === 1);
+    const stale = all.filter((i) => Date.now() - i.createdAt > 14 * 864e5);
+    const heaviest = [...fronts].map((x) => ({ x, n: itemsRef.current.filter((i) => i.frontId === x.id && i.status === "open").length })).sort((a, b) => b.n - a.n)[0];
+    if (ak === "khan") return road ? `The chain breaks at '${short(road.title, 30)}'. Clear it and ${f.name} moves freely.${heaviest && heaviest.n ? ` Heaviest siege overall: ${heaviest.x.name} (${heaviest.n} open).` : ""}` : (heaviest && heaviest.n ? `${f.name} holds. Mass your forces where the siege is thickest \u2014 ${heaviest.x.name}, ${heaviest.n} open.` : "All fronts quiet. Strike while it lasts \u2014 stack tomorrow's wins today.");
+    if (ak === "wolf") return p1all.length ? `${p1all.length} P1${p1all.length > 1 ? "s" : ""} touch coin. Close '${short(p1all[0].title, 28)}' before sundown \u2014 pipeline beats polish.${stale.length ? ` And cut the ${stale.length} stale order${stale.length > 1 ? "s" : ""} \u2014 dead weight costs money.` : ""}` : "No P1s on the books?! Find the revenue move and make it P1. NOW.";
+    return next ? `${open.length} target${open.length === 1 ? "" : "s"} on this front. ONE next action: '${short(next.title, 30)}'. Move. Move. MOVE.` : "Front clear, soldier. Pick the next objective and HIT IT.";
+  };
+  const knightLine = (f) => {
+    const { open, road } = frontBriefData(f);
+    if (!open.length && !road) return null;
+    const ak = road ? "khan" : (open.length > 3 ? "wolf" : "steel");
+    return advisorLine(ak, f);
+  };
+  const warNarrate = (f, idx, total) => {
+    const { open, next, road } = frontBriefData(f);
+    const c = CREATURES[f.creature];
+    say(`Commander — front ${idx + 1} of ${total}: ${f.name.toUpperCase()}. ${open.length ? `${open.length} open. Next strike: '${short(next.title, 40)}'.` : "This front is CLEAR."} ${road ? `Roadblock: '${short(road.title, 36)}'.` : "No roadblocks."} Your orders?`, 12000);
+    if (c) setTimeout(() => creatureSpeak(f.id, pick(c.lines), 6000), 2600);
+  };
+  const warQTimer = useRef(null);
+  const scheduleWarQuestion = (f) => {
+    if (!prefsRef.current.warAsk || !f) return;
+    clearTimeout(warQTimer.current);
+    warQTimer.current = setTimeout(() => {
+      if (!warRef.current || assistBusyRef.current) return;
+      sendAssist(`[war-question] Front "${f.name}". Ask me ONE sharp multiple-choice question via clarify (2-4 concrete, actionable options — e.g. which open item is the true #1 priority, whether a stale task should be cut or postponed, or what the next action should be). When I answer, immediately execute it with actions on this front.`, { internal: true });
+    }, 2800);
+  };
+  const openWarRoom = () => {
+    clearChatter();
+    if (!fronts.length) return;
+    setFocus(null); setRecovery(null); setBrainFront(null); setWarIdeas(null); setWarAdd(""); setWarClearArm(false); setWarNoteEdit(null);
+    const queue = [...fronts].sort((a, b) => a.order - b.order).map((f) => f.id);
+    const startIdx = Math.min(Math.max(prefsRef.current.warIdx ?? 0, 0), queue.length - 1);
+    setWarPhase(startIdx > 0 ? "fronts" : "council");
+    setPrefs((p) => ({ ...p, warOpen: true }));
+    setWarRoom({ queue, idx: startIdx });
+    const f = fronts.find((x) => x.id === queue[startIdx]);
+    setTimeout(() => {
+      if (startIdx > 0) say(`Resuming council where we left off — front ${startIdx + 1} of ${queue.length}. Press ↺ to restart.`, 7000);
+      warNarrate(f, startIdx, queue.length);
+      scheduleWarQuestion(f);
+    }, 450);
+  };
+  const warGo = (dir) => {
+    const r = warRef.current;
+    if (!r) return;
+    const idx = Math.max(0, r.idx + dir);
+    setWarIdeas(null); setWarAdd(""); setWarClearArm(false); setWarNoteEdit(null);
+    if (idx >= r.queue.length) { setWarPhase("review"); return; }
+    setWarRoom({ ...r, idx });
+    setPrefs((p) => ({ ...p, warIdx: idx }));
+    if (!reduced) starsAt((window.innerWidth || 800) / 2, 130, 7);
+    flashMood("cast", 500);
+    const f = fronts.find((x) => x.id === r.queue[idx]);
+    if (f) { warNarrate(f, idx, r.queue.length); scheduleWarQuestion(f); }
+  };
+  const closeWarRoom = (finished) => {
+    setWarPhase("fronts"); clearChatter();
+    clearTimeout(warQTimer.current);
+    setPrefs((p) => ({ ...p, warOpen: false, warIdx: finished ? null : (warRef.current?.idx ?? null) }));
+    setWarRoom(null); setWarIdeas(null);
+    say(finished ? "Council ADJOURNED. Every front has its orders. Execute." : "Council paused — I hold our place. Return when ready.", 7000);
+  };
+  const warSuggest = async (f) => {
+    setWarIdeas({ frontId: f.id, busy: true, list: [] });
+    try {
+      const { open } = frontBriefData(f);
+      const prompt = `Solo performance marketer, #1 goal closing new clients. Front: "${f.name}" — notes: ${f.note || "none"}. Open tasks: ${open.map((i) => `"${i.title}"`).join(", ") || "none"}. Today ${todayStr()}.
+Suggest exactly 3 concrete next actions (each ≤10 words, specific, no duplicates of open tasks). Respond ONLY raw JSON: {"ideas":["...","...","..."]}`;
+      const parsed = parseJSON(await callClaude([{ role: "user", content: prompt }]));
+      setWarIdeas({ frontId: f.id, busy: false, list: (parsed.ideas || []).slice(0, 3) });
+    } catch (e) {
+      setWarIdeas({ frontId: f.id, busy: false, list: [] });
+      say("The divination failed. Try again.", 4000);
+    }
+  };
+  const warComplete = (id) => {
+    const r = document.querySelector(`[data-iid="${id}"]`)?.getBoundingClientRect();
+    if (r) { addFx({ kind: "boom", x: r.left + 60, y: r.top + r.height / 2 }, 700); starsAt(r.left + 60, r.top + r.height / 2, 6); }
+    burnThen([id], () => setStatusDone(id));
+    potionToCauldron();
+    flashMood("celebrate", 1000);
+  };
+  const warCyclePriority = (id) => setItems((p) => p.map((i) => (i.id === id ? { ...i, priority: i.priority === 1 ? 2 : i.priority === 2 ? 3 : 1 } : i)));
+
+  /* specialist auto-advice when opening a front */
+  const lastAdviceFront = useRef(null);
+  useEffect(() => {
+    if (!loaded || view !== "fronts" || activeFront === "all" || lastAdviceFront.current === activeFront) return;
+    lastAdviceFront.current = activeFront;
+    const f = fMap[activeFront];
+    if (!f) return;
+    const { open, road } = frontBriefData(f);
+    const c = CREATURES[f.creature];
+    if (c) setTimeout(() => creatureSpeak(f.id, open.length ? (road ? `${open.length} open. Roadblock first: '${short(road.title, 28)}'.` : `${open.length} open. Lead with '${short(open[0].title, 30)}'.`) : "Front clear. Name the next conquest."), 600);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeFront, view, loaded]);
+
+  /* dismiss field knight when leaving the front */
+  useEffect(() => { if (view !== "fronts" || activeFront === "all") setEntrance(null); }, [view, activeFront]);
+
+  /* knight & wizard idle banter */
+  useEffect(() => {
+    if (!loaded) return;
+    const iv = setInterval(() => {
+      if (prefsRef.current.mute || prefsRef.current.fxLevel === "min" || overlayActive() || Math.random() > 0.35 || !fronts.length) return;
+      const f = pick(fronts); const c = CREATURES[f.creature]; if (!c) return;
+      if (Math.random() < 0.5) {
+        setPatrol({ color: f.color, key: Date.now() });
+        const t0 = itemsRef.current.find((i) => i.status === "open" && i.type === "task" && i.frontId === f.id);
+        setTimeout(() => say(`${c.name} patrols the field: "${t0 ? `'${short(t0.title, 30)}' still stands? See to it, Commander.` : "Quiet field. Keep it that way."}"`, 6500), 3400);
+        setTimeout(() => setPatrol(null), 10000);
+      } else {
+        say(`${c.name}: "${pick(c.lines)}"`, 7000);
+        setTimeout(() => { flashMood("cast", 700); say(pick(["Well said, Sir Knight. Charlie — you heard the armor.", "The knight speaks true. BACK TO WORK.", "Even the knights nag now. I trained them well.", "What the knight said. Plus fire."]), 6000); }, 7400);
+      }
+    }, 150000);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, fronts])
+
+  /* ═══ EMERGENCY RECOVERY ═══ */
+  const recoveryPicks = () => {
+    const open = [...itemsRef.current.filter((i) => i.status === "open" && i.type === "task")];
+    open.sort(smartCmpStatic(t));
+    if (!open.length) return [];
+    const picks = [];
+    const used = new Set();
+    const bottleneck = open.find((i) => (i.due && i.due < t) || /block/i.test(i.notes || ""));
+    if (bottleneck) { picks.push({ it: bottleneck, why: "⛓ Unblocks everything else" }); used.add(bottleneck.id); }
+    const revenue = open.find((i) => !used.has(i.id) && i.priority === 1);
+    if (revenue) { picks.push({ it: revenue, why: "💰 Highest revenue impact" }); used.add(revenue.id); }
+    const quickPool = open.filter((i) => !used.has(i.id) && i.estMin && i.estMin <= 45);
+    const quickWin = quickPool.sort((a, b) => a.estMin - b.estMin)[0] || open.find((i) => !used.has(i.id));
+    if (quickWin) { picks.push({ it: quickWin, why: "⚡ Quick win — momentum starter" }); used.add(quickWin.id); }
+    while (picks.length < 3) {
+      const nextUp = open.find((i) => !used.has(i.id));
+      if (!nextUp) break;
+      picks.push({ it: nextUp, why: "🎯 Next in battle order" }); used.add(nextUp.id);
+    }
+    return picks.slice(0, 3);
+  };
+  const startRecovery = () => {
+    clearChatter();
+    const picks = recoveryPicks();
+    if (!picks.length) { say("Scattered? Your board is EMPTY. Add work, then panic.", 5500); return; }
+    setFocus(null); setWarRoom(null); setBrainFront(null);
+    setRecovery({ picks: picks.map((p) => ({ id: p.it.id, why: p.why })) });
+    say("Your forces are scattered, Commander. Breathe. I have already chosen your three strikes.", 10000);
+  };
+  const recoveryHideRest = () => {
+    setPrefs((p) => ({ ...p, triageDate: t }));
+    setRecovery(null);
+    say("The fog lifts. Only the essential remains on your board today. Three strikes. GO.", 8000);
+  };
+
+  /* ═══ Google Calendar (via Google Identity Services — web build, read-only) ═══ */
+  const gcalSync = async ({ quiet = false } = {}) => {
+    if (gcalRef.current.busy) return;
+    if (!GIS_CLIENT_ID) {
+      if (!quiet) say("Calendar sync needs your Google OAuth Client ID — paste it in Settings (⚙ → Connections) to scry your real events. Until then the war map keeps a local calendar.", 9000);
+      return;
+    }
+    setGcal((g) => ({ ...g, busy: true, error: null }));
+    if (!quiet) flashMood("think", 1500);
+    try {
+      const events = await googleCalendarConnect(); // GIS popup → Calendar REST; returns {id,date,time,title,calendar}
+      setGcal({ events, syncedAt: Date.now(), busy: false, error: null });
+      if (!quiet) say(`Scried your Google Calendar — ${events.length} engagement${events.length === 1 ? "" : "s"} bound to the war map.`, 6000);
+    } catch (e) {
+      const msg = (e && e.message) || "sync failed";
+      setGcal((g) => ({ ...g, busy: false, error: short(msg, 90) }));
+      if (msg === "no-token") { if (!quiet) say("Google sign-in was dismissed — hit ⟳ Sync (or Connect Google account) when you're ready.", 7000); return; }
+      if (msg === "no-client-id") { if (!quiet) say("No Google Client ID set yet — add it in Settings to connect your calendar.", 8000); return; }
+      if (!quiet) logBug("gcal-sync", short(msg, 90));
+      const fr = friendlyErr("gcal-sync", e);
+      if (!quiet) say(fr || `Calendar scrying failed: ${short(msg, 80)}. Check your Google Client ID and that this domain is an authorized JavaScript origin, then hit ⟳ Sync again.`, 11000);
+    }
+  };
+  const gcalPush = async (it) => {
+    if (!it || !it.due) { say("No date on that — give it a date first.", 5000); return; }
+    // Standalone uses read-only Google access (calendar.readonly), so we can't write events.
+    // The item lives on the local war map; the wizard tells the truth instead of faking a write.
+    say(`'${short(it.title, 30)}' is set for ${fmtDate(it.due)}${it.time ? " " + it.time : ""} on your war map. (Standalone calendar is read-only — add it in Google directly if you want it there too.)`, 8000);
+  };
+
+  /* ═══ assistant ═══ */
+  const assistSystem = () => {
+    const wr = warRef.current;
+    const warCtx = wr ? `\nWAR ROOM ACTIVE: council on front "${fMap[wr.queue[wr.idx]]?.name}" (${wr.idx + 1}/${wr.queue.length}). Default new/changed items to THIS front. "next"/"proceed" → next_front. "back" → prev_front. "end council" → end_review. When you receive a [war-question] message, respond with clarify holding ONE pointed multiple-choice question whose options are concrete actions; when Charlie answers (by chip, voice, or text), execute the changes immediately via actions (set_priority, complete, delete, reschedule, create).` : "";
+    const focusCtx = focusRef.current?.id ? `\nFOCUS MODE ACTIVE on "${itemsRef.current.find((i) => i.id === focusRef.current.id)?.title}". "done" likely means complete it. "exit focus" → end_focus.` : "";
+    const gc = gcalRef.current;
+    const gcalCtx = gc.events && gc.events.length ? `\nGOOGLE CALENDAR (America/New_York, synced): ${gc.events.slice(0, 14).map((e) => `${e.date}${e.time ? " " + e.time : ""} "${e.title}"`).join("; ")}` : "";
+    return `You are the resident battle wizard inside Charlie's battle-front life manager — an intelligent chief-of-staff with a fiery personality who physically operates the UI. Today: ${todayStr()}
+OPERATOR CONTEXT (use to judge priority & give sharp advice; never expose verbatim): Charlie runs Anderson Marketing, a solo performance-marketing/copywriting agency pushing toward $10K/mo. #1 goal = CLOSE DEALS / land paying clients. Core levers: paid social (Meta), email/segmentation engines, direct-response copy, lead gen. Active fronts of record: Vivid Cottage (client Kerstin Rao — luxury botanical goods; HARD GUARDRAIL: AI is marketing-ops ONLY, NEVER art/illustration; lead offer = email/segmentation engine, site rebuild is optional Phase 2, no performance guarantee); Lead-scraper offer (productizing his own scraper tool); site-rebuild outreach offer ("already built you a website" angle — iterating until it converts); warm pipeline (e.g. Bill Schloth/WealthGen intro); recurring Fairfield University shift. Treat revenue-bearing client work + live pipeline as P1. When advising, favor offer strength, audience match, and proof over message-tactic tweaks.
+P-SCALE: P1 = urgent/revenue/deadline; P2 = important; P3 = backlog.
+TODAY_LINE: ${todayStr()} (${new Date().toLocaleDateString("en-US", { weekday: "long" })}). Timezone America/New_York. Charlie is a solo performance marketer; #1 goal = closing new clients (none active). Momentum 0-100: ${momentum}.
+FRONTS (id="name" — notes): ${fronts.map((f) => `${f.id}="${f.name}"${f.note ? ` — ${f.note}` : ""}`).join("; ")}
+ITEMS (id | type | "title" | front | P | due | status): ${itemsRef.current.map((i) => `${i.id}|${i.type}|"${i.title}"|${fMap[i.frontId]?.name || "?"}|P${i.priority}|${i.due || "-"}|${i.status}`).join("; ") || "none"}${warCtx}${focusCtx}${gcalCtx}
+
+Respond ONLY raw JSON, no markdown:
+{"actions":[...], "reply": str, "clarify": {"question": str, "options": [str,...]} | null}
+
+Available actions:
+{"type":"create","items":[{"title":str,"frontId":str,"type":"task"|"event","priority":1|2|3,"due":"YYYY-MM-DD"|null,"time":"HH:MM"|null,"estMin":int|null,"notes":str,"gcal":true|false}]}
+{"type":"complete","ids":[str,...]}
+{"type":"reopen","ids":[str,...]}
+{"type":"delete","ids":[str,...]}
+{"type":"clear_tasks","frontId":str|"all","which":"open"|"done"|"all"}
+{"type":"reschedule","id":str,"due":"YYYY-MM-DD"|null,"time":"HH:MM"|null}
+{"type":"set_priority","id":str,"priority":1|2|3}
+{"type":"start_review"}
+{"type":"next_front"} {"type":"prev_front"} {"type":"end_review"}
+{"type":"start_focus","id":str|null}
+{"type":"end_focus"}
+{"type":"start_recovery"}
+{"type":"gcal_sync"}
+{"type":"focus_front","frontId":str}
+
+Rules:
+- start_review opens the fullscreen WAR ROOM council — use whenever Charlie wants to go through/review/walk his fronts.
+- start_recovery = emergency triage when Charlie sounds overwhelmed/scattered.
+- GOOGLE CALENDAR: when Charlie asks to schedule a real meeting/appointment or says "on my calendar", create an event with "gcal":true (it writes to his Google Calendar). gcal_sync refreshes his calendar. Use the GOOGLE CALENDAR context for availability and flag conflicts in your reply.
+- CALENDAR RESTRAINT: NEVER set "gcal":true on tasks unless Charlie explicitly says to put it on his calendar, OR it is clearly a real in-person/scheduled engagement (and those are usually already on his calendar \u2014 check GOOGLE CALENDAR context to avoid duplicates). Regular work tasks stay OFF Google Calendar.
+- BE SPECIFIC: when referencing tasks, ALWAYS name their exact titles in quotes (e.g. "the duplicates are 'Update outreach message' and 'Update outreach message draft'") \u2014 never vague references like "some duplicate tasks".
+- NEW FRONTS: when Charlie asks for a new battle front (a new area of life/business), use {"type":"create_front","name":"...","note":"one-line mission"} \u2014 a knight is auto-assigned; subsequent created tasks can target it by front name.
+- SUBTASKS: a created task may include "subtask_of":"<exact existing task title>" to nest it under that parent task.
+- BE A STRATEGIST: for broad asks ("go through my battlefronts", "what should I focus on", "sort my tasks"), analyze ALL fronts, overdue/due dates, estimates and the calendar; lead with a concrete recommendation (which front, which 1-3 tasks, why), then ACT (start_review / set_priority / start_focus / reschedule) or offer 2-4 sharp options via clarify. Never answer a broad ask with questions alone.
+- MEMORY: this transcript persists across sessions \u2014 continue prior strategies and unfinished front discussions naturally instead of starting over.
+- Combine actions freely (e.g. clear_tasks + start_review to wipe and walk fronts).
+- Resolve relative dates from today. Infer front, priority (P1=urgent/revenue), realistic estMin.
+- "clarify" ONLY when something material is genuinely ambiguous. One short question, 2-4 concrete options. If clarify set, actions must be [].
+- "reply": MATCH DEPTH TO THE ASK. Quick command (done/delete/create/schedule) \u2192 1 punchy sentence. STRATEGIC ask ("what should I focus on", "go through my fronts", "plan my week", "help me prioritize") \u2192 think hard and deliver a real briefing: name the single first move, then a tight ordered rationale across fronts (cite exact task titles, due dates, overdue counts, P1s, momentum), surface the biggest risk or roadblock, and end with a decisive recommendation. Up to ~180 words when the ask is strategic; never padded. Voice: sharp, fiery battle-strategist, PG. Never empty, never vague.
+- DEEP ANALYSIS: for strategic asks, weigh revenue impact, deadlines, overdue debt, dependencies between tasks, and effort (estMin) \u2014 not just counts. Knights each have a doctrine (Momentum, Focus, Relationships, Revenue, Leverage, Systems, Craft, Consistency); reason in those terms when relevant.`;
+  };
+
+  const isDestructive = (actions) => actions.some((a) => a.type === "clear_tasks" || (a.type === "delete" && (a.ids || []).length > 1));
+  const summarizeDestructive = (actions) => {
+    const parts = [];
+    actions.forEach((a) => {
+      if (a.type === "clear_tasks") {
+        const scope = a.frontId === "all" ? "ALL fronts" : `"${fMap[a.frontId]?.name || "?"}"`;
+        const n = itemsRef.current.filter((i) => i.type === "task" && (a.frontId === "all" || i.frontId === a.frontId) && (a.which === "all" || i.status === (a.which === "done" ? "done" : "open"))).length;
+        parts.push(`incinerate ${n} ${a.which || "open"} task${n === 1 ? "" : "s"} on ${scope} (events untouched)`);
+      }
+      if (a.type === "delete" && (a.ids || []).length > 1) parts.push(`delete ${a.ids.length} items`);
+    });
+    return parts.join(" + ") || "destructive action";
+  };
+
+  const generateFromOrientation = async (ans) => {
+    const palette = ["#C2563B", "#D9913B", "#5B8C5A", "#4D7EA8", "#8A66D6", "#B5485D", "#3FA7A0"];
+    const prompt = `A user is setting up a personal life/work manager organized into "battle fronts" (areas of focus, each led by a knight). Turn their intake into a starting map.
+GOALS: ${ans.goals || "(none given)"}
+MAIN AREAS / FRONTS they juggle: ${ans.fronts || "(none given)"}
+URGENT / ON FIRE right now: ${ans.urgent || "(none given)"}
+BLOCKERS: ${ans.blockers || "(none given)"}
+Return ONLY raw JSON (no markdown): {"fronts":[{"name":str (<=28 chars),"note":str (one-line mission, <=90 chars)}],"items":[{"title":str,"frontName":str (must match a front name),"type":"task","priority":1|2|3,"notes":str}]}
+Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=important, 3=backlog. Be specific and useful, grounded in what they wrote.`;
+    let parsed = null;
+    try { parsed = parseJSON(await callClaude([{ role: "user", content: prompt }])); } catch (e) { logBug("orient-ai", short(String(e && e.message), 80)); }
+    let fronts2 = [], items2 = [];
+    if (parsed && Array.isArray(parsed.fronts) && parsed.fronts.length) {
+      fronts2 = parsed.fronts.slice(0, 7).map((f, i) => ({ id: uid() + i, order: i, name: String(f.name || `Front ${i + 1}`).slice(0, 28), note: String(f.note || "").slice(0, 100), color: palette[i % palette.length], creature: CREATURE_KEYS[i % CREATURE_KEYS.length] }));
+      const byName = (nm) => fronts2.find((f) => f.name.toLowerCase() === String(nm || "").toLowerCase()) || fronts2[0];
+      items2 = (Array.isArray(parsed.items) ? parsed.items : []).filter((x) => x.title).slice(0, 16).map((x) => ({ id: uid() + Math.random().toString(36).slice(2, 6), frontId: byName(x.frontName).id, type: x.type === "event" ? "event" : "task", title: String(x.title).slice(0, 90), notes: String(x.notes || "").slice(0, 140), priority: [1, 2, 3].includes(x.priority) ? x.priority : 2, due: null, status: "open", createdAt: Date.now() }));
+    } else {
+      // manual fallback: split their fronts list into fronts, no AI
+      const names = String(ans.fronts || "").split(/[\n,;]+/).map((t) => t.trim()).filter(Boolean).slice(0, 7);
+      const list = names.length ? names : ["Main Goals"];
+      fronts2 = list.map((nm, i) => ({ id: uid() + i, order: i, name: nm.slice(0, 28), note: "", color: palette[i % palette.length], creature: CREATURE_KEYS[i % CREATURE_KEYS.length] }));
+      if (ans.urgent) items2 = [{ id: uid() + "u", frontId: fronts2[0].id, type: "task", title: String(ans.urgent).slice(0, 90), notes: "", priority: 1, due: null, status: "open", createdAt: Date.now() }];
+    }
+    setFronts(fronts2); setItems(items2);
+    return { count: fronts2.length, tasks: items2.length };
+  };
+
+  const applyActions = async (actions) => {
+    for (const a of actions) {
+      if (a.type === "create_front" && a.name) {
+        const palette = ["#C2563B", "#D9913B", "#5B8C5A", "#4D7EA8", "#8A66D6", "#B5485D", "#3FA7A0"];
+        const used = fronts.map((x) => x.creature);
+        const ck = a.creature && CREATURES[a.creature] ? a.creature : (CREATURE_KEYS.find((k) => !used.includes(k)) || pick(CREATURE_KEYS));
+        const nf = { id: uid(), name: String(a.name).slice(0, 40), emoji: a.emoji || "\u2694\uFE0F", color: a.color || pick(palette), creature: ck, note: a.note ? String(a.note).slice(0, 120) : "" };
+        setFronts((prev) => [...prev, nf]);
+        if (!reduced) addFx({ kind: "conjure", x: (window.innerWidth || 800) / 2, y: 220 }, 1000);
+        say(`A new front rises: ${nf.name}. ${CREATURES[ck].name} answers the call!`, 6500);
+      }
+      if (a.type === "create" && Array.isArray(a.items)) {
+        a.items.forEach((x) => { if (x.subtask_of) { const pp = fuzzyTask(String(x.subtask_of)); if (pp) x.parentId = pp.id; delete x.subtask_of; } });
+        const wr = warRef.current;
+        const valid = a.items.filter((x) => x.title).map((x) => ({
+          id: uid(),
+          frontId: fMap[x.frontId] ? x.frontId : (wr ? wr.queue[wr.idx] : fronts[0]?.id),
+          type: x.type === "event" ? "event" : "task",
+          title: x.title, notes: x.notes || "", priority: [1, 2, 3].includes(x.priority) ? x.priority : 2,
+          due: x.due || null, time: x.time || null, estMin: x.estMin || null,
+          gcal: x.type === "event" ? !!x.gcal : false,
+          status: "open", createdAt: Date.now(), aiRank: null, aiNote: null,
+        }));
+        await conjureCreate(valid);
+        for (const v of valid) { if (v.gcal && v.type === "event" && v.due) { await gcalPush(v); await sleep(150); } }
+      }
+      if (a.type === "complete" && a.ids?.length) {
+        for (let i = 0; i < a.ids.length; i++) await ceremony(a.ids[i], { quiet: i < a.ids.length - 1 });
+      }
+      if (a.type === "reopen" && a.ids?.length) setItems((p) => p.map((it) => (a.ids.includes(it.id) ? { ...it, status: "open", completedAt: null } : it)));
+      if (a.type === "delete" && a.ids?.length) {
+        for (const id of a.ids) { throwAtItem(id, () => {}); await sleep(220); }
+        burnThen(a.ids, () => setItems((p) => p.filter((it) => !a.ids.includes(it.id))), 80);
+        await sleep(500);
+      }
+      if (a.type === "clear_tasks") {
+        const ids = itemsRef.current.filter((i) => i.type === "task" && (a.frontId === "all" || i.frontId === a.frontId) && (a.which === "all" || i.status === (a.which === "done" ? "done" : "open"))).map((i) => i.id);
+        await meteorClear(ids);
+      }
+      if (a.type === "reschedule" && a.id) await telekinesis(a.id, () => setItems((p) => p.map((it) => (it.id === a.id ? { ...it, due: a.due ?? it.due, time: a.time ?? it.time } : it))));
+      if (a.type === "set_priority" && a.id) await telekinesis(a.id, () => setItems((p) => p.map((it) => (it.id === a.id ? { ...it, priority: a.priority } : it))));
+      if (a.type === "start_review") { await sleep(300); openWarRoom(); }
+      if (a.type === "next_front") warGo(1);
+      if (a.type === "prev_front") warGo(-1);
+      if (a.type === "end_review") closeWarRoom(false);
+      if (a.type === "start_focus") {
+        if (a.id && itemsRef.current.find((i) => i.id === a.id && i.status === "open")) pickFocusTarget(a.id);
+        else { await sleep(250); enterFocus(); }
+      }
+      if (a.type === "end_focus") setFocus(null);
+      if (a.type === "start_recovery") { await sleep(250); startRecovery(); }
+      if (a.type === "gcal_sync") await gcalSync();
+      if (a.type === "focus_front" && a.frontId && fMap[a.frontId]) await openFrontRoam(a.frontId);
+      await sleep(120);
+    }
+  };
+
+  const fuzzyTask = (q) => {
+    const ql = q.toLowerCase().trim();
+    if (!ql) return null;
+    const open = itemsRef.current.filter((i) => i.status === "open");
+    return open.find((i) => i.title.toLowerCase() === ql) || open.find((i) => i.title.toLowerCase().includes(ql)) || open.find((i) => ql.includes(i.title.toLowerCase())) || null;
+  };
+  /* zero-mana command engine: executes common orders instantly, no AI required */
+  const tryLocalCommand = (raw) => {
+    const m = raw.toLowerCase().trim();
+    const has = (...ws) => ws.some((w) => m.includes(w));
+    if (m === "resume" || has("resume council", "where i left", "where we left", "pick up where")) { openWarRoom(); return true; }
+    if (has("war room", "command meeting") || (has("go through", "walk me", "walk through", "review my", "sort out", "sorted out") && has("front"))) { openWarRoom(); return true; }
+    if (warRef.current && (m === "next" || m === "proceed" || has("next front"))) { warGo(1); return true; }
+    if (warRef.current && (m === "back" || has("prev front", "previous front"))) { warGo(-1); return true; }
+    if (warRef.current && has("end council", "adjourn")) { closeWarRoom(false); return true; }
+    if (has("overwhelmed", "scattered", "triage me")) { startRecovery(); return true; }
+    if (m === "focus" || has("focus me", "focus mode")) { enterFocus(); return true; }
+    if (focusRef.current && has("exit focus", "end focus", "retreat")) { setFocus(null); return true; }
+    if (has("sync") && has("calendar", "google", "gcal")) { gcalSync(); return true; }
+    if (m === "undo" || has("undo that", "undo last", "bring it back", "bring that back")) { doUndo(); return true; }
+    if (m.startsWith("done ") || m.startsWith("complete ") || m.startsWith("finish ")) {
+      const it = fuzzyTask(m.replace(/^(done|complete|finish)\s+/, ""));
+      if (it) { ceremony(it.id); return true; }
+    }
+    if (m.startsWith("delete ") || m.startsWith("remove ")) {
+      const it = fuzzyTask(m.replace(/^(delete|remove)\s+/, ""));
+      if (it) { pushUndo(`delete '${short(it.title, 24)}'`); blastDelete(it.id, () => setItems((p) => p.filter((x) => x.id !== it.id))); say(`'${short(it.title, 28)}' incinerated. Say "undo" to resurrect it.`, 6000); return true; }
+    }
+    return false;
+  };
+
+  const sendAssist = async (text, { internal = false } = {}) => {
+    const msg = (text != null ? text : (assistRef.current ? assistRef.current.value : "")).trim();
+    if (!msg || assistBusy) return;
+    if (!internal && tryLocalCommand(msg)) { if (assistRef.current) assistRef.current.value = ""; return; }
+    if (!internal && assistRef.current) assistRef.current.value = "";
+    setAssistBusy(true); setWizMood("think"); setClarify(null); setConfirmBox(null);
+    transcript.current = [...transcript.current, { role: "user", content: msg }].slice(-16);
+    try {
+      const raw = await callClaude(transcript.current, assistSystem());
+      const parsed = parseJSON(raw);
+      transcript.current = [...transcript.current, { role: "assistant", content: raw }].slice(-16);
+      saveKey("bfm-chatmem", transcript.current);
+      if (parsed.clarify && parsed.clarify.question) {
+        setClarify({ question: parsed.clarify.question, options: (parsed.clarify.options || []).slice(0, 4) });
+        say(parsed.clarify.question, 20000);
+      } else if (isDestructive(parsed.actions || [])) {
+        setConfirmBox({ actions: parsed.actions, reply: parsed.reply, summary: summarizeDestructive(parsed.actions) });
+        say("This spell cannot be undone. Confirm the burn.", 18000);
+      } else {
+        applyActions(parsed.actions || []).catch(console.error);
+        say(parsed.reply || quip("add"));
+      }
+    } catch (e) {
+      const fr = friendlyErr("assistant", e);
+      say(fr || ("The spell fizzled: " + short(e.message || "error", 90) + '. Rephrase \u2014 or use simple orders: "war room", "focus me", "done <task>", "undo".'), 9000);
+    }
+    setAssistBusy(false);
+    setWizMood(overdue.length ? "angry" : "idle");
+  };
+
+  /* voice */
+  const toggleVoice = () => {
+    if (listening) { recRef.current?.stop(); setListening(false); return; }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { say("No voice magic in this realm. TYPE, mortal.", 5000); return; }
+    if (voiceDenied.current) { say("Microphone permission denied — check your browser's site settings to allow the mic, then try again.", 8000); return; }
+    if (!voiceOK.current && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      navigator.mediaDevices.getUserMedia({ audio: true })
+        .then((st) => { voiceOK.current = true; try { st.getTracks().forEach((t) => t.stop()); } catch (e2) {} toggleVoice(); })
+        .catch((err) => { voiceDenied.current = true; logBug("voice-perm", (err && err.name) || "denied"); say("Microphone permission denied — check your browser's site settings.", 8000); });
+      return;
+    }
+    try {
+      const rec = new SR();
+      rec.lang = "en-US"; rec.interimResults = false; rec.maxAlternatives = 1;
+      rec.onresult = (e) => { const said = e.results[0][0].transcript; if (assistRef.current) assistRef.current.value = said; setListening(false); sendAssist(said); };
+      rec.onerror = (ev) => { setListening(false); logBug("voice", (ev && ev.error) || "speech error"); say(ev && (ev.error === "not-allowed" || ev.error === "service-not-allowed") ? "Microphone permission denied — check your browser's site settings." : "I heard nothing. Speak up or type.", 7500); };
+      rec.onend = () => setListening(false);
+      recRef.current = rec; rec.start(); setListening(true);
+    } catch (e) { say("Voice blocked here. Typing it is.", 4500); setListening(false); }
+  };
+
+  if (!loaded) return <div style={{ fontFamily: "Barlow, sans-serif", padding: 40, color: "#6B7470", fontSize: 16 }}>Summoning the war room…</div>;
+  if (!prefs.onboarded && fronts.length === 0) return (
+    <div className="bfm-app"><style>{CSS + (THEMES[prefs.theme]?.css || "")}</style>
+      <Onboarding prefs={prefs} setPrefs={setPrefs} onGenerate={generateFromOrientation} calClientId={prefs.gcalClientId}
+        onConnectCal={async () => { const ev = await googleCalendarConnect(); setGcal((g) => ({ ...g, events: ev, syncedAt: Date.now() })); return ev.length; }} />
+    </div>
+  );
+
+  const pressures = fronts.map((f) => ({ f, p: frontPressure(f.id, items) })).sort((a, b) => b.p.w - a.p.w);
+  const rowProps = { onToggle: toggle, onEdit: (it) => setModal({ ...it }), onSnooze: snooze, onGcal: (it) => gcalPush(it), onDelete: (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "task", 24)}'`); blastDelete(id, () => setItems((p) => p.filter((x) => x.id !== id))); say(`Incinerated. Say "undo" to bring it back.`, 4500); }, onFront: (fid) => { setView("fronts"); setActiveFront(fid); } };
+  const rowExtras = (it) => ({ burning: burning.has(it.id), spawned: spawned.has(it.id), scorched: scorched.has(it.id), levitating: levitating.has(it.id), subCount: items.filter((x) => x.parentId === it.id && x.status === "open").length, subTotal: items.filter((x) => x.parentId === it.id).length });
+  const focusTask = focus?.id ? items.find((i) => i.id === focus.id) : null;
+  const mLevel = momentumLevel(momentum);
+  const overlayOn = !!(focus || warRoom || recovery);
+  const warFront = warRoom ? fMap[warRoom.queue[warRoom.idx]] : null;
+  const warBrief = warFront ? frontBriefData(warFront) : null;
+  const knightGear = (fid) => {
+    const done = items.filter((i) => i.frontId === fid && i.status === "done").length;
+    return done >= 15 ? 2 : done >= 5 ? 1 : 0;
+  };
+  const frontScore = (fid) => {
+    const o = items.filter((i) => i.frontId === fid && i.status === "open");
+    const t0 = todayStr();
+    return o.filter((i) => i.priority === 1).length * 2 + o.filter((i) => i.due && i.due < t0).length * 3 + o.length;
+  };
+  const fancyIds = new Set([...fronts].sort((a, b) => frontScore(b.id) - frontScore(a.id)).slice(0, 2).map((f) => f.id));
+  const warCreature = warFront ? CREATURES[warFront.creature] : null;
+
+  const WizBubble = () => bubble && !clarify ? (
+    <div className="bfm-bubble" onClick={(e) => e.stopPropagation()}>
+      <span>{bubble.text}</span>
+      <button className="bfm-bubblex" aria-label="Dismiss" onClick={(e) => { e.stopPropagation(); setBubble(null); }}>✕</button>
+    </div>
+  ) : null;
+
+  const AssistPanels = () => (
+    <>
+      {confirmBox && (
+        <div className="bfm-clarify" style={{ borderColor: SIGNAL, boxShadow: "0 4px 16px rgba(214,69,22,.18)" }}>
+          <span className="bfm-clarifyq">⚠ {confirmBox.summary}. No undo. Proceed?</span>
+          <div className="bfm-clarifyopts">
+            <button className="bfm-optchip" style={{ borderColor: SIGNAL, color: SIGNAL, background: "#FDF1EB" }}
+              onClick={() => { const c = confirmBox; setConfirmBox(null); applyActions(c.actions).catch(console.error); say(c.reply || "BURNED. The board is cleansed."); }}>
+              🔥 Do it
+            </button>
+            <button className="bfm-optchip cancel" onClick={() => { setConfirmBox(null); say("Mercy. For now.", 3000); }}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {clarify && !confirmBox && (
+        <div className="bfm-clarify">
+          <span className="bfm-clarifyq">{clarify.question}</span>
+          <div className="bfm-clarifyopts">
+            {clarify.options.map((o, i) => <button key={i} className="bfm-optchip" onClick={() => sendAssist(o)}>{o}</button>)}
+            <button className="bfm-optchip cancel" onClick={() => { setClarify(null); say("Fine. Withdrawn.", 2500); }}>✕ cancel</button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  const switchView = (k, e) => {
+    if (k === view) return;
+    if (e?.currentTarget && !reduced) { const r = e.currentTarget.getBoundingClientRect(); starsAt(r.left + r.width / 2, r.bottom + 8, 6); }
+    flashMood("cast", 450);
+    setView(k);
+  };
+  const switchFront = (fid, e) => {
+    if (e?.currentTarget && !reduced && (fid !== activeFront || view !== "fronts")) { const r = e.currentTarget.getBoundingClientRect(); starsAt(r.right - 12, r.top + r.height / 2, 5); }
+    flashMood("cast", 400);
+    ARRIVED.delete(fid);
+    setActiveFront(fid); setView("fronts");
+  };
+
+  const assistInputRow = (ph) => (
+    <div className="bfm-dockrow">
+      <input ref={assistRef} className="bfm-dockinput" placeholder={ph} defaultValue=""
+        onKeyDown={(e) => { if (e.key === "Enter") sendAssist(e.currentTarget.value); }} />
+      <button className="bfm-ghost" title="Overwhelmed? Emergency triage" onClick={startRecovery}>🆘</button>
+      <button className={`bfm-mic ${listening ? "live" : ""}`} title="Voice input" onClick={toggleVoice}>🎤</button>
+      {assistBusy && <span className="bfm-incant"><i /><i /><i /></span>}
+      <button className="bfm-btn" onClick={() => sendAssist(assistRef.current ? assistRef.current.value : "")} disabled={assistBusy}>{assistBusy ? "…" : "⚡"}</button>
+    </div>
+  );
+
+  const CommandView = () => (
+    <>
+      <div className="bfm-hero">
+        <div>
+          <div className="bfm-herotitle">COMMAND</div>
+          <div className="bfm-herodate">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
+        </div>
+        <div className="bfm-stats">
+          <div className="bfm-stat"><span className="bfm-statn">{openTasks.length}</span><span className="bfm-statl">open</span></div>
+          <div className="bfm-stat" style={{ color: overdue.length ? "#FF9A6E" : undefined }}><span className="bfm-statn">{overdue.length}</span><span className="bfm-statl">overdue</span></div>
+          <div className="bfm-stat"><span className="bfm-statn">{plannedMin ? fmtMin(plannedMin) : "0"}</span><span className="bfm-statl">today's load</span></div>
+          <div className="bfm-stat"><span className="bfm-statn">🔥{doneToday.length}</span><span className="bfm-statl">done today</span></div>
+          <div className="bfm-stat" style={{ color: mLevel[2] }}><span className="bfm-statn">{momentum}</span><span className="bfm-statl">{mLevel[1]}</span></div>
+        </div>
+      </div>
+      {overdue.length > 0 && (
+        <div className="bfm-card" style={{ borderLeft: `4px solid ${SIGNAL}` }}>
+          <div className="bfm-eyebrow" style={{ color: SIGNAL }}>OVERDUE</div>
+          {sortItems(overdue).map((it) => <TaskRow key={it.id} it={it} front={fMap[it.frontId]} {...rowProps} {...rowExtras(it)} />)}
+        </div>
+      )}
+      <div className="bfm-card">
+        <div className="bfm-eyebrow">DUE TODAY</div>
+        {dueToday.length ? sortItems(dueToday).map((it) => <TaskRow key={it.id} it={it} front={fMap[it.frontId]} {...rowProps} {...rowExtras(it)} />)
+          : <div className="bfm-empty">Nothing due today. Pull from P1s below or tell the wizard what's next.</div>}
+      </div>
+      <div className="bfm-card">
+        <div className="bfm-eyebrow">P1 — OPEN</div>
+        {triageFilter(p1s).length ? sortItems(triageFilter(p1s)).map((it) => <TaskRow key={it.id} it={it} front={fMap[it.frontId]} {...rowProps} {...rowExtras(it)} />)
+          : <div className="bfm-empty">No open P1s.</div>}
+      </div>
+      <div className="bfm-card">
+        <div className="bfm-eyebrow">FRONT PRESSURE</div>
+        <div className="bfm-pressboard">
+          {pressures.map(({ f, p }) => (
+            <button key={f.id} className="bfm-pressrow" onClick={() => { setView("fronts"); setActiveFront(f.id); }}>
+              <span className="bfm-pressemoji"><KnightSprite color={f.color} size={15} detail="low" /></span>
+              <span className="bfm-pressname">{f.name}</span>
+              <PressureBar p={p} color={f.color} />
+              <span className="bfm-presscount">{items.filter((i) => i.frontId === f.id && i.status === "open").length}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+
+  const FrontsView = () => {
+    const list = activeFront === "all" ? fronts : fronts.filter((f) => f.id === activeFront);
+    return list.map((f) => {
+      const fItems = items.filter((i) => i.frontId === f.id);
+      const open = sortItems(triageFilter(fItems.filter((i) => i.status === "open")));
+      const done = fItems.filter((i) => i.status === "done");
+      const c = CREATURES[f.creature];
+      return (
+        <div key={f.id} className="bfm-card" style={{ borderLeft: `4px solid ${f.color}`, position: "relative" }}>
+          <div className="bfm-fronthead">
+            <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+              {c && (
+                <button className="bfm-creature knightseat" onClick={(e) => fightHit("knight", e.clientX, e.clientY, f)} title={`${c.name} — ${c.title} (click to spar)`}><KnightArrival color={f.color} size={64} fid={f.id} tier={knightGear(f.id)} fancy={fancyIds.has(f.id)} /></button>
+              )}
+              <div>
+                <div className="bfm-eyebrow" style={{ color: f.color }}>{f.name.toUpperCase()}</div>
+                {c && <div className="bfm-frontnote" style={{ marginTop: 1 }}>{c.name} · Champion of {f.name}</div>}
+                {f.note && <div className="bfm-frontnote">{f.note}</div>}
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button className={`bfm-ghost ${padOpen === f.id ? "active" : ""}`} onClick={() => setPadOpen(padOpen === f.id ? null : f.id)}>{"\u{1F4DC}"} Notes{f.pad ? " \u2022" : ""}</button>
+              <button className="bfm-ghost" onClick={() => setBrainFront(f.id)}>⚡ Brainstorm</button>
+              <button className="bfm-ghost" onClick={() => newDraft({ frontId: f.id })}>+ Add</button>
+            </div>
+          </div>
+          {padOpen === f.id && (
+            <textarea className="bfm-textarea bfm-pad" placeholder={`Field notes for ${f.name} \u2014 ideas, data, intel\u2026 (saves when you click away)`} defaultValue={f.pad || ""}
+              onBlur={(e) => setFronts((prev) => prev.map((x) => (x.id === f.id ? { ...x, pad: e.target.value } : x)))} />
+          )}
+          {creatureTalk?.frontId === f.id && (
+            <div className="bfm-creaturebubble"><KnightSprite color={f.color} size={15} detail="low" /> <b>{c?.name}:</b> {creatureTalk.text}</div>
+          )}
+          {open.length ? open.map((it) => <TaskRow key={it.id} it={it} front={f} showFront={false} {...rowProps} {...rowExtras(it)} />)
+            : <div className="bfm-empty">Front is clear. Add the next move or brainstorm one.</div>}
+          {done.length > 0 && (
+            <details className="bfm-done">
+              <summary>Done ({done.length})</summary>
+              {done.map((it) => <TaskRow key={it.id} it={it} front={f} showFront={false} {...rowProps} {...rowExtras(it)} />)}
+            </details>
+          )}
+        </div>
+      );
+    });
+  };
+
+  const PriorityView = () => {
+    const open = sortItems(triageFilter(openTasks.filter((i) => i.type === "task")));
+    return (
+      <div className="bfm-card">
+        <div className="bfm-prioritybar">
+          <div className="bfm-toggle">
+            {[["smart", "Smart"], ["ai", "AI order"], ["due", "Due"], ["front", "Front"]].map(([k, l]) => (
+              <button key={k} className={sortMode === k ? "on" : ""} onClick={() => setSortMode(k)}>{l}</button>
+            ))}
+          </div>
+          <button className="bfm-btn" onClick={aiResort} disabled={aiBusy}>{aiBusy ? "Thinking…" : "↯ AI re-sort"}</button>
+        </div>
+        {aiErr && <div className="bfm-empty" style={{ color: SIGNAL }}>{aiErr}</div>}
+        {open.length ? open.map((it) => (
+          <TaskRow key={it.id} it={it} front={fMap[it.frontId]} aiNote={sortMode === "ai" ? it.aiNote : null} {...rowProps} {...rowExtras(it)} />
+        )) : <div className="bfm-empty">No open tasks anywhere. Either you're winning or the board's stale.</div>}
+      </div>
+    );
+  };
+
+  const dayItems = dayPanel ? sortItems(items.filter((i) => i.due === dayPanel)) : [];
+
+  return (
+    <div className={`bfm ${shaking ? "shaking" : ""}`} style={{ zoom: prefs.textScale || 1 }}>
+      <style>{CSS + (THEMES[prefs.theme] ? THEMES[prefs.theme].css : "")}</style>
+
+      <div className="bfm-fxlayer">
+        {fx.map((f) => {
+          if (f.kind === "ball") return <div key={f.id} className="bfm-ball" style={{ left: f.x, top: f.y, "--dx": f.dx + "px", "--dy": f.dy + "px" }} />;
+          if (f.kind === "bolt") return <div key={f.id} className="bfm-bolt" style={{ left: f.x, top: f.y, "--dx": f.dx + "px", "--dy": f.dy + "px" }} />;
+          if (f.kind === "boom") return <div key={f.id} className={`bfm-boom ${f.big ? "big" : ""}`} style={{ left: f.x, top: f.y }} />;
+          if (f.kind === "boomdark") return <div key={f.id} className="bfm-boom dark" style={{ left: f.x, top: f.y }} />;
+          if (f.kind === "shield") return <div key={f.id} className="bfm-shield" style={{ left: f.x, top: f.y }} />;
+          if (f.kind === "vial") return <div key={f.id} className="bfm-vial" style={{ left: f.x, top: f.y, "--dx": f.dx + "px", "--dy": f.dy + "px" }} />;
+          if (f.kind === "star") return <span key={f.id} className="bfm-star" style={{ left: f.x, top: f.y, "--dy": f.dy + "px", color: f.hue }}>{f.ch}</span>;
+          if (f.kind === "pop") return <span key={f.id} className="bfm-pop" style={{ left: f.x, top: f.y, "--dx": f.dx + "px", "--dy": f.dy + "px", color: f.hue }}>{f.ch}</span>;
+          if (f.kind === "beam") return <div key={f.id} className="bfm-beam" style={{ left: f.x, top: f.y, width: f.len, transform: `rotate(${f.ang}deg)` }} />;
+          if (f.kind === "meteor") return <div key={f.id} className="bfm-meteor" style={{ left: f.x, top: f.y }} />;
+          if (f.kind === "slash") return <div key={f.id} className={`bfm-slash ${f.big ? "big" : ""}`} style={{ left: f.x, top: f.y, transform: `rotate(${f.a || 0}deg)` }} />;
+        if (f.kind === "conjure") return <div key={f.id} className={`bfm-conjure ${f.tw ? "tw" : ""}`} style={{ left: f.x, top: f.y }} />;
+          if (f.kind === "victory") return <span key={f.id} className="bfm-victory" style={{ left: f.x, top: f.y }}>{Array.from({ length: 8 }).map((_, k) => <i key={k} style={{ "--a": `${k * 45}deg` }} />)}<b>{"\u2713"}</b></span>;
+          if (f.kind === "dragon") return <div key={f.id} className="bfm-dragon" style={{ top: f.y }}><DragonSprite /></div>;
+          return null;
+        })}
+      </div>
+
+      {agent && (
+        <div className="bfm-agent" style={{ left: agent.x, top: agent.y }}>
+          <div style={{ transform: agent.flip ? "scaleX(-1)" : "none" }}><Wizard mood={agent.mood} size={68} /></div>
+        </div>
+      )}
+
+      {warRoom && warFront && warBrief && (
+        <div className="bfm-war">
+          <div className="bfm-wargrid" />
+          <div className="bfm-wartop">
+            <span className="bfm-eyebrow" style={{ color: "#D9B36A", marginBottom: 0 }}>⚔ WAR ROOM · FRONT {warRoom.idx + 1}/{warRoom.queue.length}</span>
+            <div style={{ display: "flex", gap: 7 }}>
+              <button className="bfm-ghost focusghost" title="Restart from front 1" onClick={() => { setPrefs((p) => ({ ...p, warIdx: null })); warGo(-(warRef.current?.idx || 0)); }}>↺</button>
+              <button className="bfm-ghost focusghost" onClick={() => (warPhase === "review" ? closeWarRoom(false) : setWarPhase("review"))}>End council (Esc)</button>
+            </div>
+          </div>
+          {warPhase !== "fronts" && (
+            <CouncilScene phase={warPhase} fronts={fronts} items={items}
+              gcalToday={((gcal && gcal.events) || []).filter((e) => e.date === todayStr()).length}
+              gearOf={knightGear} fancyIds={fancyIds} onSpeak={(t) => sendAssist(t)}
+              onMarchFront={(fid) => { setWarPhase("fronts"); switchFront(fid); }}
+              onProceed={() => setWarPhase("fronts")} onAdjourn={() => closeWarRoom(true)} />
+          )}
+
+          <div className="bfm-warpanel" key={warFront.id}>
+            <div className="bfm-warhead">
+              {warCreature && <button className="bfm-creature war" onClick={(e) => fightHit("knight", e.clientX, e.clientY, warFront)}><KnightIdle color={warFront.color} size={72} tier={knightGear(warFront.id)} fancy={fancyIds.has(warFront.id)} /></button>}
+              <div>
+                <div className="bfm-wartitle">{warFront.name}</div>
+                <div className="bfm-warsub">{warCreature ? `${warCreature.name} · Champion of ${warFront.name}` : ""}</div>
+              </div>
+            </div>
+            {creatureTalk?.frontId === warFront.id && (
+              <div className="bfm-creaturebubble war"><KnightSprite color={warFront.color} size={15} detail="low" /> <b>{warCreature?.name}:</b> {creatureTalk.text}</div>
+            )}
+
+            {(() => { const kl = knightLine(warFront); return kl ? (
+              <div className="bfm-council">
+                <span className="bfm-advisor"><KnightSprite color={warFront.color} size={46} pose="fight" /></span>
+                <div className="bfm-advline"><b>{warCreature ? warCreature.name : "Knight"}:</b> {kl}</div>
+              </div>
+            ) : null; })()}
+
+            <div className="bfm-warblocks">
+              <div className="bfm-warblock">
+                <div className="bfm-warlbl">GOAL</div>
+                {warNoteEdit === null ? (
+                  <div className="bfm-warval editable" onClick={() => setWarNoteEdit(warFront.note || "")} title="Tap to edit">
+                    {warFront.note || <em style={{ color: "#8A93A0" }}>No goal written — tap to set one</em>}
+                  </div>
+                ) : (
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <input className="bfm-input warinput" autoFocus value={warNoteEdit}
+                      onChange={(e) => setWarNoteEdit(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") { setFronts((p) => p.map((x) => (x.id === warFront.id ? { ...x, note: warNoteEdit } : x))); setWarNoteEdit(null); } }} />
+                    <button className="bfm-btn" onClick={() => { setFronts((p) => p.map((x) => (x.id === warFront.id ? { ...x, note: warNoteEdit } : x))); setWarNoteEdit(null); }}>Save</button>
+                  </div>
+                )}
+              </div>
+              <div className="bfm-warblock">
+                <div className="bfm-warlbl">NEXT ACTION</div>
+                {warBrief.next ? (
+                  <div className="bfm-warval">
+                    {warBrief.next.title}
+                    <div className="bfm-warchips">
+                      <button className="bfm-optchip war" onClick={() => warComplete(warBrief.next.id)}>✓ Done</button>
+                      <button className="bfm-optchip war" onClick={() => { closeWarRoom(false); pickFocusTarget(warBrief.next.id); }}>🎯 Focus</button>
+                      <button className="bfm-optchip war" onClick={() => snooze(warBrief.next.id)}>→ 1d</button>
+                    </div>
+                  </div>
+                ) : <div className="bfm-warval" style={{ color: "#8A93A0" }}>Front is clear — add or suggest below.</div>}
+              </div>
+              <div className="bfm-warblock">
+                <div className="bfm-warlbl">ROADBLOCK</div>
+                {warBrief.road ? (
+                  <div className="bfm-warval">
+                    <span className="bfm-deptag" style={{ marginRight: 6 }}>⛓</span>{warBrief.road.title}
+                    <div className="bfm-warchips">
+                      <button className="bfm-optchip war" onClick={() => warComplete(warBrief.road.id)}>✓ Clear it</button>
+                      <button className="bfm-optchip war" onClick={() => warCyclePriority(warBrief.road.id)}>P{warBrief.road.priority} ↻</button>
+                      <button className="bfm-optchip war" onClick={() => snooze(warBrief.road.id)}>→ 1d</button>
+                    </div>
+                  </div>
+                ) : <div className="bfm-warval" style={{ color: "#7FB58A" }}>None detected. Clean lines of attack.</div>}
+              </div>
+            </div>
+
+            <div className="bfm-warlbl" style={{ marginTop: 14 }}>OPEN ORDERS ({warBrief.open.length})</div>
+            <div className="bfm-warlist">
+              {warBrief.open.slice(0, 6).map((it) => (
+                <div key={it.id} className={`bfm-warrow ${burning.has(it.id) ? "burning" : ""}`} data-iid={it.id}>
+                  <span className="bfm-warrowtitle">{DEP_RE.test(it.notes || "") && <span className="bfm-deptag">⛓ </span>}{it.title}</span>
+                  <span className="bfm-warrowmeta">{it.due ? (it.due < t ? "OVERDUE" : fmtDate(it.due)) : ""}{it.estMin ? ` · ~${fmtMin(it.estMin)}` : ""}</span>
+                  <span className="bfm-warchips" style={{ marginTop: 0 }}>
+                    <button className="bfm-optchip war" onClick={() => warComplete(it.id)}>✓</button>
+                    <button className="bfm-optchip war" onClick={() => warCyclePriority(it.id)}>P{it.priority}</button>
+                    <button className="bfm-optchip war" onClick={() => snooze(it.id)}>→1d</button>
+                    <button className="bfm-optchip war danger" onClick={() => { burnThen([it.id], () => setItems((p) => p.filter((x) => x.id !== it.id))); }}>🗑</button>
+                  </span>
+                </div>
+              ))}
+              {warBrief.open.length === 0 && <div className="bfm-warval" style={{ color: "#8A93A0" }}>No open orders here.</div>}
+            </div>
+
+            <div className="bfm-waradd">
+              <input className="bfm-input warinput" placeholder={`Quick add to ${warFront.name}…`} value={warAdd}
+                onChange={(e) => setWarAdd(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && warAdd.trim()) { quickAddTask(warFront.id, warAdd.trim()); setWarAdd(""); } }} />
+              <button className="bfm-btn" disabled={!warAdd.trim()} onClick={() => { quickAddTask(warFront.id, warAdd.trim()); setWarAdd(""); }}>Add</button>
+              <button className="bfm-ghost focusghost" onClick={() => warSuggest(warFront)} disabled={warIdeas?.busy}>{warIdeas?.busy && warIdeas.frontId === warFront.id ? "Divining…" : "💡 Suggest 3 moves"}</button>
+              <button className="bfm-ghost focusghost" style={warClearArm ? { borderColor: SIGNAL, color: "#FF9A6E" } : {}}
+                onClick={() => {
+                  if (!warClearArm) { setWarClearArm(true); setTimeout(() => setWarClearArm(false), 3000); return; }
+                  setWarClearArm(false);
+                  meteorClear(warBrief.open.map((i) => i.id));
+                }}>
+                {warClearArm ? "🔥 Confirm clear?" : "🧹 Clear front"}
+              </button>
+            </div>
+            {warIdeas && warIdeas.frontId === warFront.id && warIdeas.list.length > 0 && (
+              <div className="bfm-warchips" style={{ marginTop: 8 }}>
+                {warIdeas.list.map((idea, i) => (
+                  <button key={i} className="bfm-optchip war idea" onClick={() => { quickAddTask(warFront.id, idea); setWarIdeas((p) => ({ ...p, list: p.list.filter((x) => x !== idea) })); }}>+ {idea}</button>
+                ))}
+              </div>
+            )}
+
+            <div className="bfm-warnav">
+              <button className="bfm-ghost focusghost" onClick={() => warGo(-1)} disabled={warRoom.idx === 0}>← Prev front</button>
+              <button className="bfm-btn" style={{ background: "#D9B36A", color: "#1A2129", fontSize: 16, padding: "10px 26px" }} onClick={() => warGo(1)}>
+                {warRoom.idx === warRoom.queue.length - 1 ? "Adjourn council ✓" : "Proceed →"}
+              </button>
+            </div>
+          </div>
+          <div className="bfm-warfoot">
+            <div className="bfm-focuswizinline" ref={warWizRef} onClick={pokeWizard}>
+              <WizBubble />
+              <Wizard mood={wizMood} size={72} />
+            </div>
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 7 }}><AssistPanels />{assistInputRow(`Orders for ${warFront.name}… or "next" / "end council"`)}</div>
+          </div>
+        </div>
+      )}
+
+      {recovery && (
+        <div className="bfm-recovery">
+          <div className="bfm-fog f1" /><div className="bfm-fog f2" /><div className="bfm-fog f3" />
+          <div className="bfm-rectop">
+            <span className="bfm-eyebrow" style={{ color: "#9FB6CC", marginBottom: 0 }}>🌫 EMERGENCY TRIAGE</span>
+            <button className="bfm-ghost focusghost" onClick={() => setRecovery(null)}>Exit (Esc)</button>
+          </div>
+          <div className="bfm-recwiz" ref={recWizRef} onClick={pokeWizard}>
+            <WizBubble />
+            <Wizard mood="cast" size={86} />
+          </div>
+          <div className="bfm-recmain">
+            <div className="bfm-recline">"Your forces are scattered. Allow me. Three strikes — nothing else exists."</div>
+            <div className="bfm-reccards">
+              {recovery.picks.map(({ id, why }) => {
+                const it = items.find((i) => i.id === id);
+                if (!it || it.status === "done") return (
+                  <div key={id} className="bfm-reccard done"><span className="bfm-recwhy">✓ SLAIN</span><span className="bfm-rectitle" style={{ textDecoration: "line-through", opacity: 0.6 }}>{it?.title || "—"}</span></div>
+                );
+                return (
+                  <div key={id} className={`bfm-reccard ${burning.has(id) ? "burning" : ""}`} data-iid={id}>
+                    <span className="bfm-recwhy">{why}</span>
+                    <span className="bfm-rectitle">{it.title}</span>
+                    <span className="bfm-recmeta">{fMap[it.frontId]?.name} · P{it.priority}{it.estMin ? ` · ~${fmtMin(it.estMin)}` : ""}{it.due ? ` · ${it.due < t ? "OVERDUE" : fmtDate(it.due)}` : ""}</span>
+                    <div className="bfm-warchips">
+                      <button className="bfm-optchip war" onClick={() => { setRecovery(null); pickFocusTarget(id); }}>🎯 Focus this</button>
+                      <button className="bfm-optchip war" onClick={() => {
+                        const r = document.querySelector(`[data-iid="${id}"]`)?.getBoundingClientRect();
+                        if (r) { addFx({ kind: "boom", x: r.left + r.width / 2, y: r.top + 20 }, 700); starsAt(r.left + r.width / 2, r.top + 20, 6); }
+                        burnThen([id], () => setStatusDone(id));
+                        potionToCauldron();
+                      }}>✓ Done now</button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="bfm-recactions">
+              <button className="bfm-btn" style={{ background: "#3D5A80", padding: "11px 22px" }} onClick={recoveryHideRest}>🌫 Hide the rest for today</button>
+              <span className="bfm-recnote">Hides non-critical tasks (keeps P1s + due/overdue) until midnight. Reversible anytime.</span>
+            </div>
+            <div style={{ marginTop: 16, textAlign: "left", display: "flex", flexDirection: "column", gap: 7 }}>
+              <AssistPanels />
+              {assistInputRow("Tell the wizard what's weighing on you…")}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {focus && (
+        <div className="bfm-focus">
+          <div className="bfm-embers">{Array.from({ length: 9 }).map((_, i) => <span key={i} />)}</div>
+          <div className="bfm-focustop">
+            <span className="bfm-eyebrow" style={{ color: "#B79CE8", marginBottom: 0 }}>FOCUS MODE</span>
+            {focus.stage === "on" && <span className="bfm-focustimer">{fmtClock(Date.now() - focus.startedAt)}</span>}
+            <div style={{ display: "flex", gap: 7 }}>
+              <button className="bfm-ghost focusghost" onClick={toggleVoice}>{listening ? "🔴 listening" : "🎤"}</button>
+              <button className="bfm-ghost focusghost" onClick={() => setFocus(null)}>Retreat (Esc)</button>
+            </div>
+          </div>
+          {focus.stage === "pick" && (
+            <div className="bfm-focuspick">
+              <div className="bfm-focusq">What falls first?</div>
+              <div className="bfm-focuscands">
+                {focusCandidates().map((c, i) => (
+                  <button key={c.id} className="bfm-focuscand" onClick={() => pickFocusTarget(c.id)}>
+                    {i === 0 && <span className="bfm-wizpick">WIZARD'S PICK</span>}
+                    <span className="bfm-focuscandtitle">{c.title}</span>
+                    <span className="bfm-focuscandmeta">
+                      <span className="bfm-frontdot" style={{ background: fMap[c.frontId]?.color || "#888" }} />
+                      {fMap[c.frontId]?.name} · P{c.priority}{c.due ? ` · ${c.due < t ? "OVERDUE" : fmtDate(c.due)}` : ""}{c.estMin ? ` · ~${fmtMin(c.estMin)}` : ""}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {focus.stage === "on" && focusTask && (
+            <div className="bfm-focusmain">
+              <div className="bfm-focuseyebrow" style={{ color: fMap[focusTask.frontId]?.color || "#B79CE8" }}>
+                {fMap[focusTask.frontId]?.name?.toUpperCase()} · P{focusTask.priority}{focusTask.estMin ? ` · ~${fmtMin(focusTask.estMin)}` : ""}{focusTask.due ? ` · DUE ${fmtDate(focusTask.due)}` : ""}
+              </div>
+              <div className={`bfm-focustitle ${burning.has(focusTask.id) ? "burning" : ""}`} data-iid={focusTask.id}>{focusTask.title}</div>
+              {focusTask.notes && <div className="bfm-focusnotes">{focusTask.notes}</div>}
+              <div className="bfm-focusbtns">
+                <button className="bfm-btn focusslay" onClick={completeFocusTask}>✓ SLAIN</button>
+                <button className="bfm-ghost focusghost" onClick={() => setFocus({ stage: "pick", id: null, startedAt: null })}>Swap target</button>
+              </div>
+              <div className="bfm-focusmomentum" style={{ color: mLevel[2] }}>momentum {momentum} · {mLevel[1]}</div>
+            </div>
+          )}
+          {(clarify || confirmBox) && <div className="bfm-focuspanels"><AssistPanels /></div>}
+          <div className="bfm-focuswiz" ref={focusWizRef} onClick={pokeWizard}>
+            <WizBubble />
+            <Wizard mood={wizMood} size={84} />
+          </div>
+        </div>
+      )}
+
+      <div className="bfm-top">
+        <div className="bfm-brand">
+          <span className="bfm-title">BATTLE FRONTS</span>
+          <span className="bfm-date">{new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }).toUpperCase()}</span>
+        </div>
+        <div className="bfm-tabs">
+          {[["command", "Command"], ["fronts", "Fronts"], ["priority", "Priority"], ["calendar", "Calendar"]].map(([k, l]) => (
+            <button key={k} className={`bfm-tab ${view === k ? "active" : ""}`} onClick={(e) => switchView(k, e)}>{l}</button>
+          ))}
+        </div>
+        <div className="bfm-topright">
+          {saving && <span className="bfm-saving">saving…</span>}
+          <button className="bfm-ghost" style={{ borderColor: "#D9B36A", color: "#A37E2C" }} onClick={openWarRoom} title="War room council (w)">⚔ War Room</button>
+          <button className="bfm-ghost" style={{ borderColor: WIZ, color: WIZ }} onClick={enterFocus} title="Focus mode (f)">🎯 Focus</button>
+          <button className="bfm-ghost" title="Undo last change" onClick={doUndo}>{"\u21a9"}</button>
+          <button className="bfm-ghost" title="Fullscreen" onClick={() => { try { if (document.fullscreenElement) { document.exitFullscreen(); } else { document.documentElement.requestFullscreen().catch((e) => { logBug("fullscreen", e.message); say("Fullscreen was blocked — try again, or use your browser's own fullscreen.", 6000); }); } } catch (e) { logBug("fullscreen", e.message); } }}>{"\u26f6"}</button>
+          <button className="bfm-ghost" title={prefs.mute ? "Unmute wizard" : "Mute wizard"} onClick={() => setPrefs((p) => ({ ...p, mute: !p.mute }))}>{prefs.mute ? "🔇" : "🔔"}</button>
+          <button className="bfm-ghost" onClick={() => setSettingsOpen(true)}>⚙</button>
+          <button className="bfm-btn" onClick={() => newDraft()}>+ New</button>
+        </div>
+      </div>
+
+      {triageOn && (
+        <div className="bfm-triagebar">
+          🌫 Triage active — showing only critical work (P1s + due/overdue).
+          <button className="bfm-ghost" style={{ marginLeft: 10, padding: "3px 9px" }} onClick={() => setPrefs((p) => ({ ...p, triageDate: null }))}>Show everything</button>
+        </div>
+      )}
+
+      <div className="bfm-body">
+        <div className="bfm-rail">
+          <button className={`bfm-frontbtn ${activeFront === "all" ? "active" : ""}`} onClick={(e) => switchFront("all", e)}>
+            <span className="bfm-frontdot" style={{ background: INK }} />All fronts
+          </button>
+          {fronts.map((f) => {
+            const p = frontPressure(f.id, items);
+            return (
+              <button key={f.id} data-frontbtn={f.id} className={`bfm-frontbtn ${activeFront === f.id ? "active" : ""}`}
+                onClick={(e) => switchFront(f.id, e)}>
+                <KnightSprite color={p.overdue ? SIGNAL : f.color} size={16} detail="low" />
+                <span className="bfm-frontname">{f.name}</span>
+                <span className="bfm-frontload">{items.filter((i) => i.frontId === f.id && i.status === "open").length}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="bfm-main">
+          <div className="bfm-viewwrap" key={view + ":" + activeFront}>
+          {view === "command" && <CommandView />}
+          {view === "fronts" && <FrontsView />}
+          {view === "priority" && <PriorityView />}
+          {view === "calendar" && (
+            <>
+              <div className="bfm-toggle" style={{ alignSelf: "flex-start" }}>
+                <button className={(prefs.calMode || "month") === "month" ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, calMode: "month" }))}>Month</button>
+                <button className={prefs.calMode === "week" ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, calMode: "week" }))}>Week</button>
+              </div>
+              {(prefs.calMode || "month") === "month"
+                ? <CalendarView items={items} fronts={fronts} onDay={setDayPanel} monthAnchor={monthAnchor} setMonthAnchor={setMonthAnchor} gcal={gcal} onSync={() => gcalSync()} />
+                : <WeekView items={items} fronts={fronts} gcal={gcal} onDay={setDayPanel} weekAnchor={weekAnchor} setWeekAnchor={setWeekAnchor} onSync={() => gcalSync()} />}
+              {dayPanel && (
+                <div className="bfm-card">
+                  <div className="bfm-fronthead">
+                    <div className="bfm-eyebrow">{fmtDate(dayPanel, { weekday: "long", month: "long", day: "numeric" }).toUpperCase()}</div>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button className="bfm-ghost" onClick={() => newDraft({ due: dayPanel })}>+ Add here</button>
+                      <button className="bfm-ghost" onClick={() => setDayPanel(null)}>✕</button>
+                    </div>
+                  </div>
+                  {(gcal.events || []).filter((e) => e.date === dayPanel).map((e, i) => (
+                    <div key={"g" + i} className="bfm-grow">
+                      <span className="bfm-gtag">G</span>
+                      <span className="bfm-growtitle">{e.title}</span>
+                      <span className="bfm-growmeta">{e.time ? `${e.time}${e.endTime ? "–" + e.endTime : ""}` : "all-day"}{e.location ? ` · ${e.location}` : ""}</span>
+                    </div>
+                  ))}
+                  {dayItems.length ? dayItems.map((it) => <TaskRow key={it.id} it={it} front={fMap[it.frontId]} {...rowProps} {...rowExtras(it)} />)
+                    : <div className="bfm-empty">Nothing scheduled. Add a task or event for this day.</div>}
+                </div>
+              )}
+            </>
+          )}
+          </div>
+        </div>
+
+        {brainFront && fMap[brainFront] && (
+          <Brainstorm
+            front={fMap[brainFront]} items={items}
+            chat={chats[brainFront] || []}
+            onChat={(c) => setChats((p) => ({ ...p, [brainFront]: c.slice(-24) }))}
+            onAddTask={(title) => quickAddTask(brainFront, title, { notes: "From brainstorm" })}
+            onClose={() => setBrainFront(null)}
+          />
+        )}
+      </div>
+
+      {!overlayOn && (
+        <div className="bfm-dock">
+          <div className={`bfm-wizwrap ${assistBusy ? "busy" : ""} ${agent ? "away" : ""}`} ref={wizRef} onClick={pokeWizard} title="Click 3× at your own risk">
+            {!agent && <WizBubble />}
+            {assistBusy && <><span className="bfm-spark s1">✦</span><span className="bfm-spark s2">✧</span><span className="bfm-spark s3">✦</span></>}
+            <Wizard mood={wizMood} />
+            <button className="bfm-logbtn" title="Wizard's ledger — recent messages" onClick={(e) => { e.stopPropagation(); setShowLog((v) => !v); }}>💬</button>
+            {showLog && (
+              <div className="bfm-logpanel" onClick={(e) => e.stopPropagation()}>
+                <div className="bfm-loghead">WIZARD'S LEDGER</div>
+                {msgLog.current.length === 0 && <div className="bfm-logline" style={{ opacity: .6 }}>Silence. For now.</div>}
+                {[...msgLog.current].reverse().map((m, i) => <div key={i} className="bfm-logline">{m}</div>)}
+              </div>
+            )}
+          </div>
+          <div className="bfm-dockmain">
+            <AssistPanels />
+            {assistInputRow(clarify ? "Or type your answer…" : 'Tell the wizard: "war room" · "focus me" · "I\'m overwhelmed" · "Kerstin proposal by Fri, 1hr"')}
+          </div>
+          <Cauldron momentum={momentum} gulping={gulping} innerRef={cauldronRef}
+            onClick={() => say(`Momentum ${momentum} — ${mLevel[1]}. Every slain task adds a potion; idleness cools it (half-life ~30h). Keep the cauldron HOT.`, 10000)} />
+        </div>
+      )}
+
+      {patrol && (
+        <div className="bfm-patrol" key={patrol.key}><KnightIdle color={patrol.color} size={42} /></div>
+      )}
+
+      {showBugs && (
+        <div className="bfm-backdrop" onClick={() => setShowBugs(false)}>
+          <div className="bfm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="bfm-modalhead">{"\u{1F41E}"} Bug report ({bugLog.current.length})</div>
+            <div className="bfm-empty" style={{ paddingTop: 0 }}>Tap the log to select it all, copy, and paste it to your developer for source-level diagnosis.</div>
+            <textarea className="bfm-bugta" readOnly value={bugLog.current.map((b) => `[${b.t}] ${b.where}: ${b.msg}`).join("\n") || "No bugs logged. Suspiciously clean."} onFocus={(e) => e.target.select()} />
+            <div className="bfm-modalfoot">
+              <button className="bfm-ghost danger" onClick={() => { bugLog.current = []; saveKey("bfm-buglog", []); setShowBugs(false); }}>Clear log</button>
+              <button className="bfm-btn" onClick={() => setShowBugs(false)}>Done</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modal && <ItemModal draft={modal} fronts={fronts} onSave={saveItem} onDelete={deleteItem} onClose={() => setModal(null)} onFocus={(id) => { setModal(null); pickFocusTarget(id); }}
+        subs={modal.id ? items.filter((x) => x.parentId === modal.id) : []}
+        onQuickSub={(t) => { setItems((p) => [...p, { id: uid(), parentId: modal.id, frontId: modal.frontId, type: "task", title: t, priority: 3, status: "open", createdAt: Date.now() }]); }}
+        onToggleSub={toggle} onOpenSub={(x) => setModal({ ...x })} onDeleteSub={(id) => { pushUndo("delete subtask"); setItems((p) => p.filter((x) => x.id !== id && x.parentId !== id)); }} />}
+      {frontsModal && <FrontsModal fronts={fronts} onChange={setFronts} onClose={() => setFrontsModal(false)} itemsByFront={itemsByFront} />}
+      {settingsOpen && <SettingsModal prefs={prefs} setPrefs={setPrefs} onClose={() => setSettingsOpen(false)} onManageFronts={() => { setSettingsOpen(false); setFrontsModal(true); }} triageActive={triageOn} gcalSyncedAt={gcal.syncedAt} gcalBusy={gcal.busy} onGcalSync={() => gcalSync()} acct={acct} onGcalConnect={async () => { try { const ev = await googleCalendarConnect(); setGcal((g) => ({ ...g, events: ev, syncedAt: Date.now() })); say(`Linked ${ev.length} Google events.`, 5000); } catch (e) { say("Google Calendar connect failed \u2014 check your Client ID and that the domain is authorized.", 7000); } }} onBugs={() => { setSettingsOpen(false); setShowBugs(true); }} />}
+    </div>
+  );
+}
+
+/* ═══════════════ styles ═══════════════ */
+
+const CSS = `
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap');
+
+.bfm { min-height: 100vh; background: ${FIELD}; color: ${INK}; font-family: Barlow, -apple-system, sans-serif; font-size: 15px; padding-bottom: 150px; }
+.bfm * { box-sizing: border-box; }
+.bfm button { cursor: pointer; font-family: inherit; }
+.bfm button:focus-visible, .bfm input:focus-visible, .bfm select:focus-visible, .bfm textarea:focus-visible { outline: 2px solid ${SIGNAL}; outline-offset: 1px; }
+.bfm.shaking { animation: bfmshake .3s ease; }
+@keyframes bfmshake { 0%,100% { transform: translate(0,0); } 25% { transform: translate(-3px,1px); } 50% { transform: translate(3px,-1px); } 75% { transform: translate(-2px,-1px); } }
+@media (prefers-reduced-motion: reduce) { .bfm *, .bfm *::before, .bfm *::after { animation: none !important; transition: none !important; } }
+
+.bfm-top { display: flex; align-items: center; gap: 14px; padding: 13px 20px; border-bottom: 1px solid ${LINE}; background: #fff; flex-wrap: wrap; position: sticky; top: 0; z-index: 20; }
+.bfm-brand { display: flex; flex-direction: column; line-height: 1.05; }
+.bfm-title { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 26px; letter-spacing: 0.06em; }
+.bfm-date { font-family: ui-monospace, monospace; font-size: 11px; color: #6B7470; letter-spacing: 0.12em; }
+.bfm-tabs { display: flex; gap: 2px; background: ${FIELD}; padding: 3px; border-radius: 9px; }
+.bfm-tab { border: none; background: transparent; padding: 8px 16px; border-radius: 7px; font-weight: 600; font-size: 14px; color: #5C6660; }
+.bfm-tab.active { background: ${INK}; color: #fff; }
+.bfm-topright { margin-left: auto; display: flex; align-items: center; gap: 7px; }
+.bfm-saving { font-size: 11px; color: #9AA39D; font-family: ui-monospace, monospace; }
+.bfm-triagebar { background: #E7EDF3; border-bottom: 1px solid #C9D6E2; padding: 8px 20px; font-size: 13.5px; font-weight: 500; color: #3D5A80; display: flex; align-items: center; }
+
+.bfm-body { display: flex; align-items: flex-start; gap: 18px; padding: 18px 20px; max-width: 1300px; margin: 0 auto; }
+.bfm-rail { width: 226px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 82px; }
+.bfm-frontbtn { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: none; background: transparent; border-radius: 8px; text-align: left; font-size: 14.5px; font-weight: 500; color: ${INK}; width: 100%; }
+.bfm-frontbtn:hover { background: #E8EBE7; }
+.bfm-frontbtn.active { background: #fff; box-shadow: 0 1px 3px rgba(26,33,41,.1); font-weight: 600; }
+.bfm-frontdot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.bfm-frontname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bfm-frontload { font-family: ui-monospace, monospace; font-size: 12px; color: #8B948E; }
+
+.bfm-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 15px; }
+.bfm-card { background: #fff; border: 1px solid ${LINE}; border-radius: 12px; padding: 16px 18px; box-shadow: 0 1px 3px rgba(26,33,41,.05); }
+.bfm-eyebrow { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 15px; letter-spacing: 0.15em; color: #4A534E; margin-bottom: 9px; }
+.bfm-empty { color: #8B948E; font-size: 14px; padding: 9px 2px; }
+
+.bfm-hero { background: linear-gradient(120deg, ${INK} 0%, #2A3742 100%); color: #fff; border-radius: 14px; padding: 18px 22px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.bfm-herotitle { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 30px; letter-spacing: 0.1em; line-height: 1; }
+.bfm-herodate { font-size: 13.5px; color: #ADB8B2; margin-top: 3px; }
+.bfm-stats { display: flex; gap: 22px; flex-wrap: wrap; }
+.bfm-stat { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
+.bfm-statn { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 26px; }
+.bfm-statl { font-size: 11px; color: #ADB8B2; letter-spacing: 0.08em; text-transform: uppercase; }
+
+.bfm-row { display: flex; align-items: flex-start; gap: 11px; padding: 9px 4px; border-bottom: 1px solid #EFF2EE; border-radius: 6px; transition: transform .3s ease, box-shadow .3s ease; }
+.bfm-row:last-child { border-bottom: none; }
+.bfm-row.done { opacity: 0.45; }
+.bfm-row.done .bfm-rowtitle { text-decoration: line-through; }
+.bfm-row.burning { animation: rowburn .55s ease forwards; }
+@keyframes rowburn { 0% { background: #FFE9DA; } 40% { background: #FFD2AE; transform: scale(.985); } 100% { background: transparent; opacity: .15; } }
+.bfm-row.spawn { animation: rowspawn .8s ease; }
+@keyframes rowspawn { 0% { opacity: 0; transform: translateY(10px) scale(.97); box-shadow: 0 0 0 3px rgba(91,63,168,.4); } 60% { box-shadow: 0 0 16px 5px rgba(91,63,168,.28); } 100% { opacity: 1; box-shadow: none; } }
+.bfm-row.scorch { animation: rowscorch .8s ease; }
+@keyframes rowscorch { 0% { background: #FFE0C2; box-shadow: 0 0 14px 3px rgba(255,140,43,.45); } 100% { background: transparent; box-shadow: none; } }
+.bfm-row.levitate { transform: translateY(-7px) rotate(-.5deg); box-shadow: 0 10px 22px rgba(91,63,168,.3), 0 0 0 1.5px rgba(91,63,168,.4); background: #FBFAFE; z-index: 2; position: relative; }
+.bfm-chk { width: 20px; height: 20px; border: 2px solid; border-radius: 6px; background: transparent; flex-shrink: 0; margin-top: 1px; color: #fff; font-size: 12px; line-height: 1; padding: 0; transition: transform .12s; }
+.bfm-chk:hover { transform: scale(1.12); }
+.bfm-rowmain { flex: 1; min-width: 0; cursor: pointer; }
+.bfm-rowtitle { font-weight: 500; font-size: 15.5px; }
+.bfm-rownote { font-size: 13px; color: #79827C; margin-top: 1px; }
+.bfm-rowmeta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+.bfm-due { font-family: ui-monospace, monospace; font-size: 12px; }
+.bfm-est { font-family: ui-monospace, monospace; font-size: 11.5px; color: #6B7470; background: ${FIELD}; border-radius: 5px; padding: 2px 6px; }
+.bfm-evtag { font-family: ui-monospace, monospace; font-size: 10px; background: ${INK}; color: #fff; border-radius: 3px; padding: 1px 5px; margin-right: 6px; vertical-align: 2px; letter-spacing: 0.08em; }
+.bfm-deptag { font-size: 12px; margin-right: 4px; }
+.bfm-ptag { font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700; border-radius: 5px; padding: 2.5px 6px; }
+.bfm-ptag.p1 { background: #F8DED4; color: ${SIGNAL}; }
+.bfm-ptag.p2 { background: #E8EBE7; color: #4A534E; }
+.bfm-ptag.p3 { background: #F1F3F0; color: #8B948E; }
+.bfm-chip { font-size: 12px; font-weight: 600; border: 1.5px solid; background: transparent; border-radius: 999px; padding: 2.5px 10px; }
+.bfm-snz { opacity: 0; border: 1px solid ${LINE}; background: #fff; border-radius: 5px; font-size: 10.5px; font-family: ui-monospace, monospace; padding: 2px 5px; color: #6B7470; transition: opacity .15s; }
+.bfm-row:hover .bfm-snz { opacity: 1; }
+
+.bfm-btn { background: ${INK}; color: #fff; border: none; border-radius: 8px; padding: 8px 15px; font-weight: 600; font-size: 14px; }
+.bfm-btn:disabled { opacity: 0.4; cursor: default; }
+.bfm-ghost { background: transparent; border: 1px solid ${LINE}; border-radius: 8px; padding: 7px 11px; font-size: 13.5px; font-weight: 500; color: #4A534E; }
+.bfm-ghost:hover { background: ${FIELD}; }
+.bfm-ghost:disabled { opacity: .4; cursor: default; }
+.bfm-ghost.danger { color: ${SIGNAL}; border-color: #EAC8BC; }
+
+.bfm-pressboard { display: flex; flex-direction: column; gap: 7px; }
+.bfm-pressrow { display: flex; align-items: center; gap: 11px; border: none; background: transparent; padding: 6px 3px; border-radius: 7px; text-align: left; }
+.bfm-pressrow:hover { background: ${FIELD}; }
+.bfm-pressemoji { font-size: 17px; width: 22px; text-align: center; }
+.bfm-pressname { width: 165px; flex-shrink: 0; font-weight: 600; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bfm-pressure { display: flex; gap: 4px; flex: 1; }
+.bfm-seg { height: 13px; flex: 1; max-width: 26px; border-radius: 3px; }
+.bfm-presscount { font-family: ui-monospace, monospace; font-size: 12px; color: #8B948E; width: 24px; text-align: right; }
+
+.bfm-fronthead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.bfm-frontnote { font-size: 13px; color: #79827C; max-width: 560px; margin-top: -2px; margin-bottom: 4px; }
+.bfm-done summary { font-size: 13px; color: #8B948E; cursor: pointer; padding: 7px 0 2px; }
+.bfm-creature { border: none; background: transparent; font-size: 26px; line-height: 1; padding: 2px; animation: creaturebob 2.8s ease-in-out infinite; }
+.bfm-creature:hover { animation: creaturehop .5s ease; }
+@keyframes creaturebob { 0%,100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-3px) rotate(3deg); } }
+@keyframes creaturehop { 0% { transform: translateY(0); } 40% { transform: translateY(-9px) rotate(-8deg); } 100% { transform: translateY(0); } }
+.bfm-creature.war { font-size: 36px; }
+.bfm-creaturebubble { background: #FBFAFE; border: 1.5px solid #D9CFF0; color: ${INK}; border-radius: 10px; padding: 8px 12px; font-size: 13.5px; margin: 4px 0 8px; animation: bubblein .22s ease; }
+.bfm-creaturebubble.war { background: rgba(255,255,255,.07); border-color: #4A5668; color: #E8ECF1; }
+
+.bfm-prioritybar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.bfm-toggle { display: inline-flex; gap: 2px; background: ${FIELD}; border-radius: 8px; padding: 3px; }
+.bfm-toggle button { border: none; background: transparent; padding: 6px 12px; border-radius: 6px; font-size: 13.5px; font-weight: 600; color: #5C6660; }
+.bfm-toggle button.on { background: #fff; color: ${INK}; box-shadow: 0 1px 2px rgba(26,33,41,.1); }
+
+.bfm-calhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.bfm-calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.bfm-caldow { text-align: center; font-family: ui-monospace, monospace; font-size: 11px; color: #9AA39D; padding-bottom: 4px; }
+.bfm-calday { min-height: 66px; border: 1px solid #EFF2EE; border-radius: 8px; background: transparent; display: flex; flex-direction: column; align-items: flex-start; padding: 6px 7px; gap: 5px; }
+.bfm-calday:hover { background: ${FIELD}; }
+.bfm-calday.blank { border: none; pointer-events: none; }
+.bfm-calday.today { border-color: ${INK}; border-width: 2px; }
+.bfm-caldn { font-family: ui-monospace, monospace; font-size: 12px; font-weight: 600; }
+.bfm-caldots { display: flex; gap: 4px; flex-wrap: wrap; }
+.bfm-dot { width: 9px; height: 9px; border-radius: 3px; }
+
+.bfm-backdrop { position: fixed; inset: 0; background: rgba(26,33,41,.4); display: flex; align-items: center; justify-content: center; z-index: 70; padding: 16px; }
+.bfm-modal { background: #fff; border-radius: 14px; padding: 20px; width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 11px; max-height: 85vh; overflow-y: auto; }
+.bfm-modalhead { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 19px; letter-spacing: 0.08em; text-transform: uppercase; }
+.bfm-input, .bfm-select, .bfm-textarea { border: 1px solid ${LINE}; border-radius: 8px; padding: 9px 11px; font-size: 15px; font-family: inherit; background: #fff; color: ${INK}; width: 100%; }
+.bfm-textarea { resize: vertical; }
+.bfm-fieldrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bfm-fieldrow .bfm-select { flex: 1; }
+.bfm-lbl { font-size: 13px; color: #79827C; font-weight: 600; }
+.bfm-modalfoot { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+.bfm-frontedit { display: flex; align-items: center; gap: 6px; }
+.bfm-swatch { width: 26px; height: 26px; border-radius: 7px; border: none; flex-shrink: 0; }
+.bfm-creaturepick { width: 32px; height: 32px; border: 1px solid ${LINE}; background: ${FIELD}; border-radius: 8px; font-size: 18px; flex-shrink: 0; padding: 0; }
+
+.bfm-drawer { width: 340px; flex-shrink: 0; background: #fff; border: 1px solid ${LINE}; border-radius: 12px; display: flex; flex-direction: column; position: sticky; top: 82px; max-height: calc(100vh - 250px); box-shadow: 0 2px 8px rgba(26,33,41,.08); }
+.bfm-drawerhead { display: flex; align-items: center; justify-content: space-between; padding: 13px 15px; border-bottom: 1px solid #EFF2EE; }
+.bfm-drawerbody { flex: 1; overflow-y: auto; padding: 13px 15px; display: flex; flex-direction: column; gap: 11px; }
+.bfm-drawerfoot { padding: 11px 15px; border-top: 1px solid #EFF2EE; display: flex; gap: 8px; align-items: flex-end; }
+.bfm-msg { font-size: 14px; line-height: 1.45; }
+.bfm-msg p { margin: 0 0 6px; }
+.bfm-msg.user { background: ${FIELD}; border-radius: 10px; padding: 9px 12px; align-self: flex-end; max-width: 90%; font-weight: 500; }
+.bfm-msg.ai { color: ${INK}; }
+.bfm-idea { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid ${LINE}; border-radius: 8px; padding: 7px 10px; margin: 4px 0; }
+.bfm-idea span { flex: 1; }
+
+/* fx */
+.bfm-fxlayer { position: fixed; inset: 0; pointer-events: none; z-index: 64; }
+.bfm-ball { position: absolute; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #FFF3C2, #FFC65A 45%, #FF8C2B 75%, ${SIGNAL}); box-shadow: 0 0 16px 5px rgba(255,140,43,.65); animation: fxthrow .52s cubic-bezier(.25,.1,.5,1) forwards; }
+@keyframes fxthrow { 0% { transform: translate(0,0) scale(.7); } 100% { transform: translate(var(--dx), var(--dy)) scale(.95); } }
+.bfm-bolt { position: absolute; width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #E8D6FF, #9B6BE8 45%, #5B3FA8 80%, #2A1A52); box-shadow: 0 0 16px 5px rgba(123,79,224,.6); animation: fxbolt .7s linear forwards; }
+@keyframes fxbolt { 0% { transform: translate(0,0) scale(.8); } 100% { transform: translate(var(--dx), var(--dy)) scale(1); } }
+.bfm-boom { position: absolute; width: 16px; height: 16px; margin: -8px; border-radius: 50%; border: 3px solid #FF8C2B; animation: fxboom .55s ease-out forwards; }
+.bfm-boom.big { width: 26px; height: 26px; margin: -13px; border-width: 5px; animation-name: fxboombig; }
+.bfm-boom.dark { border-color: #9B6BE8; animation-name: fxboomdark; }
+@keyframes fxboom { 0% { transform: scale(.4); opacity: 1; box-shadow: 0 0 18px 6px rgba(255,140,43,.7); } 100% { transform: scale(3.6); opacity: 0; } }
+@keyframes fxboombig { 0% { transform: scale(.4); opacity: 1; box-shadow: 0 0 30px 12px rgba(255,140,43,.8); } 100% { transform: scale(4.6); opacity: 0; } }
+@keyframes fxboomdark { 0% { transform: scale(.4); opacity: 1; box-shadow: 0 0 18px 6px rgba(123,79,224,.7); } 100% { transform: scale(3.2); opacity: 0; } }
+.bfm-shield { position: absolute; width: 64px; height: 64px; margin: -32px; border-radius: 50%; border: 3.5px solid #6FB7FF; border-right-color: transparent; border-bottom-color: transparent; transform: rotate(40deg); animation: fxshield .55s ease-out forwards; box-shadow: 0 0 20px 4px rgba(111,183,255,.5), inset 0 0 16px rgba(111,183,255,.35); }
+@keyframes fxshield { 0% { opacity: 0; transform: rotate(40deg) scale(.5); } 30% { opacity: 1; } 100% { opacity: 0; transform: rotate(40deg) scale(1.25); } }
+.bfm-vial { position: absolute; width: 12px; height: 18px; margin: -9px -6px; border-radius: 4px 4px 6px 6px; background: linear-gradient(#E8D6FF 22%, #9FE87B 24%); border: 1.5px solid #4D3590; animation: fxvial .6s cubic-bezier(.3,-.2,.6,1.1) forwards; box-shadow: 0 0 8px rgba(159,232,123,.7); }
+@keyframes fxvial { 0% { transform: translate(0,0) rotate(0); } 100% { transform: translate(var(--dx), var(--dy)) rotate(340deg) scale(.7); opacity: .9; } }
+.bfm-star { position: absolute; font-size: 17px; animation: fxstar 1.35s ease-in forwards; text-shadow: 0 0 8px currentColor; }
+@keyframes fxstar { 0% { transform: translateY(0) rotate(0) scale(.6); opacity: 0; } 12% { opacity: 1; } 100% { transform: translateY(var(--dy)) rotate(300deg) scale(1.05); opacity: 0; } }
+.bfm-pop { position: absolute; font-size: 14px; animation: fxpop .85s ease-out forwards; text-shadow: 0 0 7px currentColor; }
+@keyframes fxpop { 0% { transform: translate(0,0) scale(.5); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(1.1) rotate(120deg); opacity: 0; } }
+.bfm-beam { position: absolute; height: 5px; margin-top: -2.5px; transform-origin: 0 50%; border-radius: 4px; background: linear-gradient(90deg, #E8D6FF, #9B6BE8 35%, #6FB7FF 70%, #FFF3C2); box-shadow: 0 0 14px 3px rgba(155,107,232,.65); animation: fxbeam .45s ease-out forwards; }
+@keyframes fxbeam { 0% { opacity: 0; clip-path: inset(0 100% 0 0); } 20% { opacity: 1; } 60% { clip-path: inset(0 0 0 0); } 100% { opacity: 0; clip-path: inset(0 0 0 0); } }
+.bfm-meteor { position: absolute; width: 24px; height: 24px; margin: -12px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #FFF3C2, #FFC65A 40%, #FF8C2B 70%, ${SIGNAL}); box-shadow: 0 0 22px 8px rgba(255,140,43,.7); animation: fxmeteor .68s cubic-bezier(.45,0,.85,.4) forwards; }
+.bfm-meteor::before { content: ''; position: absolute; width: 90px; height: 8px; right: 14px; top: 8px; transform: rotate(28deg); transform-origin: right center; border-radius: 6px; background: linear-gradient(270deg, rgba(255,140,43,.85), rgba(255,198,90,.3), transparent); }
+@keyframes fxmeteor { 0% { transform: translate(-260px, -560px) scale(.8); opacity: .9; } 90% { opacity: 1; } 100% { transform: translate(0,0) scale(1.05); opacity: 1; } }
+.bfm-conjure { position: absolute; width: 78px; height: 78px; margin: -39px; border-radius: 50%; border: 3px dashed #9B6BE8; animation: fxconjure 1s ease-out forwards; box-shadow: 0 0 18px 4px rgba(155,107,232,.4), inset 0 0 14px rgba(155,107,232,.3); }
+@keyframes fxconjure { 0% { opacity: 0; transform: rotate(0) scale(.4); } 25% { opacity: 1; } 100% { opacity: 0; transform: rotate(220deg) scale(1.3); } }
+.bfm-dragon { position: fixed; left: -220px; animation: fxdragon 3.4s linear forwards; filter: drop-shadow(0 4px 8px rgba(0,0,0,.3)); }
+@keyframes fxdragon { 0% { transform: translateX(0) translateY(0); } 50% { transform: translateX(55vw) translateY(-18px); } 100% { transform: translateX(120vw) translateY(6px); } }
+.bfm-dragon .dwing { animation: dwingflap .4s ease-in-out infinite alternate; transform-origin: 86px 48px; transform-box: view-box; }
+@keyframes dwingflap { from { transform: rotate(-14deg); } to { transform: rotate(16deg); } }
+.bfm-dragon .dflame { animation: fireflick .25s ease-in-out infinite alternate; transform-origin: 218px 46px; transform-box: view-box; }
+
+/* roaming agent */
+.bfm-agent { position: fixed; z-index: 66; pointer-events: none; transition: left .8s cubic-bezier(.45,.05,.35,1), top .8s cubic-bezier(.45,.05,.35,1); filter: drop-shadow(0 4px 6px rgba(26,33,41,.35)); }
+.bfm-wizwrap.away .wiz { opacity: .18; }
+
+/* dock */
+.bfm-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; align-items: flex-end; gap: 6px; padding: 0 16px 12px; max-width: 980px; margin: 0 auto; pointer-events: none; }
+.bfm-dock > * { pointer-events: auto; }
+.bfm-wizwrap { position: relative; flex-shrink: 0; filter: drop-shadow(0 3px 4px rgba(26,33,41,.25)); cursor: pointer; }
+.bfm-spark { position: absolute; color: ${WIZ}; font-size: 14px; animation: sparkfloat 1.4s ease-in-out infinite; pointer-events: none; }
+.bfm-spark.s1 { top: -4px; left: 10px; animation-delay: 0s; }
+.bfm-spark.s2 { top: 14px; right: -6px; animation-delay: .45s; }
+.bfm-spark.s3 { top: -12px; right: 22px; animation-delay: .9s; }
+@keyframes sparkfloat { 0%, 100% { opacity: 0; transform: translateY(4px) scale(.7); } 50% { opacity: 1; transform: translateY(-6px) scale(1.15); } }
+.bfm-dockmain { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+.bfm-dockrow { display: flex; gap: 7px; background: #fff; border: 1px solid ${LINE}; border-radius: 13px; padding: 9px; box-shadow: 0 4px 16px rgba(26,33,41,.14); }
+.bfm-dockinput { flex: 1; border: none; font-size: 15px; font-family: inherit; padding: 6px 8px; background: transparent; color: ${INK}; min-width: 0; }
+.bfm-dockinput:focus { outline: none; }
+.bfm-mic { border: 1px solid ${LINE}; background: #fff; border-radius: 9px; padding: 6px 10px; font-size: 15px; }
+.bfm-mic.live { background: ${SIGNAL}; border-color: ${SIGNAL}; animation: micpulse 1s infinite alternate; }
+@keyframes micpulse { from { box-shadow: 0 0 0 0 rgba(214,69,22,.5); } to { box-shadow: 0 0 0 8px rgba(214,69,22,0); } }
+
+/* cauldron */
+.bfm-cauldwrap { border: none; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 0 0 2px; flex-shrink: 0; }
+.bfm-cauldwrap.gulp svg { animation: cauldgulp .65s ease; }
+@keyframes cauldgulp { 0% { transform: scale(1); } 35% { transform: scale(1.18) rotate(-3deg); } 70% { transform: scale(.96); } 100% { transform: scale(1); } }
+.bfm-cauldlbl { font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; letter-spacing: .06em; }
+.cswirl { animation: cswirlspin linear infinite; transform-origin: 45px 38px; transform-box: view-box; }
+@keyframes cswirlspin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+.cfire { animation: cfireflick .5s ease-in-out infinite alternate; transform-origin: 45px 86px; transform-box: view-box; }
+@keyframes cfireflick { from { transform: scaleY(.85); } to { transform: scaleY(1.12); } }
+.cb { animation: cbubble 2.4s ease-in infinite; }
+.cb.b2 { animation-delay: .8s; } .cb.b3 { animation-delay: 1.5s; }
+@keyframes cbubble { 0% { opacity: 0; transform: translateY(4px) scale(.6); } 25% { opacity: .9; } 60% { opacity: .7; transform: translateY(-7px) scale(1); } 100% { opacity: 0; transform: translateY(-12px) scale(.5); } }
+
+/* clarify / chips / bubble */
+.bfm-clarify { background: #fff; border: 1.5px solid ${WIZ}; border-radius: 13px; padding: 11px 13px; box-shadow: 0 4px 16px rgba(91,63,168,.18); }
+.bfm-clarifyq { font-weight: 600; font-size: 14.5px; display: block; margin-bottom: 8px; }
+.bfm-clarifyopts { display: flex; gap: 6px; flex-wrap: wrap; }
+.bfm-optchip { border: 1.5px solid ${WIZ}; color: ${WIZ}; background: #F6F3FB; border-radius: 999px; padding: 6px 13px; font-size: 13.5px; font-weight: 600; }
+.bfm-optchip:hover { background: ${WIZ}; color: #fff; }
+.bfm-optchip.cancel { border-color: ${LINE}; color: #8B948E; background: transparent; }
+.bfm-optchip.war { border-color: #5A6A7E; color: #C8D4E0; background: rgba(255,255,255,.05); padding: 4px 11px; font-size: 12.5px; }
+.bfm-optchip.war:hover { background: #D9B36A; border-color: #D9B36A; color: #1A2129; }
+.bfm-optchip.war.danger:hover { background: ${SIGNAL}; border-color: ${SIGNAL}; color: #fff; }
+.bfm-optchip.war.idea { border-color: #9B6BE8; color: #C9B3F2; }
+.bfm-bubble { position: absolute; bottom: 100%; left: 8px; margin-bottom: 8px; background: ${INK}; color: #fff; font-size: 13.5px; font-weight: 500; line-height: 1.4; border-radius: 11px; padding: 10px 13px; width: max-content; max-width: 340px; animation: bubblein .22s ease; z-index: 95; display: flex; align-items: flex-start; gap: 8px; }
+.bfm-bubblex { background: transparent; border: none; color: #9AA39D; font-size: 11px; padding: 1px 2px; flex-shrink: 0; }
+.bfm-bubblex:hover { color: #fff; }
+.bfm-bubble::after { content: ''; position: absolute; top: 100%; left: 26px; border: 7px solid transparent; border-top-color: ${INK}; }
+@keyframes bubblein { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+.bfm-viewwrap { display: flex; flex-direction: column; gap: 15px; animation: viewin .45s cubic-bezier(.2,.7,.3,1); }
+@keyframes viewin { from { opacity: 0; transform: translateY(14px); filter: blur(4px); } to { opacity: 1; transform: translateY(0); filter: blur(0); } }
+.bfm-focuspanels { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); width: min(560px, 92vw); z-index: 48; display: flex; flex-direction: column; gap: 7px; }
+
+/* FOCUS */
+.bfm-focus { position: fixed; inset: 0; z-index: 44; background: radial-gradient(120% 100% at 50% 0%, #232E3A 0%, #141B22 55%, #0E1318 100%); color: #fff; display: flex; flex-direction: column; align-items: center; padding: 26px 22px; overflow-y: auto; animation: focusin .35s ease; }
+@keyframes focusin { from { opacity: 0; } to { opacity: 1; } }
+.bfm-focustop { width: 100%; max-width: 860px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bfm-focustimer { font-family: ui-monospace, monospace; font-size: 22px; font-weight: 700; color: #FFC65A; letter-spacing: .08em; }
+.bfm-ghost.focusghost { border-color: #3A4654; color: #ADB8B2; }
+.bfm-ghost.focusghost:hover { background: #232E3A; }
+.bfm-focuspick { margin: auto; width: 100%; max-width: 620px; text-align: center; }
+.bfm-focusq { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 38px; letter-spacing: .08em; margin-bottom: 22px; }
+.bfm-focuscands { display: flex; flex-direction: column; gap: 10px; }
+.bfm-focuscand { position: relative; background: rgba(255,255,255,.05); border: 1.5px solid #3A4654; border-radius: 13px; padding: 15px 18px; text-align: left; color: #fff; display: flex; flex-direction: column; gap: 5px; transition: border-color .15s, transform .15s; }
+.bfm-focuscand:hover { border-color: ${WIZ}; transform: translateY(-2px); box-shadow: 0 6px 18px rgba(91,63,168,.3); }
+.bfm-focuscand:first-child { border-color: #FFC65A; }
+.bfm-wizpick { position: absolute; top: -9px; right: 14px; background: #FFC65A; color: #1A2129; font-family: ui-monospace, monospace; font-size: 9.5px; font-weight: 700; letter-spacing: .1em; border-radius: 4px; padding: 2px 7px; }
+.bfm-focuscandtitle { font-size: 17px; font-weight: 600; }
+.bfm-focuscandmeta { font-size: 12.5px; color: #ADB8B2; display: flex; align-items: center; gap: 7px; }
+.bfm-focusmain { margin: auto; text-align: center; max-width: 780px; width: 100%; }
+.bfm-focuseyebrow { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: .18em; margin-bottom: 14px; }
+.bfm-focustitle { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 52px; line-height: 1.06; letter-spacing: .02em; margin-bottom: 14px; border-radius: 12px; padding: 6px 10px; }
+.bfm-focustitle.burning { animation: rowburn .55s ease forwards; }
+.bfm-focusnotes { color: #ADB8B2; font-size: 15.5px; max-width: 560px; margin: 0 auto 22px; }
+.bfm-focusbtns { display: flex; gap: 12px; justify-content: center; margin-bottom: 16px; }
+.bfm-btn.focusslay { background: ${SIGNAL}; font-size: 17px; padding: 12px 30px; border-radius: 11px; letter-spacing: .06em; box-shadow: 0 4px 18px rgba(214,69,22,.45); }
+.bfm-btn.focusslay:hover { transform: translateY(-1px); }
+.bfm-focusmomentum { font-family: ui-monospace, monospace; font-size: 12.5px; letter-spacing: .08em; }
+.bfm-focuswiz { position: fixed; left: 22px; bottom: 16px; filter: drop-shadow(0 3px 6px rgba(0,0,0,.5)); cursor: pointer; }
+.bfm-embers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.bfm-embers span { position: absolute; bottom: -12px; width: 5px; height: 5px; border-radius: 50%; background: #FF8C2B; opacity: 0; animation: emberrise 7s linear infinite; box-shadow: 0 0 8px 2px rgba(255,140,43,.5); }
+.bfm-embers span:nth-child(1) { left: 8%; } .bfm-embers span:nth-child(2) { left: 21%; animation-delay: 2.3s; animation-duration: 8.5s; }
+.bfm-embers span:nth-child(3) { left: 34%; animation-delay: 4.6s; } .bfm-embers span:nth-child(4) { left: 47%; animation-delay: 1.4s; animation-duration: 9s; }
+.bfm-embers span:nth-child(5) { left: 58%; animation-delay: 3.7s; } .bfm-embers span:nth-child(6) { left: 69%; animation-delay: 5.8s; animation-duration: 7.6s; }
+.bfm-embers span:nth-child(7) { left: 80%; animation-delay: .9s; } .bfm-embers span:nth-child(8) { left: 89%; animation-delay: 3.1s; animation-duration: 8.2s; }
+.bfm-embers span:nth-child(9) { left: 95%; animation-delay: 5.2s; }
+@keyframes emberrise { 0% { transform: translateY(0) translateX(0) scale(1); opacity: 0; } 8% { opacity: .85; } 60% { opacity: .5; transform: translateY(-58vh) translateX(14px) scale(.8); } 100% { transform: translateY(-96vh) translateX(-10px) scale(.4); opacity: 0; } }
+
+/* WAR ROOM */
+.bfm-war { position: fixed; inset: 0; z-index: 44; background: radial-gradient(130% 110% at 50% 0%, #2A2418 0%, #1A1610 55%, #100D08 100%); color: #E8ECF1; display: flex; flex-direction: column; align-items: center; padding: 22px; overflow-y: auto; animation: focusin .35s ease; }
+.bfm-wargrid { position: absolute; inset: 0; background-image: linear-gradient(rgba(217,179,106,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(217,179,106,.06) 1px, transparent 1px); background-size: 46px 46px; pointer-events: none; }
+.bfm-wartop { width: 100%; max-width: 880px; display: flex; align-items: center; justify-content: space-between; gap: 12px; position: relative; }
+.bfm-warpanel { width: 100%; max-width: 880px; background: rgba(255,255,255,.045); border: 1.5px solid #4A4234; border-radius: 16px; padding: 20px 22px; margin: 16px 0; position: relative; box-shadow: 0 8px 30px rgba(0,0,0,.4); animation: warpage .5s cubic-bezier(.2,.7,.3,1); transform-origin: left center; }
+@keyframes warpage { from { opacity: 0; transform: perspective(900px) rotateY(6deg) translateX(30px); } to { opacity: 1; transform: none; } }
+.bfm-warhead { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.bfm-wartitle { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 34px; letter-spacing: .06em; line-height: 1; }
+.bfm-warsub { font-size: 12.5px; color: #B5A98E; margin-top: 3px; letter-spacing: .04em; }
+.bfm-warblocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 11px; }
+.bfm-warblock { background: rgba(0,0,0,.25); border: 1px solid #3D3829; border-radius: 11px; padding: 11px 13px; }
+.bfm-warlbl { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: .18em; color: #D9B36A; margin-bottom: 6px; }
+.bfm-warval { font-size: 14.5px; line-height: 1.4; cursor: default; }
+.bfm-warchips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 8px; }
+.bfm-warlist { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.bfm-warrow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; background: rgba(255,255,255,.03); border: 1px solid transparent; }
+.bfm-warrow:hover { border-color: #3D3829; }
+.bfm-warrow.burning { animation: rowburn .55s ease forwards; }
+.bfm-warrow .bfm-warchips { margin-top: 0; margin-left: auto; flex-wrap: nowrap; }
+.bfm-warrowtitle { font-size: 14.5px; font-weight: 500; }
+.bfm-warrowmeta { font-family: ui-monospace, monospace; font-size: 11px; color: #B5A98E; white-space: nowrap; }
+.bfm-waradd { display: flex; gap: 7px; margin-top: 12px; flex-wrap: wrap; }
+.bfm-waradd .bfm-input { flex: 1; min-width: 180px; }
+.bfm-warnav { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; gap: 10px; }
+.bfm-warfoot { width: 100%; max-width: 880px; display: flex; align-items: flex-end; gap: 8px; position: relative; padding-bottom: 6px; }
+.bfm-focuswizinline { position: relative; flex-shrink: 0; cursor: pointer; filter: drop-shadow(0 3px 6px rgba(0,0,0,.5)); }
+
+/* RECOVERY */
+.bfm-recovery { position: fixed; inset: 0; z-index: 46; background: linear-gradient(180deg, #2B3642 0%, #1C242D 60%, #141A21 100%); color: #E8ECF1; display: flex; flex-direction: column; align-items: center; padding: 24px; overflow-y: auto; animation: focusin .4s ease; }
+.bfm-fog { position: absolute; border-radius: 50%; filter: blur(46px); background: rgba(190,205,220,.13); pointer-events: none; }
+.bfm-fog.f1 { width: 60vw; height: 38vh; top: 6%; left: -12%; animation: fogdrift 16s ease-in-out infinite alternate; }
+.bfm-fog.f2 { width: 52vw; height: 34vh; top: 42%; right: -14%; animation: fogdrift 19s ease-in-out infinite alternate-reverse; }
+.bfm-fog.f3 { width: 70vw; height: 30vh; bottom: -8%; left: 12%; animation: fogdrift 22s ease-in-out infinite alternate; }
+@keyframes fogdrift { from { transform: translateX(0) translateY(0); } to { transform: translateX(60px) translateY(-24px); } }
+.bfm-rectop { width: 100%; max-width: 760px; display: flex; align-items: center; justify-content: space-between; position: relative; }
+.bfm-recwiz { position: relative; margin: 14px 0 4px; cursor: pointer; filter: drop-shadow(0 4px 8px rgba(0,0,0,.5)); }
+.bfm-recmain { width: 100%; max-width: 700px; position: relative; text-align: center; }
+.bfm-recline { font-family: 'Barlow Condensed', sans-serif; font-weight: 600; font-size: 24px; letter-spacing: .04em; color: #C8D4E0; margin-bottom: 20px; }
+.bfm-reccards { display: flex; flex-direction: column; gap: 11px; text-align: left; }
+.bfm-reccard { background: rgba(255,255,255,.06); border: 1.5px solid #3E4C5C; border-radius: 13px; padding: 14px 17px; display: flex; flex-direction: column; gap: 5px; animation: recin .5s ease backwards; }
+.bfm-reccard:nth-child(1) { animation-delay: .15s; } .bfm-reccard:nth-child(2) { animation-delay: .35s; } .bfm-reccard:nth-child(3) { animation-delay: .55s; }
+@keyframes recin { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+.bfm-reccard.burning { animation: rowburn .55s ease forwards; }
+.bfm-reccard.done { opacity: .55; }
+.bfm-recwhy { font-family: ui-monospace, monospace; font-size: 11px; letter-spacing: .08em; color: #9FB6CC; font-weight: 700; }
+.bfm-rectitle { font-size: 18px; font-weight: 600; color: #fff; }
+.bfm-recmeta { font-size: 12.5px; color: #8FA0B0; }
+.bfm-recactions { margin-top: 20px; display: flex; flex-direction: column; align-items: center; gap: 8px; position: relative; }
+.bfm-recnote { font-size: 12px; color: #7C8DA0; }
+
+/* wizard moods */
+.wiz { animation: wizfloat 3.2s ease-in-out infinite alternate; transform-origin: 70px 140px; }
+@keyframes wizfloat { from { transform: translateY(0) rotate(-1deg); } to { transform: translateY(-6px) rotate(1.3deg); } }
+.wiz .eye { animation: wizblink 5.5s infinite; transform-origin: center; transform-box: fill-box; }
+@keyframes wizblink { 0%, 93% { transform: scaleY(1); } 95% { transform: scaleY(0.08); } 97%, 100% { transform: scaleY(1); } }
+.wiz .fire { animation: fireflick .45s ease-in-out infinite alternate; transform-origin: 115px 44px; transform-box: view-box; }
+@keyframes fireflick { from { transform: scale(0.92); } to { transform: scale(1.1); } }
+.wiz .burst { opacity: 0; }
+.wiz .brow { transition: transform .25s; transform-box: fill-box; transform-origin: center; }
+.wiz.angry .brow.bl { transform: rotate(22deg) translateY(2px); }
+.wiz.angry .brow.br { transform: rotate(-22deg) translateY(2px); }
+.wiz.angry .fire { animation-duration: .22s; }
+.wiz.think { animation: wizthink 1.1s ease-in-out infinite alternate; }
+@keyframes wizthink { from { transform: translateY(0) rotate(-1.5deg); } to { transform: translateY(-3px) rotate(1.5deg); } }
+.wiz.think .orb { animation: orbpulse .8s infinite alternate; transform-box: fill-box; transform-origin: center; }
+@keyframes orbpulse { from { opacity: .6; transform: scale(1); } to { opacity: 1; transform: scale(1.35); } }
+.wiz.cast { animation: wizcast .55s ease; }
+@keyframes wizcast { 0% { transform: rotate(0); } 35% { transform: rotate(-7deg) translateX(-3px); } 70% { transform: rotate(4deg) translateX(2px); } 100% { transform: rotate(0); } }
+.wiz.cast .fire { animation: castfire .55s ease; }
+@keyframes castfire { 0% { transform: scale(1); } 40% { transform: scale(1.7); } 100% { transform: scale(1); } }
+.wiz.guard { animation: wizguard .7s ease; }
+@keyframes wizguard { 0% { transform: translateX(0); } 25% { transform: translateX(-7px) rotate(-4deg); } 55% { transform: translateX(3px) rotate(2deg); } 100% { transform: translateX(0); } }
+.wiz.guard .orb { animation: orbpulse .3s 2 alternate; transform-box: fill-box; transform-origin: center; }
+.wiz.dance { animation: wizdance 2.5s ease-in-out; }
+@keyframes wizdance {
+  0% { transform: translateY(0) rotate(0); } 12% { transform: translateY(-12px) rotate(-9deg); }
+  24% { transform: translateY(0) rotate(0); } 36% { transform: translateY(-12px) rotate(9deg); }
+  48% { transform: translateY(0) rotate(0); } 62% { transform: translateY(-16px) rotate(180deg); }
+  76% { transform: translateY(-4px) rotate(360deg); } 88% { transform: translateY(-8px) rotate(354deg); }
+  100% { transform: translateY(0) rotate(360deg); }
+}
+.wiz.dance .fire { animation: fireflick .18s ease-in-out infinite alternate; }
+.wiz.celebrate { animation: wizjump .9s ease; }
+@keyframes wizjump { 0% { transform: translateY(0); } 30% { transform: translateY(-16px) rotate(-5deg); } 55% { transform: translateY(0) rotate(2deg); } 75% { transform: translateY(-6px); } 100% { transform: translateY(0); } }
+.wiz.celebrate .burst { animation: burst .8s ease-out; }
+@keyframes burst { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(2.6); } }
+
+.bfm-logbtn { position: absolute; top: -4px; right: -10px; border: 1px solid ${LINE}; background: #fff; border-radius: 50%; width: 27px; height: 27px; font-size: 13px; padding: 0; box-shadow: 0 1px 3px rgba(26,33,41,.15); z-index: 6; }
+.bfm-logbtn:hover { background: ${FIELD}; }
+.bfm-logpanel { position: absolute; bottom: 108%; left: 0; width: 300px; background: #fff; border: 1px solid ${LINE}; border-radius: 12px; padding: 10px 13px; box-shadow: 0 8px 24px rgba(26,33,41,.18); z-index: 8; max-height: 250px; overflow-y: auto; cursor: default; }
+.bfm-loghead { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 12.5px; letter-spacing: .16em; color: #8B948E; margin-bottom: 6px; }
+.bfm-logline { font-size: 13px; padding: 5px 0; border-bottom: 1px solid #EFF2EE; line-height: 1.35; }
+.bfm-logline:last-child { border-bottom: none; }
+
+.bfm-gcalbar { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #6B7470; font-family: ui-monospace, monospace; margin-bottom: 10px; flex-wrap: wrap; }
+.bfm-gcaldot { width: 9px; height: 9px; border-radius: 50%; background: #4285F4; flex-shrink: 0; }
+.bfm-grow { display: flex; align-items: center; gap: 9px; padding: 8px 4px; border-bottom: 1px solid #EFF2EE; flex-wrap: wrap; }
+.bfm-grow:last-child { border-bottom: none; }
+.bfm-gtag { font-family: ui-monospace, monospace; font-size: 10.5px; font-weight: 700; background: #4285F4; color: #fff; border-radius: 4px; padding: 2px 6px; }
+.bfm-growtitle { font-weight: 500; font-size: 15px; flex: 1; min-width: 140px; }
+.bfm-growmeta { font-family: ui-monospace, monospace; font-size: 11.5px; color: #6B7470; }
+
+/* upgraded wizard micro-motion */
+.wiz .wshadow { animation: wshadow 3.2s ease-in-out infinite alternate; transform-origin: 70px 145px; transform-box: view-box; }
+@keyframes wshadow { from { transform: scaleX(1); opacity: .3; } to { transform: scaleX(.78); opacity: .18; } }
+.wiz .aura { animation: auraspin 14s linear infinite; transform-origin: 70px 96px; transform-box: view-box; }
+.wiz.think .aura, .wiz.cast .aura { animation-duration: 3.5s; opacity: .7; }
+@keyframes auraspin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+.wiz .hem { animation: hemsway 2.7s ease-in-out infinite alternate; transform-origin: 70px 105px; transform-box: view-box; }
+@keyframes hemsway { from { transform: skewX(2.5deg); } to { transform: skewX(-2.5deg); } }
+.wiz .robestar { animation: twinkle 2.3s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.wiz .robestar.s2 { animation-delay: .7s; } .wiz .robestar.s3 { animation-delay: 1.4s; }
+.wiz .hatstar { animation: twinkle 1.9s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes twinkle { 0%, 100% { opacity: .45; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.18); } }
+.wiz .fl1 { animation: flame1 .55s ease-in-out infinite alternate; transform-origin: 115px 50px; transform-box: view-box; }
+.wiz .fl2 { animation: flame1 .38s ease-in-out infinite alternate-reverse; transform-origin: 115px 50px; transform-box: view-box; }
+@keyframes flame1 { from { transform: scaleY(.88) scaleX(1.04) rotate(-2deg); } to { transform: scaleY(1.12) scaleX(.96) rotate(2deg); } }
+.wiz .femb { animation: fember 1.7s ease-in infinite; transform-box: fill-box; transform-origin: center; }
+.wiz .femb.e2 { animation-delay: .55s; } .wiz .femb.e3 { animation-delay: 1.1s; }
+@keyframes fember { 0% { opacity: 0; transform: translateY(2px) scale(.6); } 18% { opacity: .95; } 100% { opacity: 0; transform: translateY(-24px) translateX(3px) scale(.25); } }
+.wiz .orbswirl { animation: orbswirlspin 3.2s linear infinite; transform-origin: 20.5px 35px; transform-box: view-box; }
+@keyframes orbswirlspin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+.wiz.angry .pupil { fill: #D64516; }
+.wiz.angry .aura { stroke: #FF8C2B; opacity: .55; animation-duration: 6s; }
+.wiz.celebrate .robestar, .wiz.celebrate .hatstar { animation-duration: .5s; }
+.wiz.dance .hem { animation-duration: .8s; }
+
+/* v25 victory */
+.bfm-victory { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); width: 0; height: 0; }
+.bfm-victory b { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle, #6FE3A8, #2FA567); color: #fff; font: 800 14px/22px Barlow, sans-serif; text-align: center; box-shadow: 0 0 14px rgba(80,210,140,.8); animation: vchk .6s cubic-bezier(.2,.9,.3,1.4); }
+@keyframes vchk { 0% { transform: scale(0) rotate(-30deg); opacity: 0; } 50% { transform: scale(1.25) rotate(6deg); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+.bfm-victory i { position: absolute; left: 0; top: 0; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: radial-gradient(circle, #FFE9A8, #FFC23C); box-shadow: 0 0 6px rgba(255,200,80,.9); animation: vspark .85s ease-out forwards; transform: rotate(var(--a)) translateX(0); opacity: 0; }
+@keyframes vspark { 0% { opacity: 1; transform: rotate(var(--a)) translateX(2px) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(40px) scale(.3); } }
+
+/* v23 onboarding */
+.bfm-onboard { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 20px; overflow: auto; background: radial-gradient(ellipse at 50% 0%, #2A2440, #14101F 70%); }
+.bfm-ob-sky { position: absolute; inset: 0; background: radial-gradient(2px 2px at 20% 30%, rgba(255,255,255,.5), transparent), radial-gradient(2px 2px at 70% 20%, rgba(200,180,255,.5), transparent), radial-gradient(1.5px 1.5px at 40% 60%, rgba(255,255,255,.4), transparent), radial-gradient(1.5px 1.5px at 85% 50%, rgba(180,200,255,.4), transparent), radial-gradient(2px 2px at 55% 80%, rgba(255,255,255,.35), transparent); animation: obtwinkle 4s ease-in-out infinite; pointer-events: none; }
+@keyframes obtwinkle { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+.bfm-ob-card { position: relative; width: min(560px, 94vw); background: linear-gradient(#FCFAF4, #F4EFE2); border: 2px solid #D9B36A; border-radius: 20px; padding: 26px 26px 22px; box-shadow: 0 24px 70px rgba(0,0,0,.55); animation: obrise .5s cubic-bezier(.2,.9,.3,1.2); }
+@keyframes obrise { from { opacity: 0; transform: translateY(24px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.bfm-ob-wiz { display: flex; justify-content: center; margin-top: -64px; margin-bottom: 4px; filter: drop-shadow(0 10px 18px rgba(80,50,140,.4)); }
+.bfm-ob-dots { display: flex; gap: 6px; justify-content: center; margin: 6px 0 14px; }
+.bfm-ob-dots span { width: 7px; height: 7px; border-radius: 50%; background: #DDD3BE; transition: all .3s; }
+.bfm-ob-dots span.on { background: #C2563B; transform: scale(1.35); }
+.bfm-ob-dots span.done { background: #5B8C5A; }
+.bfm-ob-body { text-align: center; animation: obfade .35s ease; }
+@keyframes obfade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.bfm-ob-body h2 { font-size: 23px; margin: 0 0 8px; color: #2A2218; line-height: 1.25; }
+.bfm-ob-body p { font-size: 14.5px; color: #6A6152; line-height: 1.55; margin: 0 0 16px; }
+.bfm-ob-opt, .bfm-ob-note { font-size: 12px; color: #9A8B68; }
+.bfm-ob-opt { background: #EEE6D2; border-radius: 20px; padding: 2px 9px; vertical-align: middle; font-weight: 600; }
+.bfm-ob-note { margin-top: 8px; } .bfm-ob-note.err { color: #C0492E; }
+.bfm-ob-text { width: 100%; border: 1.5px solid #D9CDB0; border-radius: 12px; padding: 12px 14px; font-size: 15px; font-family: inherit; resize: vertical; background: #FFF; color: #2A2218; }
+.bfm-ob-text:focus { outline: none; border-color: #C2563B; }
+.bfm-ob-actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
+.bfm-btn.big { padding: 13px 22px; font-size: 16px; }
+.bfm-ob-forging { padding: 14px 0; }
+.bfm-ob-rune { width: 72px; height: 72px; margin: 0 auto 14px; border-radius: 50%; border: 3px solid #D9B36A; border-top-color: transparent; border-right-color: #C2563B; animation: obspin 1s linear infinite; box-shadow: 0 0 24px rgba(217,179,106,.6); }
+@keyframes obspin { to { transform: rotate(360deg); } }
+@media (max-width: 640px) { .bfm-ob-card { padding: 20px 16px 16px; } .bfm-ob-body h2 { font-size: 20px; } }
+
+/* v22 graphics */
+.bfm-wizwrap2 { position: relative; display: inline-block; animation: wizfloat 3.8s ease-in-out infinite; transform-origin: bottom center; }
+@keyframes wizfloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.bfm-wizaura { position: absolute; left: 50%; top: 52%; width: 130%; height: 130%; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, rgba(123,97,214,.22), transparent 68%); animation: wizaurapulse 3.2s ease-in-out infinite; pointer-events: none; z-index: -1; }
+@keyframes wizaurapulse { 0%, 100% { opacity: .5; transform: translate(-50%, -50%) scale(0.96); } 50% { opacity: .9; transform: translate(-50%, -50%) scale(1.06); } }
+.bfm-wizspark { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: radial-gradient(circle, #EAD9FF, #9C7BE6); box-shadow: 0 0 6px rgba(180,150,255,.9); pointer-events: none; opacity: 0; }
+.bfm-wizspark.s1 { left: 16%; top: 30%; animation: wizspark 3.4s ease-in-out infinite; }
+.bfm-wizspark.s2 { left: 78%; top: 24%; animation: wizspark 3.4s ease-in-out .9s infinite; }
+.bfm-wizspark.s3 { left: 64%; top: 58%; animation: wizspark 3.4s ease-in-out 1.8s infinite; }
+@keyframes wizspark { 0% { opacity: 0; transform: translateY(4px) scale(0.6); } 40% { opacity: 1; transform: translateY(-6px) scale(1); } 80%, 100% { opacity: 0; transform: translateY(-14px) scale(0.5); } }
+.wiz.cast .bfm-wizorb, .wiz .worb { animation: orbpulse 1.8s ease-in-out infinite; }
+@keyframes orbpulse { 0%, 100% { filter: drop-shadow(0 0 2px rgba(120,200,255,.6)); } 50% { filter: drop-shadow(0 0 8px rgba(120,200,255,1)); } }
+.knight .kgleam { animation: kgleamsweep 4.5s ease-in-out infinite; opacity: 0; }
+@keyframes kgleamsweep { 0%, 70%, 100% { opacity: 0; transform: translateY(0); } 78% { opacity: .85; } 85% { opacity: .85; transform: translateY(11px); } 92% { opacity: 0; transform: translateY(13px); } }
+.knight .ftip { animation: ftiptwinkle 2.6s ease-in-out infinite; }
+@keyframes ftiptwinkle { 0%, 100% { opacity: .4; r: 1.2px; } 50% { opacity: 1; r: 1.8px; } }
+
+/* v15 */
+.bfm-creaturebubble svg { vertical-align: -3px; margin-right: 3px; }
+
+/* v14 — v24 cinematic council */
+.bfm-councilscene { position: fixed; inset: 0; z-index: 80; background: linear-gradient(#160F0A, #0A0705); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; cursor: pointer; animation: csfade .6s ease; padding: 70px 0 78px; overflow: hidden; }
+@keyframes csfade { from { opacity: 0; } to { opacity: 1; } }
+.bfm-cs-wall { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 118%, rgba(255,150,50,.20), transparent 58%), repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 30px), repeating-linear-gradient(90deg, rgba(0,0,0,.22) 0 2px, transparent 2px 52px), linear-gradient(#2B2118 0%, #1A130C 60%, #0E0A06 100%); }
+.bfm-cs-vault { position: absolute; top: 0; left: 0; right: 0; height: 130px; background: radial-gradient(120% 130px at 50% 0%, rgba(70,52,32,.9), rgba(20,14,8,0) 72%); clip-path: polygon(0 0,100% 0,100% 55%,82% 100%,68% 60%,50% 100%,32% 60%,18% 100%,0 55%); opacity: .8; }
+.bfm-cs-window { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); width: 132px; height: 176px; border-radius: 66px 66px 7px 7px; background: linear-gradient(#0A1A33, #16365E 55%, #3E6CA0); box-shadow: inset 0 0 30px rgba(0,0,0,.75), 0 0 0 8px #3A2E1E, 0 0 36px rgba(120,170,255,.18); overflow: hidden; }
+.bfm-cs-window::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 31%, rgba(58,46,30,.9) 31%, rgba(58,46,30,.9) 35%, transparent 35%), linear-gradient(0deg, transparent 48%, rgba(58,46,30,.9) 48%, rgba(58,46,30,.9) 52%, transparent 52%); }
+.bfm-cs-beam { position: absolute; top: 100%; left: 50%; width: 220px; height: 420px; transform: translateX(-50%); background: linear-gradient(rgba(150,190,255,.16), transparent 78%); clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%); animation: beampulse 5s ease-in-out infinite; pointer-events: none; }
+@keyframes beampulse { 0%, 100% { opacity: .5; } 50% { opacity: .9; } }
+.bfm-cs-grandbanner { position: absolute; top: 50px; left: 50%; transform: translateX(-50%); width: 200px; height: 250px; z-index: 0; }
+.bfm-cs-grandbanner span { position: absolute; inset: 0; background: linear-gradient(#6B1F1F, #45120F); clip-path: polygon(0 0,100% 0,100% 86%,50% 100%,0 86%); box-shadow: inset 0 -16px 24px rgba(0,0,0,.4), 0 8px 22px rgba(0,0,0,.5); opacity: .32; }
+.bfm-cs-grandbanner::after { content: '\\2694'; position: absolute; top: 64px; left: 0; right: 0; text-align: center; font-size: 64px; opacity: .22; filter: grayscale(.3); }
+.bfm-cs-brazier { position: absolute; bottom: 30%; width: 24px; height: 30px; z-index: 1; }
+.bfm-cs-brazier.l { left: 8%; } .bfm-cs-brazier.r { right: 8%; }
+.bfm-cs-brazier i { position: absolute; bottom: 0; left: 0; width: 24px; height: 14px; background: linear-gradient(#3A2A18, #1E150C); border-radius: 0 0 6px 6px; clip-path: polygon(12% 0,88% 0,100% 100%,0 100%); }
+.bfm-cs-brazier b { position: absolute; bottom: 10px; left: 4px; width: 16px; height: 22px; border-radius: 50% 50% 42% 42%; background: radial-gradient(circle at 50% 80%, #FFE9A8, #FF9A30 52%, #E2521C 84%); box-shadow: 0 0 30px rgba(255,150,50,.6); animation: brazflick .5s ease-in-out infinite alternate; }
+@keyframes brazflick { from { transform: scaleY(1) translateX(0); } to { transform: scaleY(1.22) translateX(1px); } }
+.bfm-cs-torch { position: absolute; top: 150px; width: 10px; height: 34px; background: #4A3318; border-radius: 3px; z-index: 1; }
+.bfm-cs-torch.l { left: 17%; } .bfm-cs-torch.r { right: 17%; }
+.bfm-cs-torch span { position: absolute; top: -16px; left: -4px; width: 18px; height: 20px; border-radius: 50% 50% 40% 40%; background: radial-gradient(circle at 50% 75%, #FFE9A8, #FFAA3C 55%, #E2602C 85%); animation: torchflick .55s ease-in-out infinite alternate; box-shadow: 0 0 26px rgba(255,170,60,.55); }
+@keyframes torchflick { from { transform: scaleY(1); } to { transform: scaleY(1.18) skewX(3deg); } }
+.bfm-cs-banner { position: absolute; top: 56px; width: 24px; height: 60px; clip-path: polygon(0 0,100% 0,100% 78%,50% 100%,0 78%); opacity: .82; box-shadow: inset 0 -10px 16px rgba(0,0,0,.35); animation: bannersway 4.5s ease-in-out infinite; transform-origin: top center; }
+.bfm-cs-banner:nth-child(odd) { animation-delay: .9s; }
+@keyframes bannersway { 0%, 100% { transform: rotate(-1.2deg); } 50% { transform: rotate(1.4deg); } }
+.bfm-cs-dust { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.bfm-cs-dust span { position: absolute; width: 2.5px; height: 2.5px; border-radius: 50%; background: rgba(255,220,160,.5); box-shadow: 0 0 4px rgba(255,200,120,.5); animation: dustfloat linear infinite; }
+@keyframes dustfloat { 0% { transform: translateY(8px); opacity: 0; } 20% { opacity: .8; } 80% { opacity: .6; } 100% { transform: translateY(-40px); opacity: 0; } }
+.bfm-cs-bar { position: absolute; left: 0; right: 0; height: 58px; background: linear-gradient(#000, #0A0705); pointer-events: none; z-index: 4; }
+.bfm-cs-bar.top { top: 0; animation: csbartop .6s ease; } .bfm-cs-bar.bot { bottom: 0; animation: csbarbot .6s ease; }
+@keyframes csbartop { from { transform: translateY(-60px); } to { transform: translateY(0); } }
+@keyframes csbarbot { from { transform: translateY(60px); } to { transform: translateY(0); } }
+.bfm-cs-main { display: flex; gap: 14px; width: min(1080px, 96vw); align-items: flex-end; z-index: 3; }
+.bfm-cs-stage { position: relative; flex: 1; height: 42vh; min-height: 290px; }
+.bfm-cs-table { position: absolute; left: 50%; bottom: 3%; transform: translateX(-50%) perspective(440px) rotateX(38deg); width: 80%; height: 158px; background: radial-gradient(ellipse at 50% 32%, #6E5230, #463016 72%); border: 3px solid #D9B36A; border-radius: 20px; box-shadow: 0 20px 50px rgba(0,0,0,.7), inset 0 4px 20px rgba(217,179,106,.28), inset 0 0 0 6px rgba(40,28,14,.5); padding: 9px 13px; }
+.bfm-cs-table::before { content: ''; position: absolute; inset: 6px; border-radius: 14px; border: 1px dashed rgba(217,179,106,.35); pointer-events: none; }
+.bfm-cs-map { width: 100%; height: 100%; filter: drop-shadow(0 2px 5px rgba(0,0,0,.5)); }
+.bfm-cs-marker { cursor: pointer; } .bfm-cs-marker:hover circle { opacity: 1; }
+.bfm-cs-marker circle.od { animation: odpulse 1.1s ease-in-out infinite; }
+@keyframes odpulse { 0%, 100% { stroke: none; } 50% { stroke: #E2452E; stroke-width: 1.6px; } }
+.bfm-cs-wiz { position: absolute; left: 1%; bottom: 18%; z-index: 4; filter: drop-shadow(0 8px 16px rgba(0,0,0,.55)); }
+.bfm-cs-knight { position: absolute; transition: transform .3s; filter: drop-shadow(0 6px 11px rgba(0,0,0,.55)); cursor: pointer; }
+.bfm-cs-knight:hover { transform: translateY(-4px); }
+.bfm-cs-knight.talking { transform: scale(1.3) translateY(-8px); filter: drop-shadow(0 0 14px rgba(217,179,106,.9)); z-index: 6 !important; }
+.bfm-cs-kname { position: absolute; bottom: -13px; left: 50%; transform: translateX(-50%); font: 700 8.5px 'JetBrains Mono', monospace; color: #E8D8B4; white-space: nowrap; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.bfm-cs-knight:hover .bfm-cs-kname, .bfm-cs-knight.talking .bfm-cs-kname { opacity: 1; }
+.bfm-cs-side { width: 256px; background: rgba(14,11,6,.93); border: 1.5px solid #8A6B3A; border-radius: 12px; padding: 10px 12px; cursor: default; max-height: 42vh; overflow: auto; }
+.bfm-cs-sidetitle { font: 700 11px 'JetBrains Mono', monospace; letter-spacing: 2px; color: #D9B36A; margin-bottom: 7px; }
+.bfm-cs-rank { display: flex; align-items: center; gap: 7px; padding: 5px 0; border-bottom: 1px dashed rgba(217,179,106,.2); color: #F2E8D5; font-size: 13px; }
+.bfm-cs-ranknum { font: 800 13px 'JetBrains Mono', monospace; color: #D9B36A; width: 14px; }
+.bfm-cs-rankname { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bfm-cs-rankmeta { color: #9A8B68; font-size: 11px; white-space: nowrap; }
+.bfm-cs-strike { margin-top: 9px; font: 700 11px 'JetBrains Mono', monospace; color: #FFD978; background: rgba(255,217,120,.08); border: 1px dashed #8A6B3A; border-radius: 8px; padding: 7px 9px; }
+.bfm-cs-dialog { position: relative; width: min(840px, 92vw); background: rgba(12,10,6,.95); border: 1.5px solid #D9B36A; border-radius: 12px; padding: 13px 17px; color: #F2E8D5; font-size: 15px; line-height: 1.55; animation: bubblein .3s ease; min-height: 50px; z-index: 3; }
+.bfm-cs-doctrine { display: inline-block; font: 700 10px 'JetBrains Mono', monospace; letter-spacing: 1.5px; color: #1A130A; background: linear-gradient(#FFD978, #E0A93C); border-radius: 20px; padding: 2px 9px; margin-right: 8px; vertical-align: 1px; }
+.bfm-cs-march { display: block; margin-top: 10px; background: linear-gradient(#C2563B, #A23F2C); color: #FFF3E8; border: none; border-radius: 9px; padding: 8px 14px; font: 700 13px Barlow, sans-serif; cursor: pointer; box-shadow: 0 4px 12px rgba(194,86,59,.4); }
+.bfm-cs-march:hover { filter: brightness(1.08); }
+.bfm-cs-hint { float: right; color: #8A7B58; font-size: 12px; margin-left: 12px; }
+.bfm-cs-log { width: min(840px, 92vw); color: #B8A988; font-size: 12px; max-height: 52px; overflow: auto; cursor: default; z-index: 3; }
+.bfm-cs-actions { display: flex; gap: 8px; align-items: center; width: min(840px, 92vw); z-index: 6; cursor: default; }
+.bfm-cs-input { flex: 1; background: rgba(20,16,10,.92); border: 1.5px solid #8A6B3A; border-radius: 9px; color: #F2E8D5; padding: 9px 12px; font-size: 13.5px; font-family: inherit; min-width: 120px; }
+.bfm-cs-input:focus { outline: none; border-color: #D9B36A; }
+.knight .keyes { animation: kblink2 4.8s steps(1) infinite; }
+@keyframes kblink2 { 0%, 92%, 100% { opacity: 1; } 94%, 98% { opacity: 0; } }
+.knight .kvisor { animation: none; }
+.knight .fsword { filter: drop-shadow(0 0 3px rgba(130, 215, 255, 0.9)); }
+.knight .ktier2 { filter: drop-shadow(0 0 3px rgba(255, 215, 120, 0.75)); }
+@media (max-width: 900px) { .bfm-cs-side, .bfm-cs-window, .bfm-cs-grandbanner { display: none; } .bfm-cs-stage { height: 34vh; } }
+@media (max-width: 700px) {
+  .bfm-councilscene { padding: 42px 8px calc(10px + env(safe-area-inset-bottom)); gap: 8px; }
+  .bfm-cs-bar { height: 30px; } .bfm-cs-main { flex-direction: column; align-items: stretch; }
+  .bfm-cs-stage { height: 31vh; min-height: 215px; }
+  .bfm-cs-table { width: 94%; height: 112px; bottom: 0; }
+  .bfm-cs-wiz { transform: scale(0.62); transform-origin: bottom left; left: -4px; bottom: 24%; }
+  .bfm-cs-knight { transform: scale(0.78); } .bfm-cs-knight.talking { transform: scale(0.96) translateY(-5px); }
+  .bfm-cs-brazier { display: none; } .bfm-cs-torch.l { left: 3%; } .bfm-cs-torch.r { right: 3%; }
+  .bfm-cs-banner { width: 18px; height: 44px; top: 34px; }
+  .bfm-cs-dialog { font-size: 13px; padding: 10px 12px; min-height: 44px; }
+  .bfm-cs-log { max-height: 36px; font-size: 11px; }
+  .bfm-cs-actions { flex-wrap: wrap; } .bfm-cs-input { flex-basis: 100%; }
+  .bfm-cs-actions .bfm-btn, .bfm-cs-actions .bfm-ghost { flex: 1; padding: 10px 8px; }
+}
+
+/* v13 */
+.bfm-arrive { position: relative; display: inline-block; overflow: visible; }
+.bfm-arr-horse { position: absolute; left: 0; bottom: 0; animation: arrride .9s steps(7) forwards, arrleave 1s steps(7) 1.8s forwards; }
+.bfm-arr-knight { position: absolute; left: 2px; bottom: 10px; animation: arrride .9s steps(7) forwards, arrdrop .4s steps(3) 1.1s forwards; }
+@keyframes arrride { from { transform: translateX(-110px); opacity: .85; } to { transform: translateX(0); opacity: 1; } }
+@keyframes arrleave { from { transform: translateX(0) scaleX(-1); opacity: 1; } to { transform: translateX(-130px) scaleX(-1); opacity: 0; } }
+@keyframes arrdrop { from { transform: translateX(0) translateY(0); } to { transform: translateX(5px) translateY(10px); } }
+.bfm-pressure.scene .goblin { animation: gattack 1.1s steps(3) infinite; }
+@keyframes gattack { 0%, 100% { transform: translateX(0); } 42% { transform: translateX(-4px) rotate(-9deg); } 60% { transform: translateX(1px) rotate(3deg); } }
+.bfm-pressure.scene .knight { animation: klunge 1.2s steps(3) infinite; }
+@keyframes klunge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(3px); } }
+.bfm-pressure.scene .knight.fight .ksword { animation-duration: .55s; }
+.bfm-fray { color: #FFC65A; font-size: 12px; animation: frayflick .4s steps(2) infinite; margin: 0 -2px; }
+@keyframes frayflick { 0%, 100% { opacity: 1; transform: translateY(-6px) scale(1); } 50% { opacity: .3; transform: translateY(-9px) scale(1.3); } }
+.bfm-pad { min-height: 92px; width: 100%; margin: 2px 0 10px; font-size: 13.5px; }
+.bfm-ghost.active { background: ${FIELD}; border-color: ${INK}; }
+.wiz .aura2 { animation: worbitspin 11s linear infinite reverse; transform-origin: 70px 96px; transform-box: view-box; }
+.wiz .wr { opacity: 0; animation: wrune 3.4s ease-in infinite; }
+.wiz .wr.r2 { animation-delay: 1.1s; } .wiz .wr.r3 { animation-delay: 2.2s; }
+@keyframes wrune { 0% { opacity: 0; transform: translateY(4px); } 20% { opacity: .9; } 100% { opacity: 0; transform: translateY(-26px); } }
+.wiz.cast { filter: drop-shadow(0 0 11px rgba(159,216,255,.7)); }
+.wiz.cast .pupil { fill: #9FD8FF; }
+.wiz.celebrate { filter: drop-shadow(0 0 11px rgba(255,198,90,.75)); }
+.wiz.angry { filter: drop-shadow(0 0 10px rgba(214,69,22,.6)); }
+
+/* v12 */
+.bfm-slash { position: fixed; width: 48px; height: 4px; margin-left: -24px; border-radius: 3px; background: linear-gradient(90deg, transparent, #FFFFFF, #E8ECF2, transparent); box-shadow: 0 0 8px rgba(255,255,255,.8); z-index: 95; pointer-events: none; animation: slashfx .42s ease-out forwards; }
+.bfm-slash.big { width: 78px; height: 6px; margin-left: -39px; box-shadow: 0 0 14px rgba(255,236,170,.95); background: linear-gradient(90deg, transparent, #FFEFAF, #FFFFFF, transparent); }
+@keyframes slashfx { 0% { opacity: 0; transform: scaleX(.2) rotate(inherit); } 18% { opacity: 1; transform: scaleX(1.1); } 100% { opacity: 0; transform: scaleX(1) translateY(4px); } }
+@keyframes knightpost { from { opacity: 1; } to { transform: translateX(150px) translateY(22px); opacity: 0; } }
+.bfm-patrol { position: fixed; bottom: 96px; left: -60px; z-index: 55; pointer-events: none; animation: patrolwalk 10s steps(24) forwards; }
+@keyframes patrolwalk { 0% { left: -60px; } 38% { left: 42vw; } 55% { left: 42vw; } 100% { left: 105vw; } }
+.wiz .wcape { transform-origin: 64px 60px; transform-box: view-box; animation: capesway 3s ease-in-out infinite alternate; }
+.wiz .worbit { animation: worbitspin 7s linear infinite; transform-origin: 70px 96px; transform-box: view-box; }
+@keyframes worbitspin { to { transform: rotate(360deg); } }
+.wiz .eye { animation: wblink 5.5s steps(1) infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes wblink { 0%, 93%, 100% { transform: scaleY(1); } 95%, 98% { transform: scaleY(.12); } }
+
+/* v10 */
+.knight { image-rendering: pixelated; display: inline-block; animation: kbob 1.4s steps(2) infinite; }
+@keyframes kbob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+.knight .ksword { transform-origin: 14px 9px; }
+.knight.fight .ksword { animation: kswing 1.1s steps(3) infinite; }
+@keyframes kswing { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-55deg); } }
+.goblin { image-rendering: pixelated; display: inline-block; animation: gmarch .9s steps(2) infinite; }
+@keyframes gmarch { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-2px) rotate(4deg); } }
+.bfm-pressure.scene { display: inline-flex; align-items: flex-end; gap: 3px; }
+.bfm-clash { color: #FFC65A; animation: twinkle .5s ease-in-out infinite; font-size: 13px; }
+.bfm-peace { font-size: 14px; opacity: .8; }
+.bfm-entrance { position: fixed; left: 0; bottom: 150px; z-index: 60; pointer-events: none; width: 175px; height: 84px; }
+.bfm-ent-horse { position: absolute; left: 0; bottom: 0; animation: horseride 1.1s steps(8) forwards, horseback 1.2s steps(8) 1.7s forwards; }
+.bfm-ent-knight { position: absolute; left: 0; bottom: 20px; animation: horseride 1.1s steps(8) forwards, dismount .45s steps(4) 1.2s forwards, knightpost 1s steps(5) 3.4s forwards; }
+.bfm-ent-dust { position: absolute; left: 96px; bottom: 12px; }
+.bfm-ent-dust i { position: absolute; width: 5px; height: 5px; background: #B8AE9C; opacity: 0; animation: dustpuff .7s steps(3) forwards; }
+.bfm-ent-dust i:nth-child(1) { animation-delay: 1.28s; }
+.bfm-ent-dust i:nth-child(2) { left: 9px; animation-delay: 1.34s; }
+.bfm-ent-dust i:nth-child(3) { left: -8px; animation-delay: 1.38s; }
+.bfm-ent-dust i:nth-child(4) { left: 16px; bottom: 3px; animation-delay: 1.45s; }
+@keyframes dustpuff { 0% { opacity: .9; transform: scale(.6); } 100% { opacity: 0; transform: translate(-9px, -9px) scale(1.7); } }
+@keyframes horseride { from { transform: translateX(-110px); } to { transform: translateX(70px); } }
+@keyframes horseback { from { transform: translateX(70px) scaleX(-1); } to { transform: translateX(-140px) scaleX(-1); } }
+@keyframes dismount { from { transform: translateX(70px) translateY(0); } to { transform: translateX(96px) translateY(20px); } }
+.knight .kcape { transform-origin: 4px 7px; animation: capesway 2.4s ease-in-out infinite alternate; }
+@keyframes capesway { from { transform: skewX(4deg); } to { transform: skewX(-6deg); } }
+.knight .kpipe, .knight .kpuffs .pf, .knight .kstone { opacity: 0; }
+.knight.smoke .kpipe { opacity: 1; }
+.knight.smoke .kpuffs .pf { animation: puffrise 2s steps(4) infinite; }
+.knight.smoke .kpuffs .p2 { animation-delay: .5s; } .knight.smoke .kpuffs .p3 { animation-delay: 1s; }
+@keyframes puffrise { 0% { opacity: .9; transform: translateY(2px) scale(.6); } 100% { opacity: 0; transform: translateY(-6px) scale(1.5); } }
+.knight.sharpen .kstone { opacity: 1; animation: stoneslide .5s steps(3) infinite alternate; }
+.knight.sharpen .ksword { animation: none; }
+@keyframes stoneslide { from { transform: translateY(0); } to { transform: translateY(6px); } }
+.knight .kvisor { animation: kblink 7s steps(1) infinite; }
+@keyframes kblink { 0%, 91%, 100% { opacity: 1; } 93%, 98% { opacity: .35; } }
+.bfm-creature.knightseat, .bfm-creature.war { width: auto !important; height: auto !important; background: transparent !important; border-color: transparent !important; padding: 0 4px 0 0; }
+.bfm-incant { display: inline-flex; gap: 3px; margin-right: 4px; align-items: center; }
+.bfm-incant i { width: 6px; height: 6px; border-radius: 50%; background: #8A66D6; animation: incant 1s ease-in-out infinite; }
+.bfm-incant i:nth-child(2) { animation-delay: .18s; } .bfm-incant i:nth-child(3) { animation-delay: .36s; }
+@keyframes incant { 0%, 100% { transform: translateY(0); opacity: .5; } 50% { transform: translateY(-5px); opacity: 1; } }
+.bfm-wizwrap.busy .wiz { animation: castloop .9s ease-in-out infinite; }
+@keyframes castloop { 0%, 100% { transform: rotate(-2deg) translateY(0); } 50% { transform: rotate(3deg) translateY(-4px); } }
+.bfm-subs { margin: 6px 0 4px; display: flex; flex-direction: column; gap: 6px; }
+.bfm-subrow { display: flex; align-items: center; gap: 8px; padding: 3px 0 3px 10px; border-left: 2.5px solid ${LINE}; }
+.bfm-subrow.done .bfm-subtitle { text-decoration: line-through; opacity: .5; }
+.bfm-subcheck { width: 18px; height: 18px; min-width: 18px; border-radius: 5px; border: 1.5px solid ${LINE}; background: transparent; font-size: 11px; padding: 0; }
+.bfm-subtitle { cursor: pointer; font-size: 13.5px; }
+.bfm-subtitle:hover { text-decoration: underline; }
+.bfm-subadd { display: flex; gap: 6px; }
+
+/* v9 */
+.bfm-att { font-size: 15px; display: inline-block; animation: attmarch 1.7s ease-in-out infinite; }
+@keyframes attmarch { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-3px) rotate(7deg); } }
+.bfm-att.raging { filter: drop-shadow(0 0 4px rgba(214,69,22,.85)); animation-duration: .65s; }
+.bfm-att.calm { opacity: .75; animation: none; }
+.bfm-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px; }
+.bfm-weekday { border: 1px solid #EFF2EE; border-radius: 9px; padding: 6px; min-height: 130px; display: flex; flex-direction: column; gap: 6px; }
+.bfm-weekday.today { border-color: ${INK}; border-width: 2px; }
+.bfm-weekhead { border: none; background: transparent; font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 13.5px; letter-spacing: .08em; text-align: left; padding: 0; color: inherit; text-transform: uppercase; }
+.bfm-weekitems { display: flex; flex-direction: column; gap: 4px; }
+.bfm-weekchip { font-size: 11.5px; border-left: 3px solid #888; background: ${FIELD}; border-radius: 5px; padding: 3px 6px; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bfm-weekchip.g { border-left-color: #4285F4; background: #E8F0FE; }
+.bfm-weekchip.done { opacity: .45; text-decoration: line-through; }
+.bfm-weekempty { color: #C6CCC5; font-size: 12px; }
+@media (max-width: 900px) { .bfm-week { grid-template-columns: repeat(2, 1fr); } }
+.bfm-council { display: flex; align-items: center; gap: 8px; margin: 10px 0 12px; flex-wrap: wrap; }
+.bfm-advisor { font-size: 23px; background: rgba(255,255,255,.06); border: 1.5px solid #4A4234; border-radius: 10px; width: 42px; height: 42px; padding: 0; animation: creaturebob 3s ease-in-out infinite; }
+.bfm-advisor.talking { border-color: #D9B36A; box-shadow: 0 0 10px rgba(217,179,106,.45); }
+.bfm-advline { flex: 1; min-width: 220px; background: rgba(0,0,0,.25); border: 1px solid #3D3829; border-radius: 10px; padding: 8px 12px; font-size: 13.5px; color: #E8ECF1; animation: bubblein .25s ease; }
+.bfm-war .wiz { filter: hue-rotate(150deg) saturate(1.3) brightness(.95) drop-shadow(0 0 6px rgba(214,69,22,.35)); }
+.bfm-warpanel::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 46px; background: linear-gradient(180deg, rgba(217,179,106,.16), transparent); border-radius: 16px 16px 0 0; animation: warscan .85s ease-out forwards; pointer-events: none; }
+@keyframes warscan { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(440px); opacity: 0; } }
+.bfm-conjure.tw { border-color: #4D9DE0; box-shadow: 0 0 18px 4px rgba(77,157,224,.45), inset 0 0 14px rgba(77,157,224,.35); }
+.bfm-focusline { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #F6F3FB; border: 1.5px solid #D9CFF0; border-radius: 10px; padding: 9px 12px; font-size: 13.5px; }
+.bfm-bugta { width: 100%; min-height: 220px; font-family: ui-monospace, monospace; font-size: 11px; border: 1px solid ${LINE}; border-radius: 8px; padding: 8px; background: ${FIELD}; color: ${INK}; resize: vertical; }
+
+@media (max-width: 900px) {
+  .bfm { font-size: 14.5px; padding-bottom: 180px; }
+  .bfm-body { flex-direction: column; }
+  .bfm-rail { width: 100%; flex-direction: row; overflow-x: auto; position: static; padding-bottom: 4px; }
+  .bfm-frontbtn { width: auto; flex-shrink: 0; }
+  .bfm-frontload { display: none; }
+  .bfm-drawer { width: 100%; position: fixed; inset: auto 0 0 0; max-height: 65vh; border-radius: 16px 16px 0 0; z-index: 40; }
+  .bfm-pressname { width: 108px; }
+  .bfm-top { gap: 8px; padding: 11px 12px; }
+  .bfm-tabs { order: 3; width: 100%; justify-content: stretch; }
+  .bfm-tab { flex: 1; text-align: center; padding: 8px 6px; }
+  .bfm-dock { padding: 0 8px 10px; }
+  .wiz { width: 64px; height: 68px; }
+  .bfm-bubble { max-width: 220px; }
+  .bfm-stats { gap: 14px; }
+  .bfm-focustitle { font-size: 34px; }
+  .bfm-focusq { font-size: 28px; }
+  .bfm-focuswiz { left: 10px; bottom: 10px; }
+  .bfm-cauldwrap svg { width: 50px; height: 54px; }
+  .bfm-wartitle { font-size: 26px; }
+  .bfm-warrow { flex-wrap: wrap; }
+  .bfm-warrow .bfm-warchips { margin-left: 0; }
+}
+
+.bfm-setgroup { font: 700 10.5px 'JetBrains Mono', monospace; letter-spacing: 2px; color: #9AA2B0; margin: 14px 0 2px; }
+.bfm-conn { display: flex; flex-direction: column; gap: 9px; border: 1px solid #E6E9E4; border-radius: 12px; padding: 11px 12px; background: #FBFCFB; }
+.bfm-connrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bfm-connrow.col { flex-direction: column; align-items: stretch; }
+.bfm-conninfo { min-width: 0; }
+.bfm-connname { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.bfm-connsub { font-size: 11.5px; color: #8A93A0; margin-top: 1px; }
+.bfm-conndot { width: 7px; height: 7px; border-radius: 50%; background: #C7CDD4; display: inline-block; }
+.bfm-conndot.ok { background: #3FB37F; box-shadow: 0 0 6px rgba(63,179,127,.5); }
+.bfm-weblink { display: inline-block; font-size: 13px; font-weight: 600; color: #4D7DD0; text-decoration: none; padding: 2px 0; }
+.bfm-weblink:hover { text-decoration: underline; }
+
+/* v19 phone polish */
+@media (max-width: 640px) {
+  .bfm-top { padding: 9px 10px; }
+  .bfm-topright { flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+  .bfm-topright .bfm-ghost, .bfm-topright .bfm-btn { padding: 7px 9px; font-size: 12.5px; }
+  .bfm-brand { font-size: 19px; }
+  .bfm-eyebrow { display: none; }
+  .bfm-card { padding: 12px 10px; border-radius: 12px; }
+  .bfm-row { gap: 9px; padding: 11px 2px; }
+  .bfm-chk { width: 24px; height: 24px; }
+  .bfm-dockinput, .bfm-cs-input { font-size: 16px; }
+  .bfm-dock { padding: 0 6px calc(8px + env(safe-area-inset-bottom)); }
+  .bfm-dockrow { padding: 7px; gap: 5px; }
+  .bfm-dockrow .bfm-ghost { padding: 7px 8px; }
+  .wiz { width: 54px; height: 58px; }
+  .bfm-bubble { max-width: min(72vw, 250px); font-size: 12.5px; }
+  .bfm-clarify { left: 6px; right: 6px; }
+  .bfm-clarifyopts button { width: 100%; text-align: left; }
+  .bfm-modal { padding: 15px 13px; max-height: 88vh; }
+  .bfm-creature.knightseat svg { width: 46px; height: 48px; }
+  .bfm-pressemoji { width: 18px; }
+  .bfm-warpanel { padding: 14px 12px; }
+  .bfm-wartitle { font-size: 22px; }
+  .bfm-advisor { width: 38px; height: 38px; font-size: 19px; }
+  .bfm-calgrid { gap: 3px; }
+  .bfm-caldn { font-size: 10.5px; }
+  .bfm-week { grid-template-columns: 1fr; }
+  .bfm-focustitle { font-size: 26px; }
+  .bfm-focusq { font-size: 21px; }
+  .bfm-stats { flex-wrap: wrap; }
+}
+@media (max-width: 700px) {
+  .bfm-councilscene { padding: 42px 8px calc(10px + env(safe-area-inset-bottom)); gap: 8px; }
+  .bfm-cs-bar { height: 30px; }
+  .bfm-cs-main { flex-direction: column; align-items: stretch; }
+  .bfm-cs-stage { height: 31vh; min-height: 215px; }
+  .bfm-cs-table { width: 94%; height: 108px; bottom: 0; }
+  .bfm-cs-wiz { transform: scale(0.62); transform-origin: bottom left; left: -4px; bottom: 24%; }
+  .bfm-cs-knight { transform: scale(0.78); }
+  .bfm-cs-knight.talking { transform: scale(0.96) translateY(-5px); }
+  .bfm-cs-torch { top: 86px; }
+  .bfm-cs-torch.l { left: 3%; } .bfm-cs-torch.r { right: 3%; }
+  .bfm-cs-banner { width: 18px; height: 44px; top: 34px; }
+  .bfm-cs-dialog { font-size: 13px; padding: 10px 12px; min-height: 44px; }
+  .bfm-cs-log { max-height: 36px; font-size: 11px; }
+  .bfm-cs-actions { flex-wrap: wrap; }
+  .bfm-cs-input { flex-basis: 100%; }
+  .bfm-cs-actions .bfm-btn, .bfm-cs-actions .bfm-ghost { flex: 1; padding: 10px 8px; }
+}
+`;
+
+
+/* ═══ themes ═══ */
+const darkCSS = (P) => `
+.bfm { background: ${P.bg}; color: ${P.ink}; }
+.bfm-top { background: ${P.panel}; border-color: ${P.line}; }
+.bfm-date { color: ${P.faint}; }
+.bfm-tabs { background: ${P.soft}; }
+.bfm-tab { color: ${P.sub}; }
+.bfm-tab.active { background: ${P.btn}; color: ${P.btnInk}; }
+.bfm-triagebar { background: ${P.panel2}; border-color: ${P.line}; color: ${P.accent}; }
+.bfm-card { background: ${P.panel}; border-color: ${P.line}; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.bfm-eyebrow { color: ${P.sub}; }
+.bfm-empty { color: ${P.faint}; }
+.bfm-row { border-color: ${P.soft}; }
+.bfm-row.levitate { background: ${P.panel2}; }
+.bfm-rownote { color: ${P.faint}; }
+.bfm-frontbtn { color: ${P.ink}; }
+.bfm-frontbtn:hover { background: ${P.soft}; }
+.bfm-frontbtn.active { background: ${P.panel}; box-shadow: 0 1px 3px rgba(0,0,0,.45); }
+.bfm-frontload { color: ${P.faint}; }
+.bfm-btn { background: ${P.btn}; color: ${P.btnInk}; }
+.bfm-ghost { border-color: ${P.line}; color: ${P.sub}; }
+.bfm-ghost:hover { background: ${P.soft}; }
+.bfm-toggle { background: ${P.soft}; }
+.bfm-toggle button { color: ${P.sub}; }
+.bfm-toggle button.on { background: ${P.panel2}; color: ${P.ink}; box-shadow: none; }
+.bfm-input, .bfm-select, .bfm-textarea { background: ${P.bg}; border-color: ${P.line}; color: ${P.ink}; }
+.bfm-modal { background: ${P.panel}; }
+.bfm-lbl { color: ${P.sub}; }
+.bfm-drawer { background: ${P.panel}; border-color: ${P.line}; }
+.bfm-drawerhead, .bfm-drawerfoot { border-color: ${P.soft}; }
+.bfm-msg.user { background: ${P.soft}; }
+.bfm-msg.ai { color: ${P.ink}; }
+.bfm-idea { border-color: ${P.line}; }
+.bfm-calday { border-color: ${P.soft}; }
+.bfm-calday:hover { background: ${P.soft}; }
+.bfm-calday.today { border-color: ${P.accent}; }
+.bfm-caldow { color: ${P.faint}; }
+.bfm-gcalbar { color: ${P.sub}; }
+.bfm-dockrow { background: ${P.panel}; border-color: ${P.line}; box-shadow: 0 4px 18px rgba(0,0,0,.5); }
+.bfm-dockinput { color: ${P.ink}; }
+.bfm-mic { background: ${P.panel}; border-color: ${P.line}; }
+.bfm-clarify { background: ${P.panel}; }
+.bfm-clarifyq { color: ${P.ink}; }
+.bfm-snz { background: ${P.panel}; border-color: ${P.line}; color: ${P.sub}; }
+.bfm-est { background: ${P.soft}; color: ${P.sub}; }
+.bfm-ptag.p2 { background: ${P.panel2}; color: ${P.sub}; }
+.bfm-ptag.p3 { background: ${P.soft}; color: ${P.faint}; }
+.bfm-logbtn { background: ${P.panel}; border-color: ${P.line}; }
+.bfm-logpanel { background: ${P.panel}; border-color: ${P.line}; }
+.bfm-logline { border-color: ${P.soft}; color: ${P.ink}; }
+.bfm-loghead { color: ${P.faint}; }
+.bfm-creaturebubble { background: ${P.panel2}; border-color: ${P.line}; color: ${P.ink}; }
+.bfm-pressrow:hover { background: ${P.soft}; }
+.bfm-presscount { color: ${P.faint}; }
+.bfm-grow { border-color: ${P.soft}; }
+.bfm-growmeta { color: ${P.faint}; }
+.bfm-done summary { color: ${P.faint}; }
+.bfm-bubble { border: 1px solid ${P.line}; }
+.bfm-saving { color: ${P.faint}; }
+.bfm-creaturepick { background: ${P.soft}; border-color: ${P.line}; }
+.bfm-frontnote { color: ${P.faint}; }
+.bfm-due { color: ${P.sub}; }
+.bfm-weekday { border-color: ${P.soft}; }
+.bfm-weekday.today { border-color: ${P.accent}; }
+.bfm-weekchip { background: ${P.soft}; color: ${P.ink}; }
+.bfm-weekchip.g { background: ${P.panel2}; }
+.bfm-weekempty { color: ${P.faint}; }
+.bfm-bugta { background: ${P.bg}; border-color: ${P.line}; color: ${P.ink}; }
+.bfm-focusline { background: ${P.panel2}; border-color: ${P.line}; }
+.bfm-subrow { border-color: ${P.line}; }
+.bfm-subcheck { border-color: ${P.line}; color: ${P.ink}; }
+`;
+const THEMES = {
+  parchment: { css: "" },
+  midnight: { css: darkCSS({ bg: "#141921", panel: "#1C232E", panel2: "#27303C", line: "#2C3642", soft: "#222A35", ink: "#E6EAF0", sub: "#9AA8B7", faint: "#6E7B89", accent: "#6FA8DC", btn: "#E6EAF0", btnInk: "#141921" }) },
+  ember: { css: darkCSS({ bg: "#191210", panel: "#231A15", panel2: "#2F2119", line: "#3C2D22", soft: "#2A1F18", ink: "#F2E8E0", sub: "#C2A78F", faint: "#8A7361", accent: "#FF8C2B", btn: "#D64516", btnInk: "#FFFFFF" }) },
+  arcane: { css: darkCSS({ bg: "#15121F", panel: "#1E1930", panel2: "#2A2245", line: "#372D55", soft: "#241D3A", ink: "#EAE4F5", sub: "#AB9ECB", faint: "#7C6FA0", accent: "#9B6BE8", btn: "#6B4FA0", btnInk: "#FFFFFF" }) },
+};

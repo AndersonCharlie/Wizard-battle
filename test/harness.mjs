@@ -1,0 +1,240 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   Battle Front Manager — test harness (the gate).
+
+   1. Bundles src/App.jsx → CJS with esbuild (react/react-dom external).
+   2. Mounts it in jsdom with a localStorage-backed window.storage whose get()
+      THROWS on missing keys (the app relies on this).
+   3. Captures window 'error', 'unhandledrejection', and console.error.
+      ANY captured error fails the gate.
+   4. Asserts boot clears the "Summoning the war room…" splash, then simulates
+      the core flows: fresh onboarding, returning user, tab switches, settings +
+      theme switch, war-room council, task complete, task add.
+   5. Runs `vite build` as part of the gate.
+
+   Run:  npm test
+   ═══════════════════════════════════════════════════════════════════════ */
+
+process.env.NODE_ENV = "production"; // load React's prod build (no dev act() noise; real errors still surface)
+
+import { JSDOM } from "jsdom";
+import * as esbuild from "esbuild";
+import { createRequire } from "module";
+import { execSync } from "child_process";
+import { fileURLToPath } from "url";
+import { dirname, join } from "path";
+import { existsSync, unlinkSync } from "fs";
+
+const require = createRequire(import.meta.url);
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const BUNDLE = join(ROOT, "test", ".bundle.cjs");
+
+let HARD = [];
+const fail = (m) => { HARD.push(m); console.log("    ✗ " + m); };
+const ok = (m) => console.log("    ✓ " + m);
+const assert = (cond, m) => (cond ? ok(m) : fail(m));
+
+/* ---------- 1. bundle App.jsx ---------- */
+async function bundle() {
+  console.log("• bundling src/App.jsx → CJS …");
+  await esbuild.build({
+    entryPoints: [join(ROOT, "src/App.jsx")],
+    bundle: true,
+    format: "cjs",
+    platform: "node",
+    outfile: BUNDLE,
+    external: ["react", "react-dom"],
+    jsx: "transform",
+    loader: { ".jsx": "jsx" },
+    logLevel: "silent",
+    define: { "import.meta.env.PROD": "true", "import.meta.env.DEV": "false", "import.meta.env.MODE": '"production"' },
+  });
+  ok("bundle built");
+}
+
+/* ---------- shared DOM setup ---------- */
+function makeDOM(seed = {}) {
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+    url: "http://localhost/",
+    pretendToBeVisual: true,
+  });
+  const { window } = dom;
+
+  // localStorage-backed window.storage; get() THROWS on missing keys.
+  const store = new Map(Object.entries(seed));
+  window.storage = {
+    async get(key) { if (!store.has(key)) throw new Error("Key not found: " + key); return { key, value: store.get(key) }; },
+    async set(key, value) { store.set(key, String(value)); return { key, value }; },
+    async delete(key) { store.delete(key); return { key, deleted: true }; },
+    async list(prefix = "") { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)) }; },
+  };
+  // account bridge stub (exercise the "live" path)
+  window.BFM_SYNC = { getEmail: () => "", signIn: async () => ({}), signOut: async () => ({}), isLive: () => true };
+
+  // jsdom gaps the app touches
+  window.matchMedia = window.matchMedia || (() => ({ matches: false, media: "", onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false; } }));
+  window.Element.prototype.scrollIntoView = function () {};
+  window.scrollTo = () => {};
+  window.HTMLElement.prototype.requestFullscreen = function () { return Promise.reject(new Error("no-fs")); };
+  // never hit the network in the harness
+  window.fetch = async () => ({ ok: false, status: 500, json: async () => ({ error: { message: "harness-no-network" } }), text: async () => "" });
+
+  // publish to globals so the bundle (which references window/document/fetch) resolves them.
+  // Node 26 makes some globals (navigator) read-only getters — assign defensively.
+  const setGlobal = (k, v) => {
+    try { global[k] = v; }
+    catch (e) { try { Object.defineProperty(global, k, { value: v, configurable: true, writable: true }); } catch (e2) {} }
+  };
+  setGlobal("window", window);
+  setGlobal("document", window.document);
+  setGlobal("fetch", window.fetch);
+  setGlobal("requestAnimationFrame", window.requestAnimationFrame || ((cb) => setTimeout(() => cb(Date.now()), 16)));
+  setGlobal("cancelAnimationFrame", window.cancelAnimationFrame || clearTimeout);
+  // leave global.navigator as Node's built-in (sufficient for boot; App guards navigator.mediaDevices)
+
+  return dom;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const text = () => (global.document.getElementById("root").textContent || "");
+const q = (sel) => [...global.document.querySelectorAll(sel)];
+const byText = (sel, re) => q(sel).find((el) => re.test(el.textContent || ""));
+async function click(el) { if (!el) return false; el.dispatchEvent(new global.window.MouseEvent("click", { bubbles: true, cancelable: true })); await sleep(120); return true; }
+
+/* node-level unhandled rejections route to the active scenario's error list */
+let CUR_ERRS = null;
+process.on("unhandledRejection", (r) => { if (CUR_ERRS) CUR_ERRS.push("node.unhandledRejection: " + (r?.stack || r)); });
+
+/* ---------- run one scenario with full error capture ---------- */
+async function scenario(name, seed, steps) {
+  console.log("\n▶ " + name);
+  const errs = [];
+  CUR_ERRS = errs;
+  const origErr = console.error;
+  let dom, root;
+  try {
+    console.error = (...a) => { errs.push(a.map(String).join(" ")); };
+    dom = makeDOM(seed);
+    dom.window.addEventListener("error", (e) => errs.push("window.error: " + (e.error?.stack || e.message)));
+    dom.window.addEventListener("unhandledrejection", (e) => errs.push("unhandledrejection: " + (e.reason?.stack || e.reason)));
+
+    if (existsSync(BUNDLE)) delete require.cache[require.resolve(BUNDLE)];
+    const mod = require(BUNDLE);
+    const App = mod.default || mod;
+    const React = require("react");
+    const { createRoot } = require("react-dom/client");
+    const container = global.document.getElementById("root");
+    root = createRoot(container);
+    root.render(React.createElement(App));
+    // Wait for real content: React paints "" → splash → (async load) → app/onboarding.
+    for (let i = 0; i < 50; i++) {
+      const t = text();
+      if (t.length > 40 && !/Summoning the war room/.test(t)) break;
+      await sleep(80);
+    }
+    await steps();
+  } catch (e) {
+    errs.push("THROWN: " + (e?.stack || e));
+  } finally {
+    try { if (root) root.unmount(); } catch (e) {}
+    console.error = origErr;
+    try { if (dom) dom.window.close(); } catch (e) {}
+    CUR_ERRS = null;
+  }
+  // real, non-benign errors fail the gate
+  const real = errs.filter((e) => !/harness-no-network|no-fs/.test(e));
+  if (real.length) real.forEach((e) => fail(name + " — runtime error: " + e.slice(0, 240)));
+  else ok(name + " — no console/window errors");
+}
+
+/* ---------- seed for a returning user ---------- */
+function returningSeed() {
+  const fronts = [
+    { id: "f1", order: 0, name: "Client Acquisition", color: "#3D5A80", creature: "merchant", note: "close deals" },
+    { id: "f2", order: 1, name: "Lead Scraper", color: "#B07D2B", creature: "goblin", note: "outreach first" },
+  ];
+  const items = [
+    { id: "t1", frontId: "f1", type: "task", title: "Send Kerstin proposal", notes: "", priority: 1, due: null, time: null, estMin: 60, status: "open", createdAt: 1, parentId: null },
+    { id: "t2", frontId: "f1", type: "task", title: "Parent task", notes: "", priority: 2, due: null, time: null, estMin: 30, status: "open", createdAt: 2, parentId: null },
+    { id: "t3", frontId: "f1", type: "task", title: "A subtask", notes: "", priority: 2, due: null, time: null, estMin: 15, status: "open", createdAt: 3, parentId: "t2" },
+    { id: "t4", frontId: "f2", type: "task", title: "Update outreach message", notes: "", priority: 1, due: null, time: null, estMin: 45, status: "open", createdAt: 4, parentId: null },
+  ];
+  const prefs = { onboarded: true, theme: "parchment", view: "command", activeFront: "all", groqKey: "", fxLevel: "min", mute: true };
+  return {
+    "bfm-fronts": JSON.stringify(fronts),
+    "bfm-items": JSON.stringify(items),
+    "bfm-prefs": JSON.stringify(prefs),
+  };
+}
+
+/* ═══════════ scenarios ═══════════ */
+async function run() {
+  await bundle();
+
+  await scenario("fresh user → onboarding", {}, async () => {
+    assert(!/Summoning the war room/.test(text()), "splash cleared");
+    assert(/Welcome to the War Room|Begin orientation/i.test(text()), "onboarding shown for empty store");
+  });
+
+  await scenario("returning user → app + flows", returningSeed(), async () => {
+    assert(!/Summoning the war room/.test(text()), "splash cleared");
+    assert(/BATTLE FRONTS/.test(text()), "main app header rendered");
+    assert(!!byText(".bfm-tab", /Command/), "tabs rendered");
+    assert(/Send Kerstin proposal/.test(text()), "seeded task visible");
+
+    // tab switches
+    for (const t of [/Fronts/, /Priority/, /Calendar/, /Command/]) {
+      const tab = byText(".bfm-tab", t);
+      await click(tab);
+    }
+    assert(true, "tab switches did not error");
+
+    // settings + theme switch
+    await click(byText("button", /^⚙$/));
+    assert(/CONNECTIONS|Settings/.test(text()), "settings modal opened (CONNECTIONS panel)");
+    assert(/Account|Sync/.test(text()), "Account & Sync row present");
+    await click(byText("button", /Midnight/));
+    await click(byText("button", /Arcane/));
+    assert(true, "theme switches did not error");
+    await click(byText("button", /^Done$/));
+
+    // war room council
+    await click(byText("button", /War Room/));
+    await sleep(200);
+    assert(/ORDER OF MARCH|council|Archmage/i.test(text()), "war room council opened");
+    // click a knight marker / rank then exit via Escape
+    global.document.dispatchEvent(new global.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await sleep(150);
+
+    // complete first task
+    const chk = q(".bfm-chk")[0];
+    await click(chk);
+    assert(true, "task complete did not error");
+
+    // add task via "+ New"
+    await click(byText("button", /\+ New/));
+    await sleep(150);
+    assert(true, "open new-task modal did not error");
+  });
+
+  /* ---------- 5. production build gate ---------- */
+  console.log("\n• vite build …");
+  try {
+    execSync("npx vite build", { cwd: ROOT, stdio: "pipe" });
+    ok("vite build succeeded");
+  } catch (e) {
+    fail("vite build FAILED:\n" + (e.stdout?.toString() || "") + (e.stderr?.toString() || ""));
+  }
+
+  try { if (existsSync(BUNDLE)) unlinkSync(BUNDLE); } catch (e) {}
+
+  console.log("\n" + "═".repeat(56));
+  if (HARD.length) {
+    console.log(`GATE: ❌ FAILED — ${HARD.length} issue(s)`);
+    HARD.forEach((h) => console.log("  • " + h.slice(0, 300)));
+    process.exit(1);
+  }
+  console.log("GATE: ✅ PASSED — clean boot, no errors, build green");
+  process.exit(0);
+}
+
+run().catch((e) => { console.error(e); process.exit(1); });
