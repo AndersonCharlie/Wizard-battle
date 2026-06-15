@@ -228,7 +228,9 @@ async function googleCalendarConnect() {
   return events;
 }
 let onGroqEvent = null;
+let GROQ_MODEL = "llama-3.3-70b-versatile";
 const setGroqKey = (k) => { GROQ_KEY = (k || "").trim(); };
+const setGroqModel = (m) => { GROQ_MODEL = ((m || "").trim()) || "llama-3.3-70b-versatile"; };
 const setAnthropicKey = (k) => { ANTHROPIC_KEY = (k || "").trim(); };
 const isQuotaMsg = (msg) => /exceeded_limit|rate.?limit|429|overloaded|quota/i.test(msg || "");
 async function callGroq(messages, system) {
@@ -239,7 +241,7 @@ async function callGroq(messages, system) {
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${GROQ_KEY}` },
-    body: JSON.stringify({ model: "llama-3.3-70b-versatile", messages: msgs, max_tokens: 1600, temperature: 0.55 }),
+    body: JSON.stringify({ model: GROQ_MODEL, messages: msgs, max_tokens: 2600, temperature: 0.55 }),
   });
   const d = await res.json();
   if (!res.ok || !d.choices || !d.choices[0]) throw new Error(JSON.stringify(d));
@@ -1248,6 +1250,9 @@ function SettingsModal({ prefs, setPrefs, onClose, onManageFronts, triageActive,
             </div>
             <input className="bfm-cs-input" type="password" placeholder="gsk_\u2026 free at console.groq.com" defaultValue={prefs.groqKey || ""}
               onBlur={(e) => setPrefs((p) => ({ ...p, groqKey: e.target.value.trim() }))} style={{ width: "100%", marginTop: 6 }} />
+            <div className="bfm-connsub" style={{ marginTop: 8 }}>Model</div>
+            <input className="bfm-cs-input" type="text" placeholder="llama-3.3-70b-versatile" defaultValue={prefs.groqModel || ""}
+              onBlur={(e) => setPrefs((p) => ({ ...p, groqModel: e.target.value.trim() }))} style={{ width: "100%", marginTop: 6 }} />
           </div>
 
           <div className="bfm-connrow col">
@@ -1457,7 +1462,7 @@ export default function BattleFrontManager() {
   const [fronts, setFronts] = useState([]);
   const [items, setItems] = useState([]);
   const [chats, setChats] = useState({});
-  const [prefs, setPrefs] = useState({ mute: false, triageDate: null, textScale: 1, warAsk: true, fxLevel: "full", view: "command", activeFront: "all", warIdx: null, warOpen: false, groqKey: "", anthropicKey: "", firstMoveHidden: null, acctEmail: "", webUrl: "", gcalClientId: "", onboarded: false, theme: "parchment" });
+  const [prefs, setPrefs] = useState({ mute: false, triageDate: null, textScale: 1, warAsk: true, fxLevel: "full", view: "command", activeFront: "all", warIdx: null, warOpen: false, groqKey: "", groqModel: "", anthropicKey: "", firstMoveHidden: null, acctEmail: "", webUrl: "", gcalClientId: "", onboarded: false, theme: "parchment" });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [view, setView] = useState("command");
   const [activeFront, setActiveFront] = useState("all");
@@ -1563,6 +1568,7 @@ export default function BattleFrontManager() {
   /* groq backup: keep module key fresh + narrate failovers */
   const groqNotified = useRef(false);
   useEffect(() => { setGroqKey(prefs.groqKey); }, [prefs.groqKey]);
+  useEffect(() => { setGroqModel(prefs.groqModel); }, [prefs.groqModel]);
   useEffect(() => { setAnthropicKey(prefs.anthropicKey); }, [prefs.anthropicKey]);
   useEffect(() => { setGcalClientId(prefs.gcalClientId); }, [prefs.gcalClientId]);
   useEffect(() => {
