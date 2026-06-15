@@ -3165,7 +3165,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
           <div className="bfm-fronthead">
             <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
               {c && (
-                <button className="bfm-creature knightseat" onClick={(e) => fightHit("knight", e.clientX, e.clientY, f)} title={`${c.name} — ${c.title} (click to spar)`}><KnightArrival color={f.color} size={64} fid={f.id} tier={knightGear(f.id)} fancy={fancyIds.has(f.id)} /></button>
+                <button className="bfm-creature knightseat" onClick={(e) => fightHit("knight", e.clientX, e.clientY, f)} title={`${c.name} — ${c.title} (click to spar)`}><KnightIdle color={f.color} size={64} tier={knightGear(f.id)} fancy={fancyIds.has(f.id)} /></button>
               )}
               <div>
                 <div className="bfm-eyebrow" style={{ color: f.color }}>{f.name.toUpperCase()}</div>
