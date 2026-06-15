@@ -1491,6 +1491,8 @@ export default function BattleFrontManager() {
   const [activeFront, setActiveFront] = useState("all");
   const [modal, setModal] = useState(null);
   const [frontsModal, setFrontsModal] = useState(false);
+  const [editingFront, setEditingFront] = useState(null); // design-r2-1: inline front rename
+  const [frontNameDraft, setFrontNameDraft] = useState("");
   const [brainFront, setBrainFront] = useState(null);
   const [sortMode, setSortMode] = useState("smart");
   const [aiBusy, setAiBusy] = useState(false);
@@ -3160,8 +3162,22 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
               {c && (
                 <button className="bfm-creature knightseat" onClick={(e) => fightHit("knight", e.clientX, e.clientY, f)} title={`${c.name} — ${c.title} (click to spar)`}><KnightIdle color={f.color} size={68} tier={knightGear(f.id)} fancy={fancyIds.has(f.id)} /></button>
               )}
-              <div>
-                <div className="bfm-eyebrow" style={{ color: f.color }}>{f.name.toUpperCase()}</div>
+              <div className="bfm-fronttitlewrap">
+                {editingFront === f.id ? (
+                  <input className="bfm-frontnameedit" autoFocus value={frontNameDraft}
+                    onChange={(e) => setFrontNameDraft(e.target.value)}
+                    onBlur={() => { if (frontNameDraft.trim()) setFronts((p) => p.map((x) => (x.id === f.id ? { ...x, name: frontNameDraft.trim() } : x))); setEditingFront(null); }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") { if (frontNameDraft.trim()) setFronts((p) => p.map((x) => (x.id === f.id ? { ...x, name: frontNameDraft.trim() } : x))); setEditingFront(null); }
+                      else if (e.key === "Escape") { setEditingFront(null); }
+                    }} />
+                ) : (
+                  <div className="bfm-fronttitle" style={{ color: f.color }}>
+                    <span>{f.name.toUpperCase()}</span>
+                    <button className="bfm-frontrename" title="Rename front" aria-label="Rename front"
+                      onClick={() => { setFrontNameDraft(f.name); setEditingFront(f.id); }}>{"✎"}</button>
+                  </div>
+                )}
                 {c && <div className="bfm-frontnote" style={{ marginTop: 1 }}>{c.name} · Champion of {f.name}</div>}
                 {f.note && <div className="bfm-frontnote">{f.note}</div>}
               </div>
@@ -4409,6 +4425,25 @@ const CSS = `
    is render-neutral until a consumer references var(--bfm-*). Later domains
    (anim/prod/usab) append their own fences AFTER this one. */
 
+/* design-r2-1 / design-r13-2: inline front title (replaces .bfm-eyebrow on front
+   cards so it stays visible on mobile, where .bfm-eyebrow is display:none at 640px)
+   + the rename pencil affordance + the rename input. Barlow Condensed identity
+   matches the old eyebrow. transform/opacity only; visible at rest. */
+.bfm-fronttitlewrap { min-width: 0; }
+.bfm-fronttitle {
+  font-family: var(--bfm-font-display, 'Barlow Condensed', sans-serif);
+  font-weight: 700; font-size: var(--bfm-fs-eyebrow, 15px); letter-spacing: 0.15em;
+  display: inline-flex; align-items: center; gap: var(--bfm-sp-2, 8px); line-height: 1.1;
+}
+.bfm-frontnameedit {
+  font-family: var(--bfm-font-display, 'Barlow Condensed', sans-serif);
+  font-weight: 700; font-size: var(--bfm-fs-eyebrow, 15px); letter-spacing: 0.12em;
+  color: var(--bfm-ink, ${INK}); background: var(--bfm-surface, #fff);
+  border: 1px solid var(--bfm-line, ${LINE}); border-radius: var(--bfm-radius-sm, 6px);
+  padding: 2px 8px; max-width: 100%; text-transform: uppercase;
+}
+.bfm-frontnameedit:focus-visible { outline: 2px solid var(--bfm-accent, ${SIGNAL}); outline-offset: 1px; }
+
 /* ═══ v26 PRODUCTIVITY ═══ */
 /* Productivity tail fence: first-move card, dependency/blocked markers.
    transform/opacity only; resting states are visible; reduced-motion safe
@@ -4445,6 +4480,18 @@ const CSS = `
    .bfm-btn/.bfm-ghost so it is theme-safe. Does not duplicate existing
    focus-visible. */
 .bfm-emptycta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+/* design-r2-1 / design-r13-2: hover-revealed rename pencil on the front title.
+   Rests invisible on fine pointers, fades in on .bfm-fronthead:hover; always
+   visible on coarse pointers (see the @media(pointer:coarse) block below).
+   opacity-only transition; honors prefers-reduced-motion via the global rule. */
+.bfm-frontrename {
+  opacity: 0; border: none; background: transparent; cursor: pointer;
+  font-size: 12.5px; line-height: 1; padding: 2px 4px; border-radius: var(--bfm-radius-sm, 6px);
+  color: var(--bfm-sub, #6B7470); transition: opacity .15s ease, transform .12s ease;
+}
+.bfm-fronthead:hover .bfm-frontrename { opacity: .8; }
+.bfm-frontrename:hover { opacity: 1 !important; transform: scale(1.12); color: var(--bfm-accent, ${SIGNAL}); }
 .bfm-sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
@@ -4458,6 +4505,7 @@ const CSS = `
     display: inline-flex; align-items: center; justify-content: center;
   }
   .bfm-snz { opacity: 1 !important; }
+  .bfm-frontrename, .bfm-rowsubadd { opacity: 1 !important; }
   .bfm-weekchip, .bfm-grow { min-height: 40px; }
 }
 
