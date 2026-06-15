@@ -1650,6 +1650,10 @@ export default function BattleFrontManager() {
   useEffect(() => { bubbleRef.current = bubble; }, [bubble]);
   const msgLog = useRef([]);
   const [showLog, setShowLog] = useState(false);
+  // WT-3: ref mirror so the global keydown effect (deps [modal]) reads a fresh showLog value.
+  const showLogRef = useRef(false);
+  useEffect(() => { showLogRef.current = showLog; }, [showLog]);
+  const logPanelRef = useRef(null);
   const agentSince = useRef(0);
   const bugLog = useRef([]);
   const [showBugs, setShowBugs] = useState(false);
@@ -2504,6 +2508,7 @@ export default function BattleFrontManager() {
       if (e.key === "f" && !modal && !overlayActive()) { e.preventDefault(); enterFocus(); }
       if (e.key === "w" && !modal && !overlayActive()) { e.preventDefault(); openWarRoom(); }
       if (e.key === "Escape") {
+        if (showLogRef.current) setShowLog(false); // WT-3: Esc closes the ledger
         if (recoveryRef.current) setRecovery(null);
         else if (warRef.current) closeWarRoom(false);
         else if (focusRef.current) setFocus(null);
@@ -2514,6 +2519,19 @@ export default function BattleFrontManager() {
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modal]);
+
+  // WT-3: click-away to close the ledger (active only while open). Clicks inside the panel or on
+  // the 💬 toggle are ignored; everything else closes it. Listens on mousedown so it does not
+  // fight the 💬 onClick (which stopPropagation + toggles on the same tick).
+  useEffect(() => {
+    if (!showLog) return;
+    const onDown = (e) => {
+      if (e.target.closest && e.target.closest(".bfm-logpanel, .bfm-logbtn")) return;
+      setShowLog(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [showLog]);
 
   /* item ops */
   const toggle = (id) => {
@@ -3928,8 +3946,8 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
             <Wizard mood={wizMood} />
             <button className="bfm-logbtn" title="Wizard's ledger — recent messages" onClick={(e) => { e.stopPropagation(); setShowLog((v) => !v); }}>💬</button>
             {showLog && (
-              <div className="bfm-logpanel" onClick={(e) => e.stopPropagation()}>
-                <div className="bfm-loghead">WIZARD'S LEDGER</div>
+              <div className="bfm-logpanel" ref={logPanelRef} onClick={(e) => e.stopPropagation()}>
+                <div className="bfm-loghead">WIZARD'S LEDGER<button className="bfm-bubblex bfm-logx" aria-label="Close ledger" onClick={(e) => { e.stopPropagation(); setShowLog(false); }}>✕</button></div>
                 {msgLog.current.length === 0 && <div className="bfm-logline" style={{ opacity: .6 }}>Silence. For now.</div>}
                 {[...msgLog.current].reverse().map((m, i) => {
                   const txt = typeof m === "string" ? m : m.text;
@@ -4390,7 +4408,9 @@ const CSS = `
 .bfm-logbtn { position: absolute; top: -4px; right: -10px; border: 1px solid ${LINE}; background: #fff; border-radius: 50%; width: 27px; height: 27px; font-size: 13px; padding: 0; box-shadow: 0 1px 3px rgba(26,33,41,.15); z-index: 6; }
 .bfm-logbtn:hover { background: ${FIELD}; }
 .bfm-logpanel { position: absolute; bottom: 108%; left: 0; width: 300px; background: #fff; border: 1px solid ${LINE}; border-radius: 12px; padding: 10px 13px; box-shadow: 0 8px 24px rgba(26,33,41,.18); z-index: 8; max-height: 250px; overflow-y: auto; cursor: default; }
-.bfm-loghead { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 12.5px; letter-spacing: .16em; color: #8B948E; margin-bottom: 6px; }
+.bfm-loghead { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 12.5px; letter-spacing: .16em; color: #8B948E; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
+.bfm-logx { color: #8B948E; font-size: 12px; }
+.bfm-logx:hover { color: ${INK}; }
 .bfm-logline { font-size: 13px; padding: 5px 0; border-bottom: 1px solid #EFF2EE; line-height: 1.35; display: flex; gap: 7px; align-items: flex-start; }
 .bfm-logrole { flex-shrink: 0; font-size: 10px; font-weight: 700; letter-spacing: .04em; line-height: 1.7; min-width: 26px; text-align: center; border-radius: 6px; padding: 0 4px; }
 .bfm-logline.role-user .bfm-logrole { background: ${FIELD}; color: #6B7570; }
