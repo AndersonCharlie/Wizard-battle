@@ -385,6 +385,11 @@ const quip = (k, vars = {}) => {
   Object.entries(vars).forEach(([key, v]) => { s = s.replace(`{${key}}`, v); });
   return s;
 };
+// S3 Campaign Spine: knight gear tier from a front's done-count (mirrors knightGear thresholds);
+// pure so it can run against a freshly-loaded array without touching render-state.
+const gearForCount = (done) => (done >= 15 ? 2 : done >= 5 ? 1 : 0);
+// S3: stakes label for a completed item — scales the reward fanfare to what was finished.
+const stakes = (it) => (!it ? "win" : it.priority === 1 ? "P1 strike" : (it.due && it.due < todayStr()) ? "overdue debt cleared" : "order");
 const short = (s, n = 32) => { const str = String(s ?? ""); return str.length > n + 2 ? str.slice(0, n) + "…" : str; };
 /* normalize a title/query for fuzzy matching + duplicate detection: lowercase, strip possessive 's, collapse non-alphanumerics to single spaces, trim. Shared by fuzzyTask + strategicSignals. */
 const normalize = (str) =>
@@ -1987,6 +1992,11 @@ export default function BattleFrontManager() {
   useEffect(() => { prefsRef.current = prefs; }, [prefs]);
   const signalsRef = useRef(null);
   const prevMomentum = useRef(0);
+  // S3 Campaign Spine: combo window (rapid completions) + per-front knight-gear crossing detector.
+  // gearRef is seeded from the freshly-loaded items in the load effect so upgraded users get no
+  // phantom promotions. comboRef tracks count + last-completion timestamp within COMBO_MS.
+  const comboRef = useRef({ count: 0, last: 0 });
+  const gearRef = useRef({});
   // S1/dbg-4: live prefers-reduced-motion — subscribe to OS toggles mid-session (was read once, never updated).
   const [reducedMo, setReducedMo] = useState(() => typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)").matches : false);
   const reduced = reducedMo || prefs.fxLevel === "min";
@@ -2214,6 +2224,52 @@ export default function BattleFrontManager() {
       return clone ? [...flipped, clone, ...kidClones] : flipped;
     });
     if (clone) markSpawned([clone.id, ...kidClones.map((k) => k.id)]);
+    // ═══ S3 Campaign Spine: ONE reward loop fired from this single completion funnel. ═══
+    // Guard EVERY prefs.streak read against undefined (seed/legacy prefs have no streak key).
+    const today = todayStr();
+    // (a) STREAK — day-idempotent. Only the FIRST completion of a new day mutates prefs; same-day
+    // completions return the SAME object reference so React bails the re-render & the quad-key save
+    // doesn't thrash. Reads are fully guarded.
+    setPrefs((p) => {
+      const s = p.streak || { count: 0, best: 0, lastDay: null };
+      if (s.lastDay === today) return p; // already counted today → no churn
+      const yesterday = addDaysStr(today, -1);
+      const count = (s.lastDay === yesterday ? (s.count || 0) : 0) + 1;
+      const best = Math.max(s.best || 0, count);
+      return { ...p, streak: { count, best, lastDay: today } };
+    });
+    // (b) COMBO — rapid consecutive completions inside COMBO_MS reward a flourish.
+    const COMBO_MS = 12000;
+    const now = Date.now();
+    const c = comboRef.current;
+    comboRef.current = { count: (now - c.last < COMBO_MS ? c.count : 0) + 1, last: now };
+    const combo = comboRef.current.count;
+    // (d) CAULDRON FLARE — one fx entry per completion, scaled by streak; reduced-motion safe.
+    // Honors the S6 MAX_FX cap (the engine drops oldest when saturated).
+    if (!reduced) {
+      const r = cauldronRef.current?.getBoundingClientRect();
+      if (r) addFx({ kind: "flare", x: r.left + r.width / 2, y: r.top + r.height / 2 }, 900);
+    }
+    // (e) PROMOTION — knight gear-up crossing. itemsRef.current is STALE here (effect-synced after
+    // render), so derive the count from it directly and treat THIS id as now-done (+1 if it was open).
+    if (it && it.frontId) {
+      const wasDone = it.status === "done";
+      const doneNow = itemsRef.current.filter((x) => x.frontId === it.frontId && x.status === "done" && x.id !== id).length + 1;
+      const prevGear = gearRef.current[it.frontId] ?? gearForCount(wasDone ? doneNow - 1 : itemsRef.current.filter((x) => x.frontId === it.frontId && x.status === "done").length);
+      const newGear = gearForCount(doneNow);
+      gearRef.current[it.frontId] = newGear;
+      if (newGear > prevGear) {
+        const f = fMap[it.frontId];
+        setTimeout(() => say(`⚔ PROMOTION! ${knightNameOf(f)} of ${f?.name || "the front"} ascends to gear ${newGear}. ${doneNow} ${stakes(it)}s felled.`, 6500), 900);
+        if (!reduced) flashMood("celebrate", 1400);
+      }
+    }
+    // COMBO fanfare last (so its line lands after the completion's own momentum line). say() honors mute.
+    if (combo >= 3) {
+      const fire = "🔥".repeat(Math.min(5, combo));
+      setTimeout(() => say(`${fire} COMBO x${combo}! The board is ablaze — keep striking.`, 5000), combo === 3 ? 1200 : 600);
+      if (!reduced && combo >= 4) flashMood("dance", 1600);
+    }
   };
 
   const victoryBurst = (id) => {
@@ -2353,7 +2409,13 @@ export default function BattleFrontManager() {
       if (f && f.length) {
         setFronts(f.map((fr, i) => ({ creature: CREATURE_KEYS[i % CREATURE_KEYS.length], ...fr })));
         setItems(it || []); setChats(ch || {});
-      } else { setFronts([]); setItems([]); }
+        // S3: seed gearRef from the FRESHLY-LOADED items (not the knightGear closure, which reads
+        // pre-commit render-state) so upgraded users don't trigger phantom promotions on first done.
+        const seed = {};
+        (it || []).forEach((x) => { if (x.status === "done" && x.frontId) seed[x.frontId] = (seed[x.frontId] || 0) + 1; });
+        const g = {}; Object.keys(seed).forEach((fid) => { g[fid] = gearForCount(seed[fid]); });
+        gearRef.current = g;
+      } else { setFronts([]); setItems([]); gearRef.current = {}; }
       if (pr) {
         setPrefs((p) => ({ ...p, ...pr }));
         if (pr.view) setView(pr.view);
@@ -3547,10 +3609,7 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
   const overlayOn = !!(focus || warRoom || recovery);
   const warFront = warRoom ? fMap[warRoom.queue[warRoom.idx]] : null;
   const warBrief = warFront ? frontBriefData(warFront) : null;
-  const knightGear = (fid) => {
-    const done = items.filter((i) => i.frontId === fid && i.status === "done").length;
-    return done >= 15 ? 2 : done >= 5 ? 1 : 0;
-  };
+  const knightGear = (fid) => gearForCount(items.filter((i) => i.frontId === fid && i.status === "done").length);
   // S1: frontScore + fancyIds hoisted to a useMemo above the early-returns (see ~1872).
   const warCreature = warFront ? CREATURES[warFront.creature] : null;
 
@@ -3650,6 +3709,10 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
           <div className="bfm-stat" style={{ color: overdue.length ? "#FF9A6E" : undefined }}><span key={overdue.length} className="bfm-statn">{overdue.length}</span><span className="bfm-statl">overdue</span></div>
           <div className="bfm-stat"><span key={plannedMin} className="bfm-statn">{plannedMin ? fmtMin(plannedMin) : "0"}</span><span className="bfm-statl">today's load</span></div>
           <div className="bfm-stat"><span key={doneToday.length} className="bfm-statn">🔥{doneToday.length}</span><span className="bfm-statl">done today</span></div>
+          {/* S3 streak chip — guarded read (prefs.streak may be undefined on seed/legacy prefs). Uses ⚡, NOT 🔥, so it never doubles the done-today flame. */}
+          {(prefs.streak?.count || 0) >= 2 && (
+            <div className="bfm-stat" style={{ color: "#D9912B" }}><span key={prefs.streak.count} className="bfm-statn">⚡{prefs.streak.count}</span><span className="bfm-statl">day streak</span></div>
+          )}
           <div className="bfm-stat" style={{ color: mLevel[2] }}><span key={momentum} className="bfm-statn">{momentum}</span><span className="bfm-statl">{mLevel[1]}</span></div>
         </div>
       </div>
@@ -3849,6 +3912,7 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
         if (f.kind === "conjure") return <div key={f.id} className={`bfm-conjure ${f.tw ? "tw" : ""}`} style={{ left: f.x, top: f.y }}><i className="bfm-conjure-ring r1" /><i className="bfm-conjure-ring r2" /><i className="bfm-conjure-core" />{["✦", "✧", "✦", "✧"].map((g, k) => <b key={k} className="bfm-conjure-rune" style={{ "--ri": k }}>{g}</b>)}</div>;
           if (f.kind === "victory") return <span key={f.id} className="bfm-victory" style={{ left: f.x, top: f.y }}>{Array.from({ length: 8 }).map((_, k) => <i key={k} style={{ "--a": `${k * 45}deg` }} />)}<b>{"\u2713"}</b></span>;
           if (f.kind === "dragon") return <div key={f.id} className="bfm-dragon" style={{ top: f.y }}><DragonSprite /></div>;
+          if (f.kind === "flare") return <span key={f.id} className="bfm-cauldflare" style={{ left: f.x, top: f.y }}><i /><i className="r2" /></span>;
           return null;
         })}
       </div>
@@ -5745,6 +5809,14 @@ const CSS = `
 /* (14) Cauldron tier label — keyed remount on level-up pops the new tier text. */
 .bfm-cauldlbl { display: inline-block; animation: v26-tier-up var(--bfm-dur-beat, .4s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)) both; }
 @keyframes v26-tier-up { 0% { opacity: 0; transform: scale(.85); } 55% { opacity: 1; transform: scale(1.15); } 100% { opacity: 1; transform: scale(1); } }
+/* S3 Campaign Spine — cauldron flare on completion: a warm ember ring expands once from the
+   cauldron then fades. transform/opacity only; one-shot (fx ttl removes the node); rests gone. */
+.bfm-cauldflare { position: fixed; width: 0; height: 0; pointer-events: none; z-index: 60; transform: translate(-50%, -50%); }
+.bfm-cauldflare i { position: absolute; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,176,74,.85), rgba(214,69,22,.35) 60%, transparent 72%);
+  opacity: 0; transform: scale(.4); animation: v26-cauldflare var(--bfm-dur-beat, .42s) var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) both; }
+.bfm-cauldflare i.r2 { animation-delay: .08s; filter: hue-rotate(-12deg); }
+@keyframes v26-cauldflare { 0% { opacity: 0; transform: scale(.4); } 35% { opacity: .9; transform: scale(1.5); } 100% { opacity: 0; transform: scale(2.4); } }
 /* (5) Priority tag flip — keyed remount on priority change pops + tilts the new
    PTag; P1 gets a brief red drop-shadow flash. Rests at identity, no shadow. */
 .bfm-ptag { display: inline-block; transform-origin: center; animation: v26-ptag-flip var(--bfm-dur-quick, .22s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)) both; }
