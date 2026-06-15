@@ -4588,6 +4588,38 @@ const CSS = `
 .bfm-ghost:hover { transform: translateY(-1px); box-shadow: 0 3px 9px rgba(26,33,41,.14); }
 .bfm-btn:active, .bfm-ghost:active { transform: translateY(0); }
 .bfm-chk:active { transform: scale(.92); }
+
+/* anim-r4-1: idle behavior layer for the MAIN per-front knight. The KnightIdle
+   loop toggles act classes (salute/cheer/guard/wave) on its .bfm-kidle wrapper;
+   today only 'wave' had any CSS (the pennant rules above), so salute/cheer/guard
+   were visually dead. Wire each to a distinct, characterful, FINITE motion on the
+   inner .knight. transform/opacity ONLY. Resting state = identity (rules only add
+   a transient animation while the act class is present; the wrapper rests drawn).
+   v26-k-* keyframe names never collide with the v10 kbob/kswing/kcape/kgleam set.
+   No infinite loops here, so no perf-budget gate is needed. */
+.bfm-kidle { display: inline-block; transform-origin: center bottom; }
+.bfm-kidle.salute .knight { animation: v26-k-salute .9s ease; }
+.bfm-kidle.cheer .knight { animation: v26-k-cheer .8s cubic-bezier(.3,1.4,.5,1); }
+.bfm-kidle.guard .knight { animation: v26-k-guard .75s ease; }
+@keyframes v26-k-salute {
+  0% { transform: translateY(0) rotate(0); }
+  35% { transform: translateY(-1px) rotate(-4deg); }
+  60% { transform: translateY(-1px) rotate(-4deg); }
+  100% { transform: translateY(0) rotate(0); }
+}
+@keyframes v26-k-cheer {
+  0% { transform: translateY(0); }
+  25% { transform: translateY(-5px); }
+  45% { transform: translateY(0); }
+  68% { transform: translateY(-3px); }
+  100% { transform: translateY(0); }
+}
+@keyframes v26-k-guard {
+  0% { transform: translateX(0) rotate(0); }
+  30% { transform: translateX(-3px) rotate(-3deg); }
+  55% { transform: translateX(-3px) rotate(-3deg); }
+  100% { transform: translateX(0) rotate(0); }
+}
 `;
 
 
