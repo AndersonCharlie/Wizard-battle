@@ -2822,22 +2822,33 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
   const AssistPanels = () => (
     <>
       {confirmBox && (
-        <div className="bfm-clarify" style={{ borderColor: SIGNAL, boxShadow: "0 4px 16px rgba(214,69,22,.18)" }}>
+        <div className="bfm-clarify" style={{ borderColor: SIGNAL, boxShadow: "0 4px 16px rgba(214,69,22,.18)" }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); const c = confirmBox; setConfirmBox(null); applyActions(c.actions).catch(console.error); say(c.reply || "BURNED. The board is cleansed."); }
+            else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setConfirmBox(null); say("Mercy. For now.", 3000); }
+          }}>
           <span className="bfm-clarifyq">⚠ {confirmBox.summary}. No undo. Proceed?</span>
           <div className="bfm-clarifyopts">
             <button className="bfm-optchip" style={{ borderColor: SIGNAL, color: SIGNAL, background: "#FDF1EB" }}
               onClick={() => { const c = confirmBox; setConfirmBox(null); applyActions(c.actions).catch(console.error); say(c.reply || "BURNED. The board is cleansed."); }}>
               🔥 Do it
             </button>
-            <button className="bfm-optchip cancel" onClick={() => { setConfirmBox(null); say("Mercy. For now.", 3000); }}>Cancel</button>
+            <button className="bfm-optchip cancel" autoFocus onClick={() => { setConfirmBox(null); say("Mercy. For now.", 3000); }}>Cancel</button>
           </div>
         </div>
       )}
       {clarify && !confirmBox && (
-        <div className="bfm-clarify">
+        <div className="bfm-clarify"
+          onKeyDown={(e) => {
+            const chips = Array.from(e.currentTarget.querySelectorAll(".bfm-optchip"));
+            const idx = chips.indexOf(document.activeElement);
+            if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); chips[(idx + 1 + chips.length) % chips.length]?.focus(); }
+            else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); chips[(idx - 1 + chips.length) % chips.length]?.focus(); }
+            else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setClarify(null); say("Fine. Withdrawn.", 2500); }
+          }}>
           <span className="bfm-clarifyq">{clarify.question}</span>
           <div className="bfm-clarifyopts">
-            {clarify.options.map((o, i) => <button key={i} className="bfm-optchip" onClick={() => sendAssist(o)}>{o}</button>)}
+            {clarify.options.map((o, i) => <button key={i} className="bfm-optchip" autoFocus={i === 0} onClick={() => sendAssist(o)}>{o}</button>)}
             <button className="bfm-optchip cancel" onClick={() => { setClarify(null); say("Fine. Withdrawn.", 2500); }}>✕ cancel</button>
           </div>
         </div>
