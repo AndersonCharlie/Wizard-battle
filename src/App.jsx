@@ -1374,7 +1374,7 @@ export default function BattleFrontManager() {
   const [fronts, setFronts] = useState([]);
   const [items, setItems] = useState([]);
   const [chats, setChats] = useState({});
-  const [prefs, setPrefs] = useState({ mute: false, triageDate: null, textScale: 1, warAsk: true, fxLevel: "full", view: "command", activeFront: "all", warIdx: null, warOpen: false, groqKey: "", anthropicKey: "", acctEmail: "", webUrl: "", gcalClientId: "", onboarded: false, theme: "parchment" });
+  const [prefs, setPrefs] = useState({ mute: false, triageDate: null, textScale: 1, warAsk: true, fxLevel: "full", view: "command", activeFront: "all", warIdx: null, warOpen: false, groqKey: "", anthropicKey: "", firstMoveHidden: null, acctEmail: "", webUrl: "", gcalClientId: "", onboarded: false, theme: "parchment" });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [view, setView] = useState("command");
   const [activeFront, setActiveFront] = useState("all");
@@ -2825,6 +2825,41 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
           <div className="bfm-stat" style={{ color: mLevel[2] }}><span className="bfm-statn">{momentum}</span><span className="bfm-statl">{mLevel[1]}</span></div>
         </div>
       </div>
+      {openTasks.length > 0 && prefs.firstMoveHidden !== t && (() => {
+        // prod-8: proactive "today's first move" card. firstMove = top of the smart order.
+        const firstMove = [...openTasks].sort(smartCmpStatic(t))[0];
+        if (!firstMove) return null;
+        const fr = fMap[firstMove.frontId];
+        const blk = isBlocked(firstMove) ? blockerOf(firstMove) : null;
+        const why = (firstMove.due && firstMove.due < t) ? `OVERDUE since ${fmtDate(firstMove.due)} — clear the debt first.`
+          : blk ? `Waits on "${short(blk.title, 30)}" — but it's still the top of your order.`
+          : (itemsRef.current.some((x) => depsOf(x).includes(firstMove.id))) ? "Finishing this UNBLOCKS other tasks."
+          : firstMove.priority === 1 ? "P1 — the highest-stakes order on the board."
+          : firstMove.due === t ? "Due today — strike before the sun sets."
+          : "Top of your battle order right now.";
+        return (
+          <div className="bfm-card bfm-firstmove">
+            <div className="bfm-firstmove-main">
+              <div className="bfm-eyebrow">⚔ TODAY'S FIRST MOVE</div>
+              <div className="bfm-firstmove-title">
+                {fr && <span className="bfm-firstmove-dot" style={{ background: fr.color }} />}
+                {firstMove.title}
+              </div>
+              <div className="bfm-firstmove-meta">
+                <PTag p={firstMove.priority} />
+                {fr && <span>{fr.name}</span>}
+                {firstMove.due && <span>{firstMove.due < t ? "OVERDUE · " : ""}{fmtDate(firstMove.due)}</span>}
+                {firstMove.estMin ? <span>~{fmtMin(firstMove.estMin)}</span> : null}
+              </div>
+              <div className="bfm-firstmove-why">{why}</div>
+            </div>
+            <div className="bfm-firstmove-actions">
+              <button className="bfm-btn" onClick={() => pickFocusTarget(firstMove.id)}>🎯 Start focus</button>
+              <button className="bfm-ghost" onClick={() => setPrefs((p) => ({ ...p, firstMoveHidden: t }))}>Dismiss</button>
+            </div>
+          </div>
+        );
+      })()}
       {overdue.length > 0 && (
         <div className="bfm-card" style={{ borderLeft: `4px solid ${SIGNAL}` }}>
           <div className="bfm-eyebrow" style={{ color: SIGNAL }}>OVERDUE</div>
