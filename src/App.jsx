@@ -4303,6 +4303,20 @@ const CSS = `
   .bfm-snz { opacity: 1 !important; }
   .bfm-weekchip, .bfm-grow { min-height: 40px; }
 }
+
+/* ═══ v26 ANIM LAYER ═══ */
+/* Animator's single contiguous tail fence. Hosts ALL v26- prefixed keyframes and
+   the wiz-charge/wiz-castwave/kbanner/bfm-cs-haze/bfm-cs-floorglow/victory-ring +
+   hover selectors for anim-2..anim-8. Rules animate transform/opacity/filter ONLY.
+   Every animated element has a VISIBLE resting state (charge/wave glints rest at
+   opacity:0 and only appear during their transient mood/pose; ambient layers rest
+   fully drawn). will-change:transform is limited to the few continuous ambient
+   layers (.bfm-cs-haze/.bfm-cs-floorglow/.wiz-charge). CPU-heavy infinite
+   animations are wrapped in @media(min-width:700px). The global
+   @media(prefers-reduced-motion:reduce) above disables all animation/transition,
+   so this fence does not need to fight it. fxLevel 'Minimal' still shows these
+   CSS-idle ambient layers at rest — OS prefers-reduced-motion is the only CSS gate.
+   Tokens are referenced as var(--bfm-*, <literal fallback>) for order-independence. */
 `;
 
 
