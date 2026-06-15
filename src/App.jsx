@@ -6042,6 +6042,45 @@ const CSS = `
 .bfm-ripple { position: fixed; width: 0; height: 0; pointer-events: none; z-index: 62; transform: translate(-50%, -50%); }
 .bfm-ripple i { position: absolute; left: 0; top: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid rgba(255,198,90,.7); transform: scale(.3); opacity: 0; animation: v26-ripple .5s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) forwards; }
 @keyframes v26-ripple { 0% { opacity: .7; transform: scale(.3); } 100% { opacity: 0; transform: scale(3.2); } }
+/* ═══ anim-wizx: WIZARD advanced-graphics polish (additive; new v26-wizx-* names only) ═══ */
+.wiz .wizx-sweep, .wiz .wizx-hatburst { transform-box: fill-box; transform-origin: center; }
+.wiz.cast .wizx-sweep { animation: v26-wizx-sweep .55s var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)); }
+@keyframes v26-wizx-sweep {
+  0%   { opacity: 0; transform: rotate(-22deg) scale(.5); }
+  35%  { opacity: .55; transform: rotate(4deg) scale(1.05); }
+  100% { opacity: 0; transform: rotate(14deg) scale(1.2); }
+}
+.wiz.cast .wizx-hatburst { animation: v26-wizx-hatburst .5s ease-out; }
+@keyframes v26-wizx-hatburst {
+  0%   { opacity: 0; transform: scale(.4) rotate(0); }
+  40%  { opacity: 1; transform: scale(1.15) rotate(45deg); }
+  100% { opacity: 0; transform: scale(1.5) rotate(90deg); }
+}
+@media (min-width: 700px) {
+  .wiz.idle { animation: v26-wizx-breathe 5.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 70px 145px; }
+}
+@keyframes v26-wizx-breathe {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  50%      { transform: translateY(-1.5px) rotate(-.6deg); }
+}
+.wiz.pleased .hatstar { animation: v26-wizx-pleased-star .7s ease-out; transform-box: fill-box; transform-origin: center; }
+@keyframes v26-wizx-pleased-star {
+  0%   { filter: none; transform: scale(1); }
+  45%  { filter: drop-shadow(0 0 6px rgba(255,198,90,.95)); transform: scale(1.3); }
+  100% { filter: none; transform: scale(1); }
+}
+.wiz.concern .fire { animation: v26-wizx-concern-flame .9s ease-in-out; transform-box: fill-box; transform-origin: 115px 50px; }
+@keyframes v26-wizx-concern-flame {
+  0%   { filter: none; opacity: 1; }
+  50%  { filter: grayscale(.4) brightness(.8); opacity: .78; }
+  100% { filter: none; opacity: 1; }
+}
+.bfm-agent .wiz .orb { animation: v26-wizx-arrive-orb .5s ease-out; transform-box: fill-box; transform-origin: center; }
+@keyframes v26-wizx-arrive-orb {
+  0%   { filter: drop-shadow(0 0 0 rgba(159,216,255,0)); }
+  55%  { filter: drop-shadow(0 0 9px rgba(159,216,255,.9)); }
+  100% { filter: drop-shadow(0 0 0 rgba(159,216,255,0)); }
+}
 `;
 
 
