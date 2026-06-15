@@ -3472,7 +3472,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
 
       {agent && (
         <div className="bfm-agent" style={{ left: agent.x, top: agent.y }}>
-          <div style={{ transform: agent.flip ? "scaleX(-1)" : "none" }}><Wizard mood={agent.mood} size={68} /></div>
+          <div style={{ transform: agent.flip ? "scaleX(-1)" : "none" }}><Wizard mood={agent.mood} size={96} /></div>
         </div>
       )}
 
@@ -5048,6 +5048,20 @@ const CSS = `
 @keyframes v26-dflame {
   from { transform: scaleX(.84) scaleY(.92); opacity: .85; }
   to   { transform: scaleX(1.12) scaleY(1.05); opacity: 1; }
+}
+
+/* anim-r3-7: roaming agent wizard scale-in. The .bfm-agent wrapper mounts fresh
+   each roam (agent: null -> obj), so this one-shot fires once on appearance — a
+   brief pop-in so the (now size 96) wizard reads as present as it starts moving.
+   It animates the outer positioned wrapper (which carries no transform of its
+   own; the inner div owns the flip), so the left/top move transition is
+   untouched. transform/opacity ONLY; reduced motion is covered by the global
+   rule, and at rest the wizard is fully visible (ends at scale 1, opacity 1). */
+.bfm-agent { transform-origin: center; animation: v26-agent-in .4s cubic-bezier(.2,.9,.3,1.25) both; }
+@keyframes v26-agent-in {
+  0%   { opacity: 0; transform: scale(.5); }
+  60%  { opacity: 1; }
+  100% { opacity: 1; transform: scale(1); }
 }
 `;
 
