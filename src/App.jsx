@@ -2300,7 +2300,7 @@ export default function BattleFrontManager() {
   };
   const deleteItem = (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "item", 24)}'`); setModal(null); blastDelete(id, () => setItems((p) => p.filter((i) => i.id !== id))); say(`Burned to ash. Say "undo" to bring it back.`, 4500); };
   const newDraft = (over = {}) => setModal({
-    id: null, title: "", notes: "", type: "task", priority: 2, estMin: null,
+    id: null, title: "", notes: "", type: "task", priority: 2, estMin: null, recurrence: "none",
     frontId: activeFront !== "all" ? activeFront : fronts[0]?.id, due: null, time: null, ...over,
   });
   const quickAddTask = (frontId, title, extra = {}) => {
@@ -2309,7 +2309,7 @@ export default function BattleFrontManager() {
     const { text: cleanTitle, due: phraseDue } = stripDuePhrase(title);
     const finalTitle = (cleanTitle || title).trim() || title;
     const due = extra.due || phraseDue || null;
-    setItems((p) => [...p, { id: nid, frontId, type: "task", title: finalTitle, notes: extra.notes || "", priority: extra.priority || 2, due, time: null, estMin: extra.estMin || null, status: "open", createdAt: Date.now(), aiRank: null, aiNote: null }]);
+    setItems((p) => [...p, { id: nid, frontId, type: "task", title: finalTitle, notes: extra.notes || "", priority: extra.priority || 2, due, time: null, estMin: extra.estMin || null, recurrence: extra.recurrence || "none", status: "open", createdAt: Date.now(), aiRank: null, aiNote: null }]);
     markSpawned([nid]);
   };
 
