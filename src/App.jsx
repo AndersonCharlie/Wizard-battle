@@ -909,6 +909,54 @@ function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDel
   );
 }
 
+/* ═══════════════ modal a11y (usab-1) ═══════════════ */
+// Focus-trap + focus-restore hook for dialog modals. Returns a ref for the modal root.
+// Additive: callers attach role='dialog' aria-modal='true' themselves. Escape stays
+// handled by the existing global keydown listener; this only manages Tab/Shift+Tab + focus.
+function useModalA11y() {
+  const modalRef = useRef(null);
+  useEffect(() => {
+    const prevActive = document.activeElement;
+    const root = modalRef.current;
+    const FOCUSABLE = 'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+    if (root) {
+      const first = root.querySelector(FOCUSABLE);
+      if (first) { try { first.focus(); } catch { /* noop */ } }
+    }
+    const onKey = (e) => {
+      if (e.key !== "Tab" || !modalRef.current) return;
+      const nodes = Array.from(modalRef.current.querySelectorAll(FOCUSABLE)).filter((n) => n.offsetParent !== null || n === document.activeElement);
+      if (!nodes.length) return;
+      const firstN = nodes[0], lastN = nodes[nodes.length - 1];
+      if (e.shiftKey && document.activeElement === firstN) { e.preventDefault(); lastN.focus(); }
+      else if (!e.shiftKey && document.activeElement === lastN) { e.preventDefault(); firstN.focus(); }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      if (prevActive && typeof prevActive.focus === "function") { try { prevActive.focus(); } catch { /* noop */ } }
+    };
+  }, []);
+  return modalRef;
+}
+
+function BugsModal({ bugLog, onClear, onClose }) {
+  const modalRef = useModalA11y();
+  return (
+    <div className="bfm-backdrop" onClick={onClose}>
+      <div className="bfm-modal" onClick={(e) => e.stopPropagation()} ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="bfm-bugsmodal-head">
+        <div className="bfm-modalhead" id="bfm-bugsmodal-head">{"\u{1F41E}"} Bug report ({bugLog.current.length})</div>
+        <div className="bfm-empty" style={{ paddingTop: 0 }}>Tap the log to select it all, copy, and paste it to your developer for source-level diagnosis.</div>
+        <textarea className="bfm-bugta" readOnly value={bugLog.current.map((b) => `[${b.t}] ${b.where}: ${b.msg}`).join("\n") || "No bugs logged. Suspiciously clean."} onFocus={(e) => e.target.select()} />
+        <div className="bfm-modalfoot">
+          <button className="bfm-ghost danger" onClick={onClear}>Clear log</button>
+          <button className="bfm-btn" onClick={onClose}>Done</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ═══════════════ editor modal ═══════════════ */
 
 const EST_OPTS = [["", "no est."], [15, "15m"], [30, "30m"], [45, "45m"], [60, "1h"], [90, "1.5h"], [120, "2h"], [180, "3h"], [240, "4h"]];
@@ -933,10 +981,11 @@ function ItemModal({ draft, fronts, onSave, onDelete, onClose, onFocus, subs = [
     }
     onSave(out);
   };
+  const modalRef = useModalA11y();
   return (
     <div className="bfm-backdrop" onClick={onClose}>
-      <div className="bfm-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="bfm-modalhead">{d.id ? "Edit" : "New"} {d.type}</div>
+      <div className="bfm-modal" onClick={(e) => e.stopPropagation()} ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="bfm-itemmodal-head">
+        <div className="bfm-modalhead" id="bfm-itemmodal-head">{d.id ? "Edit" : "New"} {d.type}</div>
         {d.id && d.type === "task" && d.status === "open" && onFocus && (
           <div className="bfm-focusline">
             <span>{"\u{1F3AF}"} One enemy at a time — lock in and slay this.</span>
@@ -1056,10 +1105,11 @@ function FrontsModal({ fronts, onChange, onClose, itemsByFront }) {
     [arr[i], arr[j]] = [arr[j], arr[i]];
     onChange(arr.map((f, k) => ({ ...f, order: k })));
   };
+  const modalRef = useModalA11y();
   return (
     <div className="bfm-backdrop" onClick={onClose}>
-      <div className="bfm-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="bfm-modalhead">Battle fronts</div>
+      <div className="bfm-modal" onClick={(e) => e.stopPropagation()} ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="bfm-frontsmodal-head">
+        <div className="bfm-modalhead" id="bfm-frontsmodal-head">Battle fronts</div>
         <div className="bfm-empty" style={{ paddingTop: 0 }}>Tap the creature to change a front's sidekick; tap the swatch to recolor.</div>
         {fronts.map((f) => (
           <React.Fragment key={f.id}>
@@ -1093,10 +1143,11 @@ function SettingsModal({ prefs, setPrefs, onClose, onManageFronts, triageActive,
       {children}
     </div>
   );
+  const modalRef = useModalA11y();
   return (
     <div className="bfm-backdrop" onClick={onClose}>
-      <div className="bfm-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="bfm-modalhead">Settings</div>
+      <div className="bfm-modal" onClick={(e) => e.stopPropagation()} ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="bfm-settingsmodal-head">
+        <div className="bfm-modalhead" id="bfm-settingsmodal-head">Settings</div>
         <Row label="Text size">
           <div className="bfm-toggle">
             {[[1, "A"], [1.15, "A+"], [1.3, "A++"]].map(([v, l]) => (
@@ -3362,17 +3413,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       )}
 
       {showBugs && (
-        <div className="bfm-backdrop" onClick={() => setShowBugs(false)}>
-          <div className="bfm-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="bfm-modalhead">{"\u{1F41E}"} Bug report ({bugLog.current.length})</div>
-            <div className="bfm-empty" style={{ paddingTop: 0 }}>Tap the log to select it all, copy, and paste it to your developer for source-level diagnosis.</div>
-            <textarea className="bfm-bugta" readOnly value={bugLog.current.map((b) => `[${b.t}] ${b.where}: ${b.msg}`).join("\n") || "No bugs logged. Suspiciously clean."} onFocus={(e) => e.target.select()} />
-            <div className="bfm-modalfoot">
-              <button className="bfm-ghost danger" onClick={() => { bugLog.current = []; saveKey("bfm-buglog", []); setShowBugs(false); }}>Clear log</button>
-              <button className="bfm-btn" onClick={() => setShowBugs(false)}>Done</button>
-            </div>
-          </div>
-        </div>
+        <BugsModal bugLog={bugLog} onClear={() => { bugLog.current = []; saveKey("bfm-buglog", []); setShowBugs(false); }} onClose={() => setShowBugs(false)} />
       )}
 
       {modal && <ItemModal draft={modal} fronts={fronts} onSave={saveItem} onDelete={deleteItem} onClose={() => setModal(null)} onFocus={(id) => { setModal(null); pickFocusTarget(id); }}
