@@ -2364,6 +2364,15 @@ export default function BattleFrontManager() {
     setAddingFront(false);
     setNewFrontName("");
   };
+  // r3(#1): guarantees a real front id for created items. If fronts exist, use the first;
+  // otherwise synchronously mint a "General" front (same shape as createFront) and return its id so the
+  // task NEVER gets frontId:undefined when the board is empty. Mirrors fronts via fMap-friendly setFronts.
+  const ensureDefaultFront = () => {
+    if (fronts[0]?.id) return fronts[0].id;
+    const nid = uid();
+    setFronts((p) => (p.length ? p : [{ id: nid, name: "General", color: FRONT_COLORS[0], creature: CREATURE_KEYS[0], note: "", order: 0 }]));
+    return nid;
+  };
   const quickAddTask = (frontId, title, extra = {}) => {
     const nid = uid();
     // prod-3: pull a trailing/inline due phrase out of the title; explicit extra.due wins.
@@ -2689,7 +2698,7 @@ Rules:
 - RECURRING: when Charlie says a task repeats (daily / weekly / every Monday / each month / weekdays), set its "recurrence" to the matching enum; on completion the next occurrence is auto-created with the next due date.
 - BE A STRATEGIST: for broad asks ("go through my battlefronts", "what should I focus on", "sort my tasks"), analyze ALL fronts, overdue/due dates, estimates and the calendar; lead with a concrete recommendation (which front, which 1-3 tasks, why), then ACT (start_review / set_priority / start_focus / reschedule) or offer 2-4 sharp options via clarify. Never answer a broad ask with questions alone.
 - MEMORY: this transcript persists across sessions \u2014 continue prior strategies and unfinished front discussions naturally instead of starting over.
-- Combine actions freely (e.g. clear_tasks + start_review to wipe and walk fronts).
+- NEVER WIPE (HARD GUARD): NEVER emit clear_tasks or delete unless Charlie EXPLICITLY says wipe / clear / delete / reset / remove (those literal intents). Vague, strategic, or open-ended openers ("start from the top", "go through everything", "let's begin", "sort me out", "start fresh", "where do I start") are REVIEW asks, NOT destroy asks: if fronts exist, use start_review to walk them; if there are NO fronts (or almost none), PROPOSE a fresh map \u2014 emit 3-6 create_front actions plus a few starter create tasks aimed at the $10K/mo goal and closing clients, then ask in your reply what to adjust. Under no circumstance respond to a vague opener with clear_tasks.
 - Resolve relative dates from today. Infer front, priority (P1=urgent/revenue), realistic estMin.
 - DEPENDENCIES: items flagged "|blocked" wait on a prerequisite (see notes / "blocked by"). NEVER recommend starting a blocked task before its prerequisite — recommend clearing the blocker FIRST, then the blocked task.
 - DATE LANGUAGE: when Charlie writes natural-language dates ("fri", "next week", "tomorrow", "eod", "in 3 days"), resolve them to an exact YYYY-MM-DD relative to today before acting.
@@ -2755,9 +2764,11 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       if (a.type === "create" && Array.isArray(a.items)) {
         a.items.forEach((x) => { if (x.subtask_of) { const pp = fuzzyTask(String(x.subtask_of)); if (pp) { x.parentId = pp.id; x._parentFront = pp.frontId; } delete x.subtask_of; } });
         const wr = warRef.current;
+        // r3(#1): never persist frontId:undefined — mint a real default front when the board is empty.
+        const fallbackFront = (wr && wr.queue[wr.idx]) || fronts[0]?.id || ensureDefaultFront();
         const valid = a.items.filter((x) => x.title).map((x) => ({
           id: uid(),
-          frontId: x._parentFront || (fMap[x.frontId] ? x.frontId : (wr ? wr.queue[wr.idx] : fronts[0]?.id)),
+          frontId: x._parentFront || (fMap[x.frontId] ? x.frontId : fallbackFront),
           type: x.type === "event" ? "event" : "task",
           title: x.title, notes: x.notes || "", priority: x.parentId ? ([1, 2, 3].includes(x.priority) ? x.priority : 3) : ([1, 2, 3].includes(x.priority) ? x.priority : 2),
           due: x.due || null, time: x.time || null, estMin: x.estMin || null,
@@ -2831,6 +2842,11 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
     const has = (...ws) => ws.some((w) => m.includes(w));
     if (m === "resume" || has("resume council", "where i left", "where we left", "pick up where")) { openWarRoom(); return true; }
     if (has("war room", "command meeting") || (has("go through", "walk me", "walk through", "review my", "sort out", "sorted out") && has("front"))) { openWarRoom(); return true; }
+    // r3(#1): "start from the top" is context-aware — open the war room if fronts exist; otherwise fall to the LLM (which now proposes a fresh map, never wipes).
+    if (has("start from the top", "from the top", "start fresh", "go through everything", "let's begin", "lets begin", "start over")) {
+      if (fronts.length > 0) { openWarRoom(); return true; }
+      return false;
+    }
     if (warRef.current && (m === "next" || m === "proceed" || has("next front"))) { warGo(1); return true; }
     if (warRef.current && (m === "back" || has("prev front", "previous front"))) { warGo(-1); return true; }
     if (warRef.current && has("end council", "adjourn")) { closeWarRoom(false); return true; }
