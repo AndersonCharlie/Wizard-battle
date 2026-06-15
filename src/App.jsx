@@ -2358,10 +2358,19 @@ export default function BattleFrontManager() {
     setModal(null);
   };
   const deleteItem = (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "item", 24)}'`); setModal(null); blastDelete(id, () => setItems((p) => p.filter((i) => i.id !== id))); say(`Burned to ash. Say "undo" to bring it back.`, 4500); };
-  const newDraft = (over = {}) => setModal({
-    id: null, title: "", notes: "", type: "task", priority: 2, estMin: null, recurrence: "none",
-    frontId: activeFront !== "all" ? activeFront : fronts[0]?.id, due: null, time: null, ...over,
-  });
+  const newDraft = (over = {}) => {
+    // design-r5-2: with zero fronts a task would get frontId:undefined. Steer the
+    // user to forge a front first instead of opening a broken modal.
+    if (fronts.length === 0 && !over.frontId) {
+      setView("fronts"); setActiveFront("all"); setNewFrontName(""); setAddingFront(true);
+      say("Forge a battlefront first — every order needs a front to live on.", 4500);
+      return;
+    }
+    setModal({
+      id: null, title: "", notes: "", type: "task", priority: 2, estMin: null, recurrence: "none",
+      frontId: activeFront !== "all" ? activeFront : fronts[0]?.id, due: null, time: null, ...over,
+    });
+  };
   // design-r5-1/r5-2: inline front creation. Object shape is byte-identical to
   // FrontsModal.add so storage + the modal stay consistent. Focuses the new front.
   const createFront = (name) => {
@@ -3164,6 +3173,27 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
 
   const FrontsView = () => {
     const list = activeFront === "all" ? fronts : fronts.filter((f) => f.id === activeFront);
+    // design-r5-2: graceful empty state so a skipped/empty app never shows a blank
+    // screen. Steers the user to forge a first front (the safety net for R6 skip).
+    if (list.length === 0) {
+      return (
+        <div className="bfm-card">
+          <div className="bfm-eyebrow" style={{ color: WIZ }}>NO BATTLEFRONTS YET</div>
+          <div className="bfm-empty">No battlefronts yet — forge your first one to start mapping your world.</div>
+          <div className="bfm-emptycta">
+            {addingFront ? (
+              <input className="bfm-frontnameedit bfm-addfront-input" autoFocus placeholder="New front name…" value={newFrontName}
+                onChange={(e) => setNewFrontName(e.target.value)}
+                onBlur={() => { if (newFrontName.trim()) createFront(newFrontName); else { setAddingFront(false); setNewFrontName(""); } }}
+                onKeyDown={(e) => { if (e.key === "Enter") createFront(newFrontName); else if (e.key === "Escape") { setAddingFront(false); setNewFrontName(""); } }} />
+            ) : (
+              <button className="bfm-btn" onClick={() => { setNewFrontName(""); setAddingFront(true); }}>+ Add battlefront</button>
+            )}
+            <button className="bfm-ghost" onClick={() => setPrefs((p) => ({ ...p, onboarded: false }))}>Run orientation</button>
+          </div>
+        </div>
+      );
+    }
     return list.map((f) => {
       const fItems = items.filter((i) => i.frontId === f.id);
       const open = sortItems(triageFilter(fItems.filter((i) => i.status === "open")));
