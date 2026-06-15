@@ -3112,6 +3112,50 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
 const CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap');
 
+/* ═══ v26 DESIGN TOKENS ═══
+   ONE cohesive design-system root. Every semantic token defaults to the
+   exact live JS const / px value the app already renders, so the parchment
+   (light) theme is BYTE-IDENTICAL at textScale 1 — tokens are define-only
+   here; consumers opt in via var(--bfm-*, <literal-fallback>). Dark themes
+   override these in darkCSS. Custom-property resolution is order-independent,
+   so referencing a token before/after this block is always safe. */
+:root, .bfm {
+  /* semantic color tokens (parchment defaults = current values) */
+  --bfm-accent: ${SIGNAL};   /* SIGNAL  #D64516 */
+  --bfm-signal: ${SIGNAL};   /* alias of accent for legibility */
+  --bfm-ink: ${INK};         /* INK     #1A2129 */
+  --bfm-field: ${FIELD};     /* FIELD   #F1F3EF */
+  --bfm-line: ${LINE};       /* LINE    #D9DED8 */
+  --bfm-wiz: ${WIZ};         /* WIZ     #5B3FA8 — 12th theme token */
+  --bfm-surface: #ffffff;    /* card / panel surface */
+  --bfm-sub: #6B7470;        /* muted ink */
+  --bfm-faint: #8B948E;      /* faintest ink */
+  /* type scale — anchored at 15px base; values equal current named px */
+  --bfm-font-display: 'Barlow Condensed', sans-serif;
+  --bfm-font-body: Barlow, -apple-system, sans-serif;
+  --bfm-font-mono: ui-monospace, monospace;
+  --bfm-fs-xs: 11px;
+  --bfm-fs-sm: 13.5px;
+  --bfm-fs-base: 15px;       /* .bfm root */
+  --bfm-fs-md: 15.5px;       /* .bfm-rowtitle */
+  --bfm-fs-lg: 26px;         /* .bfm-title / .bfm-statn */
+  --bfm-fs-xl: 30px;         /* .bfm-herotitle */
+  --bfm-fs-eyebrow: 15px;    /* .bfm-eyebrow */
+  /* spacing scale — 4px base */
+  --bfm-sp-1: 4px;
+  --bfm-sp-2: 8px;
+  --bfm-sp-3: 12px;
+  --bfm-sp-4: 16px;
+  --bfm-sp-5: 24px;
+  --bfm-sp-6: 32px;
+  /* radius + shadow tokens */
+  --bfm-radius-sm: 6px;
+  --bfm-radius: 12px;
+  --bfm-radius-lg: 14px;
+  --bfm-shadow-1: 0 1px 3px rgba(26,33,41,.05);
+  --bfm-shadow-2: 0 10px 22px rgba(91,63,168,.3);
+}
+
 .bfm { min-height: 100vh; background: ${FIELD}; color: ${INK}; font-family: Barlow, -apple-system, sans-serif; font-size: 15px; padding-bottom: 150px; }
 .bfm * { box-sizing: border-box; }
 .bfm button { cursor: pointer; font-family: inherit; }
@@ -3834,6 +3878,13 @@ const CSS = `
   .bfm-cs-input { flex-basis: 100%; }
   .bfm-cs-actions .bfm-btn, .bfm-cs-actions .bfm-ghost { flex: 1; padding: 10px 8px; }
 }
+
+/* ═══ v26 DESIGN ═══ */
+/* Design-system tail fence. Tokens themselves live in the :root/.bfm block at
+   the CSS head; this fence hosts any token-routed tail rules for the Design
+   domain. Tokens default byte-identical to current values, so adding rules here
+   is render-neutral until a consumer references var(--bfm-*). Later domains
+   (anim/prod/usab) append their own fences AFTER this one. */
 `;
 
 
