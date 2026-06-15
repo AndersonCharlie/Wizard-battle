@@ -11,7 +11,8 @@ const WIZ = "#5B3FA8";
 const FRONT_COLORS = ["#3D5A80", "#5F7A4E", "#B07D2B", "#5C6672", "#4A4E8C", "#7D4E6E", "#2E7D74", "#8C5A3C"];
 const SKEY = { fronts: "bfm-fronts", items: "bfm-items", chats: "bfm-brainstorms", prefs: "bfm-prefs", gcal: "bfm-gcal" };
 
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+let _uidSeq = 0; // dbg-13: module-scope monotonic counter so synchronous bulk creates (shared Date.now()) never collide
+const uid = () => Date.now().toString(36) + (_uidSeq++).toString(36) + Math.random().toString(36).slice(2, 7);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
