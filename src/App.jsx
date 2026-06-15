@@ -488,7 +488,7 @@ function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) 
           <div className="bfm-ob-body">
             <h2>Welcome to the War Room.</h2>
             <p>I'm your war-room wizard. In about a minute, we'll map your world into <b>battle fronts</b> \u2014 each guarded by a knight \u2014 and line up your first orders. Ready to build your map?</p>
-            <div className="bfm-ob-actions"><button className="bfm-btn big" onClick={next} autoFocus>{"\u2694\uFE0F"} Begin orientation {"\u2192"}</button></div>
+            <div className="bfm-ob-actions"><button className="bfm-ghost" onClick={() => setPrefs((p) => ({ ...p, onboarded: true }))}>Skip orientation</button><button className="bfm-btn big" onClick={next} autoFocus>{"\u2694\uFE0F"} Begin orientation {"\u2192"}</button></div>
           </div>
         )}
 
@@ -540,7 +540,7 @@ function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) 
               <>
                 <h2>Ready to forge.</h2>
                 <p>I'll turn what you told me into your fronts, knights, and opening tasks. You can edit anything after.</p>
-                <div className="bfm-ob-actions"><button className="bfm-ghost" onClick={back}>{"\u2190"} Back</button><button className="bfm-btn big" onClick={forge} autoFocus>{"\u2728"} Forge the war room {"\u2192"}</button></div>
+                <div className="bfm-ob-actions"><button className="bfm-ghost" onClick={back}>{"\u2190"} Back</button><button className="bfm-ghost" onClick={() => setPrefs((p) => ({ ...p, onboarded: true }))}>Skip orientation</button><button className="bfm-btn big" onClick={forge} autoFocus>{"\u2728"} Forge the war room {"\u2192"}</button></div>
               </>
             )}
           </div>
