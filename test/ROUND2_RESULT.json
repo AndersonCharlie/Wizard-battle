@@ -1,0 +1,238 @@
+{
+  "implementers": [
+    {
+      "domain": "Productivity Expert + Debugger (logic & mic) — R8/R9/R10 + R7/R12-5 in src/App.jsx",
+      "applied": [
+        {
+          "change_id": "prod-r10-2",
+          "note": "Added module-scope normalize() (lowercase, strip possessive 's, collapse non-alnum, trim) near short(); rewrote fuzzyTask to compare normalized exact/includes/reverse-includes over open items plus a word-overlap fallback (tokens len>=3, require >=1 shared word AND >=50% query words). Commit 793dd30."
+        },
+        {
+          "change_id": "prod-r9-1",
+          "note": "Added pure nextRecurDue(fromStr,recurrence) near addDaysStr: daily +1, weekly +7, weekdays +1 skipping Sat/Sun, monthly advance one month CLAMPED to last valid day (verified Jan31->Feb28, Dec31->next-year Jan31), none/unknown null. Commit ceb1d41."
+        },
+        {
+          "change_id": "prod-r8-1",
+          "note": "Added additive item.reschedules; +1 at snooze, applyActions reschedule (when a.due changes date), tryLocalCommand reschedule, and saveItem only when d.due differs from prior. All reads use (x.reschedules||0). Commit 0d2746e."
+        },
+        {
+          "change_id": "prod-r10-1+prod-r9-3",
+          "note": "Single object-literal edit in applyActions create branch: forEach stamps x._parentFront=pp.frontId on resolve; frontId = x._parentFront || (fMap fallback chain); subtask priority defaults P3 else P2; added recurrence default 'none'; also added parentId:x.parentId||null (was previously dropped) so subtasks actually nest. Commit 1da76c4."
+        },
+        {
+          "change_id": "prod-r9-2",
+          "note": "setStatusDone now reads source item; if recurrence!=='none' builds an open clone with next due (base=due if >=today else today), drops parentId (recurring subtask respawns top-level), resets reschedules/aiRank/aiNote, appends in the SAME setItems updater that flips original to done; pushUndo stays before setItems; markSpawned(clone). Commit 28c27eb."
+        },
+        {
+          "change_id": "prod-r9-3-rest",
+          "note": "newDraft adds recurrence:'none'; quickAddTask adds recurrence: extra.recurrence||'none'; saveItem already spreads ...d. All defaults 'none' (backward compatible). Commit e246c10."
+        },
+        {
+          "change_id": "prod-r8-2",
+          "note": "Added strategicSignals useMemo over [items,tick] after blockerOf: {stuck,duplicates,stale,oldestOpenDays,bigFront,overdueCount,totalOpen}. STALE>14d, STUCK overdue>3d|reschedules>=2|(stale&&P<=2) with reason+severity sort, DUPLICATE via normalize() clusters>=2, bigFront by open count; lists capped 4-5, titles via short(). Added signalsRef + mirroring effect. Commit c216dd2."
+        },
+        {
+          "change_id": "prod-r8-3+prod-r9-schema+prod-r10-3",
+          "note": "Three non-overlapping inserts in assistSystem: (R8) compact STRATEGIC SIGNALS context block injected only when non-empty + STRATEGIC COACHING rule; (R9) extended create schema with recurrence enum + subtask_of field + RECURRING rule; (R10) rewrote SUBTASKS rule to STRICT (every item sets verbatim subtask_of, never sets frontId, Kerstin example). Commit 86ca9e6."
+        },
+        {
+          "change_id": "prod-r8-5",
+          "note": "Added two read-only commands before final return false in tryLocalCommand: has('duplicate'/'dupes') -> say clusters or none; has(\"what's stuck\"/'stalled'/...) -> say top stuck+reasons or none. Read via signalsRef, advisory only, placed after all mutating matches. Commit d3abc67."
+        },
+        {
+          "change_id": "prod-r7-1",
+          "note": "Hardened toggleVoice: secure-context guard (isSecureContext||localhost/127.0.0.1/[::1]||file:) with https message+logBug+return; explicit absence branch for navigator.mediaDevices?.getUserMedia (stays graceful in jsdom); voiceStarting one-shot ref declared near voiceOK/voiceDenied, set before getUserMedia, cleared in then/catch/onend/onerror/catch to prevent double-start race. Commit 0ca0a4b."
+        },
+        {
+          "change_id": "prod-r7-2",
+          "note": "Per-error messaging maps implemented in the same toggleVoice edit (shared function): getUserMedia .catch switches on err.name (NotAllowed/Security->voiceDenied+address-bar, NotFound->no mic, NotReadable->in use, Overconstrained->no match, default 'Microphone unavailable: '+name; logBug voice-perm); rec.onerror switches on ev.error (not-allowed/service-not-allowed->voiceDenied+msg, no-speech, audio-capture, network, aborted silent, default 'Voice error: '+error; logBug voice); onresult/onend preserved. Folded into commit 0ca0a4b (cannot land error maps without the handlers prod-r7-1 introduces). All mappings verified present."
+        },
+        {
+          "change_id": "prod-r12-5",
+          "note": "Added effect returning cleanup that stops recRef.current on unmount (guards against setState after teardown). Verified watchdog interval clears on unmount and agentSince.current is stamped at every agentBusyRef=true flip (lines 1894/1926/1950/1971); gcal interval already clears on unmount. No cadence changes. Commit 31d3ed9."
+        }
+      ],
+      "skipped": [],
+      "final_gate": "pass",
+      "notes": "Tree started green and ends green (GATE: PASSED — clean boot, no errors, build green). All 12 assigned change_ids applied in the given order, each committed (793dd30 through 31d3ed9). Only src/App.jsx was edited. Locked decisions honored: recurrence enum is item.recurrence none|daily|weekdays|weekly|monthly; recurring completion auto-spawns next occurrence with recurring subtask respawning TOP-LEVEL (parentId dropped); monthly CLAMPs to last valid day (verified Jan31->Feb28, Dec31->Jan31 next year); no-due recurring anchors off today. R10 fix makes subtasks both inherit parent frontId AND actually nest (the original create map silently dropped parentId — now added). normalize() defined once and shared by fuzzyTask + strategicSignals. R7 cannot be verified headless (jsdom has no mediaDevices/SpeechRecognition); the absence/secure-context branches keep boot graceful, and precise per-error diagnostics are in place for the human to run the manual mic checklist on the deployed https build. Note for downstream owners: prod-r7-2 shares prod-r7-1's commit since both rewrite the same toggleVoice handlers atomically. New persisted fields item.reschedules and item.recurrence are additive (undefined == legacy behavior). I did NOT touch Design's recurrence UI control (design-r9-1) or any non-assigned change_ids."
+    },
+    {
+      "domain": "Animator Master — R11 (remove roaming knights) & R4 (upgrade all animations incl. idle; richer/prominent per-front knights, wizard/council/transition/micro-interaction polish)",
+      "applied": [
+        {
+          "change_id": "anim-r11-3",
+          "note": "Swapped <KnightArrival .../> for <KnightIdle color size tier fancy/> at the FrontsView knightseat button; dropped fid prop; kept button wrapper, fightHit('knight',...) onClick and title. Knight now renders instantly (no horse-ride). KnightArrival/HorseSprite/ARRIVED left as orphans for the Debugger (R12)."
+        },
+        {
+          "change_id": "anim-r11-1",
+          "note": "Deleted the entire {patrol && (<div className='bfm-patrol' key={patrol.key}><KnightIdle.../></div>)} render fragment so no knight roams across the screen. patrol/setPatrol state decl and .bfm-patrol CSS left for the Debugger."
+        },
+        {
+          "change_id": "anim-r11-2",
+          "note": "Removed the Math.random()<0.5 TRUE branch (setPatrol spawn + delayed patrol say + setTimeout setPatrol(null)) from the loaded-gated ambient setInterval; collapsed to the existing else-branch knight-line + wizard-quip chatter. 150000ms cadence, loaded gate, and all guards unchanged. setPatrol now unreferenced (orphan state left for Debugger)."
+        },
+        {
+          "change_id": "anim-r4-3",
+          "note": "Removed the now-inert 'patrol' pose from KnightIdle's pick([...]) pool and the setAct ternary so every chosen beat actually animates. Bumped knightseat size 64->68 for prominence (mobile pinned to 46px by existing @media(max-width:700px) rule). Randomized cadence kept. KnightIdle internal 'patrol' POSE references are gone; the in-place idle loop is intact."
+        },
+        {
+          "change_id": "anim-r4-1",
+          "note": "Added v26 ANIM-fence rules wiring the previously-dead .bfm-kidle act-classes: .bfm-kidle.salute/.cheer/.guard .knight -> finite v26-k-salute/cheer/guard keyframes (transform/opacity only). .bfm-kidle resting identity; .knight.wave pennant rules untouched. No infinite loops, no gate needed."
+        },
+        {
+          "change_id": "anim-r4-2",
+          "note": "Added subtle continuous presence to the PROMINENT knights only (.bfm-creature.knightseat .knight, .bfm-creature.war .knight): v26-kidle-breathe (translateY/scale) + v26-kidle-aura (drop-shadow). Both infinite, GATED behind @media(min-width:700px). Higher specificity cleanly replaces the v10 steps-based kbob for these two instances; tiny low-detail knight chips stay static. No will-change (no jank). filter/transform only, rests drawn."
+        },
+        {
+          "change_id": "anim-r4-4",
+          "note": "Added wizard polish in the v26 fence with NEW v26-wiz-* names: v26-wiz-shimmer (orb drop-shadow pulse on .wiz .worb AND .wiz .orb, GATED >=700px) plus a finite one-shot v26-wiz-castpop scale on .wiz.cast .orb/.worb. Did not rename/touch v10 wizfloat/wizcast/orbpulse/worbitspin; roaming-wizard JS untouched."
+        },
+        {
+          "change_id": "anim-r4-5",
+          "note": "Council depth: a third faint ambient via .bfm-cs-haze::after with v26-cs-embers (opacity/scale drift, GATED >=700px), inheriting haze z-index:1 so it stays below z:3 main / z:4 letterbox. Kept v26-viewin as the single .bfm-viewwrap transition (untouched). Added a press-scale micro-interaction on .bfm-creature.knightseat:active (creature lane, distinct from Design's button hover selectors). transform/opacity/filter only."
+        }
+      ],
+      "skipped": [],
+      "final_gate": "pass",
+      "notes": "All 8 assigned change_ids applied in the given order, each committed individually after a green npm test; final npm test prints GATE: PASSED (clean boot, no console/window errors, vite build green). Only /Users/charlesanderson/Downloads/port 3/src/App.jsx was edited. Constraints honored: (1) R11 roaming knights removed — bfm-patrol render fragment deleted and setPatrol spawn dropped from the ambient interval; KnightArrival horse-ride replaced by direct KnightIdle render at the knightseat. (2) Roaming WIZARD kept intact — agent/setAgent/openFrontRoam/dragonFly untouched (26 references preserved). (3) All new CSS lives only in the /* v26 ANIM LAYER */ fence with v26-prefixed keyframe names (v26-k-salute/cheer/guard, v26-kidle-breathe/aura, v26-wiz-shimmer/castpop, v26-cs-embers) — zero collisions with v10 names (kbob/kswing/wizfloat/wizcast/orbpulse/viewin/patrolwalk untouched). (4) transform/opacity/filter only; every infinite animation gated behind @media(min-width:700px) (the three breathe/aura, wiz-shimmer, cs-embers blocks); finite act-class beats and press-scale ungated. (5) No will-change added (no jank). (6) Every animated element visible at rest. (7) The global @media(prefers-reduced-motion:reduce){.bfm *...animation:none} blanket (line ~3699) already disables all of these. Orphans intentionally LEFT for the Debugger per role scope and conflict_resolution notes: patrol/setPatrol state decl (line ~1552), .bfm-patrol + @keyframes patrolwalk CSS (line ~4234), and the now-unreferenced KnightArrival/HorseSprite/ARRIVED + switchFront's ARRIVED.delete(fid) — these are the prod-r12-3/prod-r12-4 cleanup targets and must NOT be deleted in this round. No harness flow assertions were affected; storage shapes and the action-JSON protocol are unchanged."
+    },
+    {
+      "domain": "Design",
+      "applied": [
+        {
+          "change_id": "design-r2-1",
+          "note": "Inline RENAME in FrontsView: added editingFront/frontNameDraft state; replaced the static .bfm-eyebrow title with new .bfm-fronttitle (visible on mobile) + hover .bfm-frontrename pencil; click/Enter/blur commits via setFronts (same shape as FrontsModal.rename), Escape cancels. CSS in DESIGN/USABILITY fences."
+        },
+        {
+          "change_id": "design-r5-1",
+          "note": "Inline '+ Add battlefront' at rail bottom: addingFront/newFrontName state + createFront() with object shape byte-identical to FrontsModal.add (FRONT_COLORS/CREATURE_KEYS/order); Enter creates, focuses the new front, switches to fronts view. .bfm-addfront dashed-ghost CSS in USABILITY fence."
+        },
+        {
+          "change_id": "design-r5-2",
+          "note": "FrontsView empty state when list.length===0: .bfm-card with copy + inline '+ Add battlefront' (createFront) + 'Run orientation' ghost (onboarded:false). Also guarded newDraft against zero fronts (steers to forge a front instead of an undefined-frontId modal). Reuses .bfm-card/.bfm-empty/.bfm-emptycta."
+        },
+        {
+          "change_id": "design-r6-1",
+          "note": "Added 'Skip orientation' .bfm-ghost (left of primary) on the welcome step and forge step; onClick sets prefs.onboarded=true with no onGenerate -> lands in the empty app (caught by the r5-2 empty state). No prefs-literal change."
+        },
+        {
+          "change_id": "design-r9-1",
+          "note": "Recurrence selector in ItemModal (d.type==='task' only): 'Repeat' .bfm-select bound to field 'recurrence' via set('recurrence',v), options exactly [['none','once'],['daily','daily'],['weekdays','weekdays'],['weekly','weekly'],['monthly','monthly']]. Added TaskRow repeat chip (reuses .bfm-est) when it.recurrence!=='none'. UI only."
+        },
+        {
+          "change_id": "design-r3-2",
+          "note": "Subtask hierarchy: expandedSubs Set + toggleSubExpand; TaskRow gains optional isSub/expanded/onToggleExpand; subTotal chip became a caret toggle (.bfm-subchip); renderWithSubs() renders a parent then its children indented as <TaskRow isSub/> (.bfm-row.sub guide-rail). Applied to FrontsView open + Command overdue/dueToday/p1s + Priority; added !i.parentId to FrontsView done list. sortItems already filters parentId so no double-render (harness t2/t3 each render once)."
+        },
+        {
+          "change_id": "design-r3-1",
+          "note": "Hover '+ subtask' on task rows: TaskRow gains optional onAddSub + local addingSub/subText (gated it.type==='task' && !it.parentId); .bfm-rowsubadd full-width row reveals an input on Enter. addSubInline(parentId,title) in BattleFrontManager mirrors onQuickSub but inherits parent.frontId and auto-expands the parent; wired via rowProps.onAddSub. CSS in USABILITY fence."
+        },
+        {
+          "change_id": "design-r13-1",
+          "note": "Space/hierarchy pass: .bfm-fronthead flex-wrap+row-gap; gave the fronthead a .bfm-fronthead-id (primary title block) + .bfm-fronthead-actions (wrapping button group, margin-left:auto) replacing inline styles; reserved a fixed knightseat column (flex:0 0 auto, min-width); routed .bfm-main gap and desktop .bfm-card padding to --bfm-sp-* tokens (card padding scoped to min-width:641px so the 640px phone rule still wins). Additive overrides in DESIGN fence."
+        },
+        {
+          "change_id": "design-r13-2",
+          "note": "Centralized all new classes in correct fences (verified): DESIGN = .bfm-fronttitle/.bfm-frontnameedit/.bfm-row.sub/.bfm-subchip/fronthead density; USABILITY = .bfm-frontrename/.bfm-addfront/.bfm-rowsubadd+btn+input and extended the @media(pointer:coarse) selector list (.bfm-frontrename,.bfm-rowsubadd). Added parameterized dark-theme overrides in darkCSS for every new colored surface (frontnameedit/frontrename/addfront/rowsubbtn/row.sub/subchip) so the #fff/light-line fallbacks don't leak onto dark cards. No keyframes outside ANIM; all colors via var(--bfm-*) with literal fallbacks."
+        }
+      ],
+      "skipped": [],
+      "final_gate": "pass",
+      "notes": "All 9 assigned change_ids implemented in the given order, each tested individually (npm test 'GATE: PASSED') and committed separately as r2(<change_id>): <title>. Started green, ended green. Edited ONLY src/App.jsx (every commit = 1 file). No prefs-literal/item-shape/protocol changes; recurrence field is exactly 'recurrence' with enum none/daily/weekdays/weekly/monthly (matches LOCKED + Productivity's nextRecurDue/applyActions; 'recur'/'biweekly' rejected). createFront/addSubInline reuse the canonical FrontsModal.add and onQuickSub item shapes verbatim. All animations are opacity/transform-only with visible rest states under the global prefers-reduced-motion rule; no new keyframes. Cross-domain coordination respected: assistSystem/applyActions/setStatusDone untouched (Productivity-owned); recurrence behavior (auto-spawn) is Productivity's domain - I only emit the field. Manual (non-headless) checks for the human: click a front title to inline-rename; rail '+ Add battlefront' inline-creates and focuses; Skip orientation -> empty app shows the prominent +Add battlefront empty state (no blank screen); hover a top-level task -> '+ subtask' control; expand the subtask caret to see indented guide-rail children; verify dark themes + 640px layout on the new surfaces. test/ROUND2_SPEC.json remains untracked (pre-existing; never modified)."
+    },
+    {
+      "domain": "Debugging / Cleanup (R8 strategic-wizard surfacing, R11/R12 dead-code removal + reliability) in /Users/charlesanderson/Downloads/port 3/src/App.jsx",
+      "applied": [
+        {
+          "change_id": "prod-r8-4",
+          "note": "Folded one low-frequency proactive coaching branch into the EXISTING patrol-free ambient interval's r<0.28 idle sub-branch (~15% of the time): when strategicSignals.stuck is non-empty it sayAmbient's '\"<title>\" has stalled (<reason>). Do it, shrink it, or kill it.', else falls through to the existing idle quip. No new timer/state; reuses existing assistBusy/modal/overlay guards and prefs.mute (top-of-effect + sayAmbient both honor mute). Committed 634a88c."
+        },
+        {
+          "change_id": "prod-r12-3",
+          "note": "Removed the orphaned const [patrol,setPatrol]=useState(null) state (Animator had already removed the render+trigger) and the dead .bfm-patrol rule + @keyframes patrolwalk from CSS. Grep-confirmed zero remaining 'patrol' references; roaming wizard and KnightIdle internal pose untouched. Committed 0e1d8ae."
+        },
+        {
+          "change_id": "prod-r12-4",
+          "note": "After anim-r11-3 swapped knightseat to <KnightIdle/>, grep-confirmed KnightArrival was unreferenced (and the sole consumer of HorseSprite); deleted KnightArrival, the module-level ARRIVED Set, the switchFront ARRIVED.delete(fid) line, HorseSprite, and the .bfm-arrive/.bfm-arr-horse/.bfm-arr-knight rules + @keyframes arrride/arrleave/arrdrop (incl. the now-meaningless /* v13 */ comment). KnightSprite/KnightIdle preserved. Committed 96de20c."
+        },
+        {
+          "change_id": "prod-r12-2",
+          "note": "Removed the fully-orphaned const [entrance,setEntrance] state (entrance was never read), its sole reset effect, and all dead entrance/horse-ride CSS: .bfm-entrance, .bfm-ent-horse/knight/dust(+nth-child), @keyframes dustpuff/horseride/horseback/dismount, and the now-unreferenced @keyframes knightpost. Committed dc0f186."
+        },
+        {
+          "change_id": "prod-r12-1",
+          "note": "Deleted dead SEED_FRONTS array and _legacySeed() (never called; SEED_FRONTS's only consumer). Kept seedData() (the real seed returning empty fronts/items). Committed 8b1c655."
+        },
+        {
+          "change_id": "prod-r12-6",
+          "note": "Final dead-code sweep (verification, no source mutation - so no separate src/App.jsx commit). Grep over the full removed-identifier list (SEED_FRONTS,_legacySeed,entrance,setEntrance,patrol,setPatrol,ARRIVED,KnightArrival,HorseSprite,bfm-patrol,patrolwalk,bfm-entrance,bfm-ent-,bfm-arrive,bfm-arr-,arrride,arrleave,arrdrop,horseride,horseback,dismount,dustpuff,knightpost,khorse) returned ZERO references. Confirmed no @keyframes left orphaned (every keyframe has a live animation: ref) and no helper/import became unused (React imports, KnightSprite/KnightIdle/gearOf/knightGear/fancyIds all still used). Verified the KEPT systems are intact: roaming wizard (setAgent/openFrontRoam/dragonFly) and per-front knights (KnightIdle/bfm-kidle/creatureSpeak). Final npm test GREEN."
+        }
+      ],
+      "skipped": [],
+      "final_gate": "pass",
+      "notes": "All 6 assigned change_ids completed in order; started green, ended green (final npm test prints 'GATE: PASSED - clean boot, no errors, build green'). Edited ONLY /Users/charlesanderson/Downloads/port 3/src/App.jsx. Each cleanup commit was preceded by a grep proving zero references, and npm test ran green after every one. prod-r12-6 is a verification-only sweep with no source delta (the removals it audits all landed in prod-r12-1..4), so it has no separate src/App.jsx commit - this is expected. NOTE on two PRE-EXISTING orphaned CSS classes found during the sweep but deliberately NOT removed: .bfm-att (+ .raging/.calm + @keyframes attmarch) and .bfm-blocked have no JSX className consumer, but they predate this round, are unrelated to my R11/R12 removals, and fall outside the prod-r12-6 scoped identifier list; the HARD-CONSTRAINT 'preserve every feature' + 'delete only what this round's removals orphaned' means I left them untouched to avoid touching the goblin-attack / blocked-task features. They are candidates for a future pre-existing-dead-code pass. No behavior or visual changes: prod-r8-4 is purely additive ambient coaching gated behind existing mute/guards; all R12 changes are dead-code deletions with grep-proven zero references. Only untracked file is test/ROUND2_SPEC.json (not committed, per constraints)."
+    }
+  ],
+  "critique": {
+    "gate": "pass",
+    "verdict": "Round 2 is coherent and ships. The four lanes compose cleanly: the recurrence model (nextRecurDue + setStatusDone auto-spawn + create/save/quickAdd defaults + ItemModal selector + TaskRow repeat chip), the R10 subtask front-inheritance fix (_parentFront propagation + hardened normalize()-based fuzzyTask), the R8 strategic-signals layer (memo + signalsRef + assistSystem block + coaching rules + zero-LLM duplicates/stuck commands + ambient nudge), the new usability UI (front rename, inline add-front in rail and empty-state, skip-orientation, hover +subtask, recurrence selector, nested subtask rendering), the animation pass, and the dead-code removal all reference each other consistently. The removal of the roaming knight / horse-ride / patrol / entrance / SEED_FRONTS / _legacySeed is complete with ZERO dangling references in JS or CSS (verified by grep). Storage shape stays backward compatible: recurrence/reschedules/parentId are all additive and read with safe defaults, so pre-existing localStorage items behave unchanged. The action-JSON protocol is extended additively (recurrence + subtask_of in the create schema) with no breaking changes. npm test is green (clean boot, no console/window errors, vite build succeeds). The one genuine cross-agent defect is a CSS cascade collision between anim-r4-1 and anim-r4-2 that silently disables the new knight act-class motions on the most prominent (front-seat) knight on desktop — visual only, no functional break. Everything else is polish.",
+    "must_fix": [],
+    "nice_to_have": [
+      "CSS cascade collision (src/App.jsx, CSS block): `.bfm-creature.knightseat .knight, .bfm-creature.war .knight { animation: v26-kidle-breathe ..., v26-kidle-aura ... }` (~line 4781, anim-r4-2) is declared AFTER `.bfm-kidle.salute/.cheer/.guard .knight { animation: v26-k-* }` (~lines 4749-4751, anim-r4-1) at EQUAL specificity (0,2,1). Source order wins, so on desktop (>=700px) the infinite breathe permanently overrides the salute/cheer/guard one-shots on exactly the front-seat knight that anim-r4-1's act-wiring was meant to enliven. The act motions still fire on the small non-seat knights, but the headline feature is shadowed on the prominent one. Fix: scope/raise specificity of the act rules (e.g. `.bfm-creature.knightseat .bfm-kidle.salute .knight`) or have them animate the `.bfm-kidle` wrapper instead of `.knight` so they don't compete with the breathe on the same element.",
+      "recRef unmount cleanup (src/App.jsx ~line 2215) calls recRef.current.stop(); the SpeechRecognition `onend` handler then runs `setListening(false)` after the component has unmounted. React 18 tolerates this (no crash, possibly a dev warning). Optional: guard with a mounted ref or null recRef in the cleanup to silence it.",
+      "Subtask hierarchy in DayView: `overdue`/`dueToday`/`p1s` are computed from openTasks (no !parentId filter) but rendered through sortItems() which strips parentId, so a subtask carrying its OWN overdue/due-today date never surfaces as a top-level row and only appears nested under its parent if that parent is in the same card AND expanded. This matches pre-existing subtask behavior (not a regression), but is a discoverability gap now that subtasks can be created more freely (hover +subtask, AI subtask_of). Worth a follow-up to surface time-critical subtasks.",
+      "R12 setStatusDone recurrence clone: when a recurring PARENT task with children is completed, the spawned clone (parentId:null) carries no subtasks — the old subtasks stay attached to the now-done parent. This is a reasonable default but undocumented in-UI; a one-line note or future enhancement to re-clone open subtasks could help.",
+      "Token note: the assistSystem SUBTASKS (STRICT) rule plus the new STRATEGIC COACHING and RECURRING rules meaningfully grow the system prompt. It is gated correctly (signals block injected only when non-empty) but the static rule text always ships; fine for now, worth watching if prompt size becomes a concern."
+    ],
+    "requirement_check": [
+      {
+        "requirement": "R2 — Inline rename battlefront in FrontsView (click title / pencil)",
+        "status": "implemented"
+      },
+      {
+        "requirement": "R3 — Hover +subtask quick-add on task rows + nested subtask hierarchy (indent/expand)",
+        "status": "implemented"
+      },
+      {
+        "requirement": "R4 — Animation pass: wire dead knight act-classes, gated breathe/aura, wizard shimmer/cast pop, council embers, press-scale (act-classes partly shadowed on seat knight by R4-2 cascade)",
+        "status": "implemented"
+      },
+      {
+        "requirement": "R5 — Inline + Add battlefront in rail and empty-state, zero-front newDraft guard, createFront helper",
+        "status": "implemented"
+      },
+      {
+        "requirement": "R6 — Skip orientation ghost button in welcome + forge steps sets prefs.onboarded",
+        "status": "implemented"
+      },
+      {
+        "requirement": "R7 — Voice: secure-context + mediaDevices guards, per-error messaging, voiceStarting one-shot (mic is human-verify-only per spec)",
+        "status": "implemented"
+      },
+      {
+        "requirement": "R8 — strategicSignals memo (stuck/duplicate/stale/load), assistSystem signals block + coaching rules, ambient STUCK nudge, zero-LLM duplicates/stuck commands",
+        "status": "implemented"
+      },
+      {
+        "requirement": "R9 — Recurrence: nextRecurDue helper, auto-spawn next occurrence on complete, recurrence defaults in create/save/quickAdd, assistSystem schema, ItemModal selector, TaskRow repeat chip",
+        "status": "implemented"
+      },
+      {
+        "requirement": "R10 — Subtasks inherit parent front (_parentFront), nested priority default, hardened fuzzyTask, emphatic STRICT subtasks prompt rule",
+        "status": "implemented"
+      },
+      {
+        "requirement": "R11 — Remove roaming bfm-patrol render, drop setPatrol from ambient interval (keep chatter), render KnightIdle directly at knightseat (no horse-ride)",
+        "status": "implemented"
+      },
+      {
+        "requirement": "R12 — Cleanup: remove _legacySeed/SEED_FRONTS, entrance state+CSS, KnightArrival/HorseSprite/ARRIVED horse-ride orphans, patrol state/CSS; recRef unmount cleanup; reschedules tracking at all due-push points",
+        "status": "implemented"
+      },
+      {
+        "requirement": "R13 — Space/hierarchy/density pass (fronthead wrap, reserved knight column, token spacing) + centralized usability CSS fences with dark-theme overrides",
+        "status": "implemented"
+      }
+    ]
+  }
+}

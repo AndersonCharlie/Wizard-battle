@@ -88,12 +88,17 @@ Vercel URL (and `http://localhost:5173` for dev) to **Authorized JavaScript orig
 copy the **Client ID** → paste it in the app: **Settings ⚙ → Connections → Google Calendar
 Client ID**. Then **⟳ Sync**.
 
-### 5. Desktop app (Tauri — needs Rust)
+### 5. Desktop app (Tauri — needs Rust) — now AUTO-UPDATES like the web
+The desktop window is configured to **load your live web URL**, so every `git push` updates
+desktop too (no rebuilds). **One edit first:** in `src-tauri/tauri.conf.json`, replace
+`"url": "https://YOUR-VERCEL-URL.vercel.app"` with your real Vercel URL. Then:
 ```bash
 # install Rust once: https://rustup.rs   (curl https://sh.rustup.rs -sSf | sh)
-npm run tauri build   # produces a native installer in src-tauri/target/release/bundle/
+npm run tauri build   # native installer in src-tauri/target/release/bundle/
 ```
-It loads the same app + Supabase, so it syncs identically to web/phone.
+Because it loads the live URL, it shows the same always-current app + Supabase sync (needs
+internet to launch). To go back to a fully-offline bundled build instead, remove that `url`
+line (it falls back to the bundled `dist`, which then needs a rebuild to update).
 
 ### 6. Phone (PWA)
 Open the Vercel URL in mobile Safari/Chrome → Share → **Add to Home Screen**. Launches
@@ -144,3 +149,47 @@ victory ring + check, and hover/active micro-interactions. transform/opacity/fil
 > toolchain) and binary icon generation (done — real `.icns`/`.ico`/PNG set is in `src-tauri/icons/`).
 > The sync-status indicator was implemented self-contained in `sync.js` (a ☁ badge), avoiding the
 > shared-CSS collision that caused its original deferral.
+
+---
+
+## CHANGELOG — Round 2 (features + polish)
+
+Planned by a 4-specialist team gated by a **Final Critic** (plans AND final code reviewed), then
+implemented by sequential domain agents — **35 changes, 0 skipped**, each `npm test`-gated and
+committed (see `git log` for `r2(...)` commits). Final critic verdict: "coherent and ships," gate green.
+
+- **Subtask bug fixed (R10)** — wizard-created subtasks now **nest under the referenced parent
+  AND inherit the parent's battlefront** (root cause: the create path silently dropped `parentId`
+  and never inherited the front; the model also passed a front *name* not an id). The wizard's
+  SUBTASKS rule is now strict, and parent-name matching is fuzzier (`Kerstin's work` → the task).
+- **Recurring tasks (R9)** — `recurrence`: none / daily / weekdays / weekly / monthly (set in the
+  item modal). Completing one spawns the next occurrence; monthly clamps to the last valid day; a
+  recurring subtask respawns top-level.
+- **Strategic wizard (R8)** — derives live signals (stuck/stale/overdue, duplicate-title clusters,
+  heaviest front) and feeds a compact briefing into the wizard so it coaches long-term, not just
+  per-task. Zero-mana commands added: "what's stuck", "duplicates".
+- **Roaming knights removed (R11)** — the patrol knight and the horse-ride entrance are gone; the
+  per-front knights stay and are now more animated/prominent; the roaming **wizard** stays.
+- **Animations (R4)** — richer idle (salute/cheer/guard now actually animate, breathe/aura on the
+  prominent knights), wizard/council/transition/micro-interaction polish; transform/opacity/filter
+  only; reduced-motion safe.
+- **Direct front rename (R2)** + **quick "+ Add battlefront" (R5)** in the Fronts view.
+- **Skip orientation (R6)** — a skip button in onboarding drops you straight into an empty app.
+- **Clearer tasks/subtasks + hover "+" (R3)** — subtask hierarchy is clearer and a "+" appears on a
+  task row to quick-add a subtask.
+- **Microphone hardened (R7)** — secure-context check, `mediaDevices` guard, per-error messages
+  (denied / no-mic / in-use / insecure), and a double-start guard. *Needs your in-browser test:*
+- **Cleanup (R12)** — removed dead code (`_legacySeed`, roaming-knight helpers, orphaned state) and
+  tightened reliability; `npm test` stays green.
+- **Desktop auto-update** — Tauri window loads the live URL (set it post-deploy; see step 5).
+
+### Manual test the harness can't do (please run after deploy / in the live preview)
+**Microphone** (Chrome/Edge): click 🎤 → **Allow** → say "what should I focus on" → it should
+transcribe + send. Deny then re-click → precise "allow in the address bar" message. Firefox (no
+SpeechRecognition) → graceful "no voice magic." Plain `http` (non-localhost) → "needs https."
+**Subtasks**: tell the wizard "add subtasks for <a task name>" → they nest under that task in its
+front. **Animations / layout**: eyeball on desktop + a narrow window.
+
+### Known follow-ups (minor, non-blocking — flagged by the critic)
+- Subtasks with their own due date surface only nested, not as top-level day-view rows (pre-existing).
+- Completing a recurring parent that has subtasks respawns the parent only (subtasks stay on the done copy).
