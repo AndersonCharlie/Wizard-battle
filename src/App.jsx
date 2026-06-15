@@ -2211,7 +2211,8 @@ Respond with ONLY raw JSON, no markdown: {"order":["id",...],"why":{"id":"reason
   const focusCandidates = () => {
     const c = [...itemsRef.current.filter((i) => i.status === "open" && i.type === "task")];
     c.sort(smartCmpStatic(todayStr()));
-    return c.slice(0, 4);
+    // prod-9: annotate (do NOT filter) — blocked picks are kept but ranked last via prod-6.
+    return c.slice(0, 4).map((it) => { const b = isBlocked(it) ? blockerOf(it) : null; return { ...it, _blocked: !!b, _blockerTitle: b ? b.title : "" }; });
   };
   const enterFocus = () => {
     clearChatter();
@@ -2223,7 +2224,10 @@ Respond with ONLY raw JSON, no markdown: {"order":["id",...],"why":{"id":"reason
   const pickFocusTarget = (id) => {
     setFocus({ stage: "on", id, startedAt: Date.now() });
     const it = itemsRef.current.find((i) => i.id === id);
-    say(`'${it?.title}' stands alone before you. NOTHING else exists. Begin.`, 7000);
+    // prod-9: still allow blocked picks, but warn that it waits on a prerequisite.
+    const b = it ? (isBlocked(it) ? blockerOf(it) : null) : null;
+    if (b) say(`This one waits on '${short(b.title, 28)}' — sure you want it first? Either way, NOTHING else exists now. Begin.`, 8000);
+    else say(`'${it?.title}' stands alone before you. NOTHING else exists. Begin.`, 7000);
   };
   const completeFocusTask = () => {
     const f = focusRef.current;
@@ -3200,6 +3204,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
                       <span className="bfm-frontdot" style={{ background: fMap[c.frontId]?.color || "#888" }} />
                       {fMap[c.frontId]?.name} · P{c.priority}{c.due ? ` · ${c.due < t ? "OVERDUE" : fmtDate(c.due)}` : ""}{c.estMin ? ` · ~${fmtMin(c.estMin)}` : ""}
                     </span>
+                    {c._blocked && c._blockerTitle && <span className="bfm-blockernote">waits on "{short(c._blockerTitle, 26)}"</span>}
                   </button>
                 ))}
               </div>
