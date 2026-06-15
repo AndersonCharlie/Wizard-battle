@@ -124,6 +124,11 @@ function knightCounsel(creatureKey, st, t0) {
   const title = short((st.next && st.next.title) || "", 30);
   const noDue = st.next && st.next.type === "task" && st.next.priority === 1 && !st.next.due;
   if (st.n === 0) return { d, urgent: false, t: `${st.f.name} is clear. Reinforce a busier front or scout the next objective.` };
+  // prod-7: additive dependency branch \u2014 if the chosen top item itself is blocked, name the blocker first.
+  // st.blockerTitle is only set when the chosen `next` is itself blocked (all open tasks wait on something).
+  if (st.blockerTitle && title) {
+    return { d, urgent: true, t: `Hold \u2014 '${title}' waits on '${short(st.blockerTitle, 26)}'. Clear the blocker first.` };
+  }
   if (st.od) return { d, urgent: true, t: `${st.od} order${st.od === 1 ? "" : "s"} OVERDUE on ${st.f.name}. By my doctrine of ${d}: strike the oldest first \u2014 '${title}' \u2014 or cull what no longer matters.` };
   if (creatureKey === "merchant" && st.p1) return { d, urgent: true, t: `${st.p1} revenue order${st.p1 === 1 ? "" : "s"} at P1. Which one CLOSES a deal? March '${title}' first \u2014 coin before comfort.` };
   if (creatureKey === "owl" && st.n >= 3) return { d, urgent: false, t: `${st.n} open on ${st.f.name}. Batch them into one 25-minute focus block \u2014 start with '${title}'.` };
@@ -515,14 +520,33 @@ function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) 
 function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, gearOf = () => 0, fancyIds = new Set(), onSpeak, onMarchFront }) {
   const t0 = todayStr();
   const kname = (f) => (CREATURES[f.creature] || {}).name || "Knight";
+  // prod-7: local dependency awareness scoped to this scene's items prop.
+  const _openIds = new Set(items.filter((i) => i.status === "open" && !i.parentId).map((i) => i.id));
+  const _depsOf = (it) => {
+    if (!it) return [];
+    if (Array.isArray(it.deps) && it.deps.length) return it.deps;
+    if (it.parentId && _openIds.has(it.parentId)) return [it.parentId];
+    const notes = (it.notes || "");
+    if (it.status === "open" && DEP_RE.test(notes)) {
+      const low = notes.toLowerCase();
+      const hit = items.find((x) => x.id !== it.id && x.status === "open" && !x.parentId && x.frontId === it.frontId && x.title && x.title.length >= 4 && low.includes(x.title.toLowerCase()));
+      if (hit) return [hit.id];
+    }
+    return [];
+  };
+  const _isBlocked = (it) => it && it.status === "open" && _depsOf(it).some((id) => _openIds.has(id));
+  const _blockerTitle = (it) => { const id = _depsOf(it).find((x) => _openIds.has(x)); const b = id && items.find((x) => x.id === id); return b ? b.title : ""; };
   const stats = fronts.map((f) => {
     const o = items.filter((i) => i.frontId === f.id && i.status === "open");
     const od = o.filter((i) => i.due && i.due < t0).length;
     const p1 = o.filter((i) => i.priority === 1).length;
     const road = o.find((i) => i.roadblock);
-    const next = o.find((i) => i.type === "task") || o[0];
+    const blocked = o.filter((i) => _isBlocked(i)).length;
+    // next prefers the first UNBLOCKED open task (fallback: first blocker / first item)
+    const next = o.find((i) => i.type === "task" && !_isBlocked(i)) || o.find((i) => i.type === "task") || o[0];
+    const blockerTitle = next ? _blockerTitle(next) : "";
     const done = items.filter((i) => i.frontId === f.id && i.status === "done").length;
-    return { f, n: o.length, od, p1, road, next, done, score: p1 * 2 + od * 3 + o.length };
+    return { f, n: o.length, od, p1, road, blocked, blockerTitle, next, done, score: p1 * 2 + od * 3 + o.length - blocked };
   }).sort((x, y) => y.score - x.score);
   const ranked = stats.filter((x) => x.n);
   const totalOpen = ranked.reduce((s2, x) => s2 + x.n, 0);
