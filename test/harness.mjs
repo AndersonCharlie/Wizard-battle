@@ -153,6 +153,50 @@ async function scenario(name, seed, steps) {
   else ok(name + " — no console/window errors");
 }
 
+/* ---------- pure-function gate (GM-owned: recurrence + NL due parsing) ----------
+   nextRecurDue/parseDue are pure, module-scope, and now named-exported from App.jsx.
+   These lock the S2 recurrence-trust math: monthly anchor preservation + the real
+   JS Date overflow on "next month" from a 31st. smartCmpStatic is intentionally NOT
+   tested here — it's a component-internal closure, not a module export. */
+async function pureFns() {
+  console.log("\n▶ pure functions (recurrence + due parsing)");
+  const dom = makeDOM({}); // sets globals so requiring the bundle is safe
+  try {
+    if (existsSync(BUNDLE)) delete require.cache[require.resolve(BUNDLE)];
+    const mod = require(BUNDLE);
+    const { nextRecurDue, parseDue } = mod;
+    assert(typeof nextRecurDue === "function", "nextRecurDue is exported for testing");
+    assert(typeof parseDue === "function", "parseDue is exported for testing");
+
+    // nextRecurDue — daily/weekly/none + the S2 monthly anchor logic
+    assert(nextRecurDue(null, "daily") === null, "nextRecurDue(null) → null");
+    assert(nextRecurDue("2026-01-15", "daily") === "2026-01-16", "daily → +1 day");
+    assert(nextRecurDue("2026-01-15", "weekly") === "2026-01-22", "weekly → +7 days");
+    assert(nextRecurDue("2026-01-15", "none") === null, "unknown recurrence → null");
+    assert(nextRecurDue("2026-01-15", "monthly") === "2026-02-15", "monthly → same day next month");
+    assert(nextRecurDue("2026-01-31", "monthly") === "2026-02-28", "monthly clamps Jan31 → Feb28 (no anchor)");
+    assert(nextRecurDue("2026-02-28", "monthly", 31) === "2026-03-31", "monthly anchor restores Feb28(anchor31) → Mar31");
+    assert(nextRecurDue("2026-03-31", "monthly", 31) === "2026-04-30", "monthly anchor clamps Mar31(anchor31) → Apr30");
+
+    // parseDue — passthrough, relative, and the locked overflow trap
+    assert(parseDue(null) === null, "parseDue(null) → null");
+    assert(parseDue("") === null, "parseDue('') → null");
+    assert(parseDue("2026-06-20") === "2026-06-20", "ISO passthrough");
+    assert(parseDue("today", "2026-06-15") === "2026-06-15", "today → base");
+    assert(parseDue("tomorrow", "2026-06-15") === "2026-06-16", "tomorrow → base+1");
+    assert(parseDue("next week", "2026-06-15") === "2026-06-22", "next week → base+7");
+    assert(parseDue("in 3 days", "2026-06-15") === "2026-06-18", "in N days → base+N");
+    assert(parseDue("3d", "2026-06-15") === "2026-06-18", "Nd shorthand → base+N");
+    assert(parseDue("next month", "2026-01-31") === "2026-03-03", "next month from Jan31 → Mar3 (real JS Date overflow, NOT Feb28)");
+    assert(parseDue("tuesday", "2026-06-15") === "2026-06-16", "weekday → next Tuesday (base Mon → +1)");
+    assert(parseDue("monday", "2026-06-15") === "2026-06-22", "same weekday as base → strictly next week (+7)");
+  } catch (e) {
+    fail("pure-fn block THREW: " + (e?.stack || e));
+  } finally {
+    try { dom.window.close(); } catch (e) {}
+  }
+}
+
 /* ---------- seed for a returning user ---------- */
 function returningSeed() {
   const fronts = [
@@ -184,6 +228,7 @@ function returningSeedFx() {
 /* ═══════════ scenarios ═══════════ */
 async function run() {
   await bundle();
+  await pureFns();
 
   await scenario("fresh user → onboarding", {}, async () => {
     assert(!/Summoning the war room/.test(text()), "splash cleared");

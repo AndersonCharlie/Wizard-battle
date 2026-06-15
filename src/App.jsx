@@ -31,7 +31,7 @@ const addDaysStr = (s, n) => {
    permanently shrink the recurrence (Jan31 -> Feb28 -> Mar31 -> Apr30 ...). Falls back to
    fromStr's own day when no anchor is given (backward compatible). Result is always strictly
    after fromStr. */
-const nextRecurDue = (fromStr, recurrence, anchorDay) => {
+export const nextRecurDue = (fromStr, recurrence, anchorDay) => {
   if (!fromStr) return null;
   if (recurrence === "daily") return addDaysStr(fromStr, 1);
   if (recurrence === "weekly") return addDaysStr(fromStr, 7);
@@ -77,7 +77,7 @@ const DEP_RE = /block|depend|before|after|wait/i;
 // Pure, no module state. Builds dates via the [y,m,d] split convention (no TZ drift).
 const _WD = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const _WD_ABBR = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-const parseDue = (raw, base = todayStr()) => {
+export const parseDue = (raw, base = todayStr()) => {
   if (raw == null) return null;
   let s = String(raw).trim().toLowerCase();
   if (!s) return null;
