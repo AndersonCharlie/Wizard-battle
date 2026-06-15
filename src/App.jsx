@@ -963,7 +963,7 @@ function FrontChip({ front, onClick }) {
 
 /* ═══════════════ task row ═══════════════ */
 
-function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDelete, showFront = true, aiNote, burning, spawned, scorched, levitating, subCount = 0, subTotal = 0, isSub = false, expanded = false, onToggleExpand, onAddSub }) {
+function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDelete, showFront = true, aiNote, burning, spawned, scorched, levitating, subCount = 0, subTotal = 0, isSub = false, subIndex = 0, expanded = false, onToggleExpand, onAddSub }) {
   const t = todayStr();
   const overdue = it.status === "open" && it.due && it.due < t;
   const dueToday = it.status === "open" && it.due === t;
@@ -973,7 +973,7 @@ function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDel
   const commitSub = () => { const v = subText.trim(); if (v && onAddSub) onAddSub(it.id, v); setSubText(""); setAddingSub(false); };
   const canAddSub = onAddSub && it.type === "task" && !it.parentId;
   return (
-    <div className={`bfm-row ${isSub ? "sub" : ""} ${it.status === "done" ? "done" : ""} ${burning ? "burning" : ""} ${spawned ? "spawn" : ""} ${scorched ? "scorch" : ""} ${levitating ? "levitate" : ""}`} data-iid={it.id}>
+    <div className={`bfm-row ${isSub ? "sub" : ""} ${it.status === "done" ? "done" : ""} ${burning ? "burning" : ""} ${spawned ? "spawn" : ""} ${scorched ? "scorch" : ""} ${levitating ? "levitate" : ""}`} data-iid={it.id} style={isSub ? { animationDelay: `${Math.min(subIndex, 8) * 0.04}s` } : undefined}>
       <button className={`bfm-chk ${it.status === "done" ? "done" : ""}`} aria-label={it.status === "done" ? "Mark open" : "Mark done"} onClick={() => onToggle(it.id)}
         style={{ borderColor: front?.color || INK, background: it.status === "done" ? (front?.color || INK) : "transparent" }}>
         {it.status === "done" ? <span className="bfm-chkglyph">✓</span> : ""}
@@ -995,7 +995,7 @@ function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDel
         {it.estMin ? <span className="bfm-est">~{fmtMin(it.estMin)}</span> : null}
         {it.recurrence && it.recurrence !== "none" ? <span className="bfm-est" title={`Repeats ${it.recurrence}`}>{"↻"} {it.recurrence}</span> : null}
         {subTotal ? (onToggleExpand
-          ? <button className={`bfm-est bfm-subchip ${expanded ? "open" : ""}`} title={`Subtasks: ${subTotal - subCount}/${subTotal} done — click to ${expanded ? "collapse" : "expand"}`} onClick={(e) => { e.stopPropagation(); onToggleExpand(it.id); }}>{expanded ? "\u25be" : "\u25b8"} {subTotal - subCount}/{subTotal}</button>
+          ? <button className={`bfm-est bfm-subchip ${expanded ? "open" : ""}`} title={`Subtasks: ${subTotal - subCount}/${subTotal} done — click to ${expanded ? "collapse" : "expand"}`} onClick={(e) => { e.stopPropagation(); onToggleExpand(it.id); }}><span className="bfm-subchev">{"\u25b8"}</span> {subTotal - subCount}/{subTotal}</button>
           : <span className="bfm-est" title={`Subtasks: ${subTotal - subCount}/${subTotal} done — click the task to manage`}>{"\u25b8"} {subTotal - subCount}/{subTotal}</span>) : null}
         {showFront && <FrontChip front={front} onClick={() => onFront && onFront(front.id)} />}
         {it.due && (
@@ -3346,7 +3346,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
     return (
       <React.Fragment key={it.id}>
         <TaskRow it={it} front={front} showFront={showFront} expanded={open} onToggleExpand={toggleSubExpand} {...rowProps} {...rowExtras(it)} />
-        {open && kids.map((k) => <TaskRow key={k.id} it={k} front={front || fMap[k.frontId]} showFront={false} isSub {...rowProps} {...rowExtras(k)} />)}
+        {open && kids.map((k, ki) => <TaskRow key={k.id} it={k} front={front || fMap[k.frontId]} showFront={false} isSub subIndex={ki} {...rowProps} {...rowExtras(k)} />)}
       </React.Fragment>
     );
   };
@@ -3610,7 +3610,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
           return (
             <React.Fragment key={it.id}>
               <TaskRow it={it} front={fMap[it.frontId]} aiNote={sortMode === "ai" ? it.aiNote : null} expanded={ex} onToggleExpand={toggleSubExpand} {...rowProps} {...rowExtras(it)} />
-              {ex && kids.map((k) => <TaskRow key={k.id} it={k} front={fMap[k.frontId]} showFront={false} isSub {...rowProps} {...rowExtras(k)} />)}
+              {ex && kids.map((k, ki) => <TaskRow key={k.id} it={k} front={fMap[k.frontId]} showFront={false} isSub subIndex={ki} {...rowProps} {...rowExtras(k)} />)}
             </React.Fragment>
           );
         }) : <div className="bfm-empty">No open tasks anywhere. Either you're winning or the board's stale.
@@ -4925,6 +4925,9 @@ const CSS = `
 .bfm-subchip { border: none; cursor: pointer; font-weight: 600; transition: transform .12s ease; }
 .bfm-subchip:hover { transform: scale(1.05); color: var(--bfm-wiz, ${WIZ}); }
 .bfm-subchip.open { color: var(--bfm-wiz, ${WIZ}); }
+/* A3(7) subtask chevron rotates instead of jump-cutting between glyphs. */
+.bfm-subchev { display: inline-block; transform-origin: center; transition: transform var(--bfm-dur-quick, .22s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)); }
+.bfm-subchip.open .bfm-subchev { transform: rotate(90deg); }
 
 /* design-r13-1: space / hierarchy / density pass. Additive overrides only — these
    reference --bfm-sp-* tokens so spacing is consistent and tune-able in one place.
@@ -5495,6 +5498,10 @@ const CSS = `
 /* (14) Cauldron tier label — keyed remount on level-up pops the new tier text. */
 .bfm-cauldlbl { display: inline-block; animation: v26-tier-up var(--bfm-dur-beat, .4s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)) both; }
 @keyframes v26-tier-up { 0% { opacity: 0; transform: scale(.85); } 55% { opacity: 1; transform: scale(1.15); } 100% { opacity: 1; transform: scale(1); } }
+/* (7) Subtask expand cascade — child rows pop in staggered (animationDelay set
+   inline by subIndex). Rests at translateY(0)/opacity 1. */
+.bfm-row.sub { animation: v26-subrow-in var(--bfm-dur-quick, .22s) var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) both; }
+@keyframes v26-subrow-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
 /* (11) Gcal sync-confirm — the G✓ badge mounts when the push succeeds and pops
    with a brief green glow. Rests at scale 1, no shadow. */
 .bfm-syncok { display: inline-block; transform-origin: center; animation: v26-sync-confirm var(--bfm-dur-beat, .4s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)) both; }
