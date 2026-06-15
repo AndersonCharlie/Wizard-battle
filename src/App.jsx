@@ -892,7 +892,23 @@ const EST_OPTS = [["", "no est."], [15, "15m"], [30, "30m"], [45, "45m"], [60, "
 function ItemModal({ draft, fronts, onSave, onDelete, onClose, onFocus, subs = [], onQuickSub, onToggleSub, onOpenSub, onDeleteSub }) {
   const [subText, setSubText] = useState("");
   const [d, setD] = useState(draft);
+  const [dueNL, setDueNL] = useState(""); // prod-2: natural-language due, native picker stays source of truth
   const set = (k, v) => setD((p) => ({ ...p, [k]: v }));
+  const applyDueNL = () => {
+    const raw = dueNL.trim();
+    if (!raw) return;
+    const parsed = parseDue(raw);
+    if (parsed) { set("due", parsed); setDueNL(""); }
+  };
+  // prod-2: resolve a due phrase from the title ONLY at Save (never mutate title mid-typing).
+  const commitSave = () => {
+    let out = d;
+    if (!out.due) {
+      const { text, due } = stripDuePhrase(out.title);
+      if (due) out = { ...out, title: text || out.title, due };
+    }
+    onSave(out);
+  };
   return (
     <div className="bfm-backdrop" onClick={onClose}>
       <div className="bfm-modal" onClick={(e) => e.stopPropagation()}>
@@ -921,7 +937,7 @@ function ItemModal({ draft, fronts, onSave, onDelete, onClose, onFocus, subs = [
           </div>
         )}
         <input className="bfm-input" autoFocus placeholder={d.type === "event" ? "Event title" : "Task title"} value={d.title}
-          onChange={(e) => set("title", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && d.title.trim()) onSave(d); }} />
+          onChange={(e) => set("title", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && d.title.trim()) commitSave(); }} />
         <div className="bfm-fieldrow">
           <select className="bfm-select" value={d.frontId} onChange={(e) => set("frontId", e.target.value)}>
             {fronts.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
@@ -947,6 +963,9 @@ function ItemModal({ draft, fronts, onSave, onDelete, onClose, onFocus, subs = [
           <input type="time" className="bfm-input" style={{ width: 112 }} value={d.time || ""} onChange={(e) => set("time", e.target.value || null)} />
           {d.due && <button className="bfm-ghost" onClick={() => { set("due", null); set("time", null); }}>clear</button>}
         </div>
+        <input className="bfm-input" placeholder="e.g. fri, tomorrow, next week" value={dueNL}
+          onChange={(e) => setDueNL(e.target.value)} onBlur={applyDueNL}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyDueNL(); } }} />
         {d.type === "event" && d.due && !d.gcalId && (
           <label className="bfm-fieldrow" style={{ fontSize: 13.5, color: "#4A534E", cursor: "pointer" }}>
             <input type="checkbox" checked={!!d.gcal} onChange={(e) => set("gcal", e.target.checked)} />
@@ -958,7 +977,7 @@ function ItemModal({ draft, fronts, onSave, onDelete, onClose, onFocus, subs = [
           {d.id ? <button className="bfm-ghost danger" onClick={() => onDelete(d.id)}>Delete</button> : <span />}
           <div style={{ display: "flex", gap: 8 }}>
             <button className="bfm-ghost" onClick={onClose}>Cancel</button>
-            <button className="bfm-btn" disabled={!d.title.trim()} onClick={() => onSave(d)}>Save</button>
+            <button className="bfm-btn" disabled={!d.title.trim()} onClick={commitSave}>Save</button>
           </div>
         </div>
       </div>
