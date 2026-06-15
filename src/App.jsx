@@ -974,9 +974,9 @@ function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDel
   const canAddSub = onAddSub && it.type === "task" && !it.parentId;
   return (
     <div className={`bfm-row ${isSub ? "sub" : ""} ${it.status === "done" ? "done" : ""} ${burning ? "burning" : ""} ${spawned ? "spawn" : ""} ${scorched ? "scorch" : ""} ${levitating ? "levitate" : ""}`} data-iid={it.id}>
-      <button className="bfm-chk" aria-label={it.status === "done" ? "Mark open" : "Mark done"} onClick={() => onToggle(it.id)}
+      <button className={`bfm-chk ${it.status === "done" ? "done" : ""}`} aria-label={it.status === "done" ? "Mark open" : "Mark done"} onClick={() => onToggle(it.id)}
         style={{ borderColor: front?.color || INK, background: it.status === "done" ? (front?.color || INK) : "transparent" }}>
-        {it.status === "done" ? "✓" : ""}
+        {it.status === "done" ? <span className="bfm-chkglyph">✓</span> : ""}
       </button>
       <div className="bfm-rowmain" onClick={() => onEdit(it)}>
         <div className="bfm-rowtitle">
@@ -1109,7 +1109,7 @@ function ItemModal({ draft, fronts, onSave, onDelete, onClose, onFocus, subs = [
             <div className="bfm-lbl">SUBTASKS{subs.length ? ` (${subs.filter((x) => x.status === "open").length} open)` : ""}</div>
             {subs.map((x) => (
               <div key={x.id} className={`bfm-subrow ${x.status === "done" ? "done" : ""}`}>
-                <button className="bfm-subcheck" onClick={() => onToggleSub(x.id)}>{x.status === "done" ? "✓" : ""}</button>
+                <button className="bfm-subcheck" onClick={() => onToggleSub(x.id)}>{x.status === "done" ? <span className="bfm-chkglyph">✓</span> : ""}</button>
                 <span className="bfm-subtitle" onClick={() => onOpenSub(x)} title="Open — subtasks can hold their own subtasks">{x.title}</span>
                 <button className="bfm-snz" title="Delete subtask" onClick={() => onDeleteSub(x.id)}>{"\u{1F5D1}"}</button>
               </div>
@@ -5473,6 +5473,10 @@ const CSS = `
 /* (1) Modal open — backdrop fades, modal rises + slight overshoot scale. */
 @keyframes v26-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes v26-modal-in { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
+/* (2/12) Check-pop — the ✓ glyph mounts fresh on toggle-to-done, popping in
+   (used by row .bfm-chk + modal .bfm-subcheck). Rests at scale 1 / opacity 1. */
+.bfm-chkglyph { display: inline-block; transform-origin: center; animation: v26-chk-pop var(--bfm-dur-quick, .22s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)) both; }
+@keyframes v26-chk-pop { 0% { opacity: 0; transform: scale(.6); } 55% { opacity: 1; transform: scale(1.18); } 100% { opacity: 1; transform: scale(1); } }
 `;
 
 
