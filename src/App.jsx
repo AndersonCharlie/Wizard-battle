@@ -1582,7 +1582,6 @@ export default function BattleFrontManager() {
   const [warAdvisor, setWarAdvisor] = useState(null);
   const [weekAnchor, setWeekAnchor] = useState(() => { const d = new Date(); return addDaysStr(todayStr(), -d.getDay()); });
   const [entrance, setEntrance] = useState(null);
-  const [patrol, setPatrol] = useState(null);
   const [padOpen, setPadOpen] = useState(null);
   const [warPhase, setWarPhase] = useState("fronts");
   /* bug log + wizard chat memory: load once */
@@ -4364,8 +4363,6 @@ const CSS = `
 .bfm-slash.big { width: 78px; height: 6px; margin-left: -39px; box-shadow: 0 0 14px rgba(255,236,170,.95); background: linear-gradient(90deg, transparent, #FFEFAF, #FFFFFF, transparent); }
 @keyframes slashfx { 0% { opacity: 0; transform: scaleX(.2) rotate(inherit); } 18% { opacity: 1; transform: scaleX(1.1); } 100% { opacity: 0; transform: scaleX(1) translateY(4px); } }
 @keyframes knightpost { from { opacity: 1; } to { transform: translateX(150px) translateY(22px); opacity: 0; } }
-.bfm-patrol { position: fixed; bottom: 96px; left: -60px; z-index: 55; pointer-events: none; animation: patrolwalk 10s steps(24) forwards; }
-@keyframes patrolwalk { 0% { left: -60px; } 38% { left: 42vw; } 55% { left: 42vw; } 100% { left: 105vw; } }
 .wiz .wcape { transform-origin: 64px 60px; transform-box: view-box; animation: capesway 3s ease-in-out infinite alternate; }
 .wiz .worbit { animation: worbitspin 7s linear infinite; transform-origin: 70px 96px; transform-box: view-box; }
 @keyframes worbitspin { to { transform: rotate(360deg); } }
