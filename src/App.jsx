@@ -731,6 +731,8 @@ function Wizard({ mood, size = 92 }) {
         <circle className="orb" cx="20.5" cy="35" r="8" fill={"url(#" + gid + "o)"} />
         <path className="orbswirl" d="M15,34 Q20.5,30 26,35 Q20.5,38 15,34" fill="none" stroke="#fff" strokeWidth="1.3" opacity="0.8" strokeLinecap="round" />
       </g>
+      {/* v26 anim: orb charge glint — rests hidden, pulses while mood='think' (charging) */}
+      <circle className="wiz-charge" cx="20.5" cy="35" r="8" fill="none" stroke="#EAF7FF" strokeWidth="1.4" opacity="0" />
       <path className="wcape" d="M64,58 Q40,92 44,134 L60,122 Q57,92 72,62 Z" fill="#2E2152" opacity="0.92" />
       {/* robe with hem sway + embroidered stars */}
       <path d="M70,56 L36,140 Q70,150 104,140 Z" fill={"url(#" + gid + "r)"} />
@@ -759,6 +761,8 @@ function Wizard({ mood, size = 92 }) {
       <circle className="femb e1" cx="112" cy="34" r="1.7" fill="#FF8C2B" opacity="0" />
       <circle className="femb e2" cx="118" cy="32" r="1.4" fill="#FFC65A" opacity="0" />
       <circle className="femb e3" cx="115" cy="30" r="1.2" fill="#FFF3C2" opacity="0" />
+      {/* v26 anim: cast-wave glint — rests hidden, expands once when mood='cast' */}
+      <circle className="wiz-castwave" cx="115" cy="44" r="6" fill="none" stroke="#FFC65A" strokeWidth="2" opacity="0" />
       <circle className="burst" cx="115" cy="44" r="13" fill="none" stroke="#FF8C2B" strokeWidth="3" />
       {/* head */}
       <circle cx="70" cy="44" r="17" fill="#F2C49B" />
@@ -4317,6 +4321,25 @@ const CSS = `
    so this fence does not need to fight it. fxLevel 'Minimal' still shows these
    CSS-idle ambient layers at rest — OS prefers-reduced-motion is the only CSS gate.
    Tokens are referenced as var(--bfm-*, <literal fallback>) for order-independence. */
+
+/* anim-2: wizard charge (orb) + cast-wave (fireball) glints.
+   Resting state: opacity:0 (no glint at rest). transform-box:fill-box so SVG
+   transforms scale about the element center, not the viewport origin. */
+.wiz .wiz-charge, .wiz .wiz-castwave { transform-box: fill-box; transform-origin: center; }
+/* charge: rings up while the wizard is 'thinking' (gathering mana). Continuous
+   ambient pulse — one of the three will-change:transform layers (anim-8). */
+.wiz.think .wiz-charge { will-change: transform; animation: v26-charge 1.1s ease-in-out infinite; }
+@keyframes v26-charge {
+  0% { opacity: 0; transform: scale(.7); }
+  45% { opacity: .85; transform: scale(1.08); }
+  100% { opacity: 0; transform: scale(1.5); }
+}
+/* cast-wave: a single shockwave ring on each 'cast'. Transient, not infinite. */
+.wiz.cast .wiz-castwave { animation: v26-castwave .55s cubic-bezier(.2,.7,.3,1); }
+@keyframes v26-castwave {
+  0% { opacity: .9; transform: scale(.4); }
+  100% { opacity: 0; transform: scale(2.6); }
+}
 `;
 
 
