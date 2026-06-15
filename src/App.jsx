@@ -936,6 +936,7 @@ function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDel
           : <button className="bfm-snz" style={{ opacity: 1, color: "#4285F4", borderColor: "#B8CFF5" }} title="Push to Google Calendar" onClick={() => onGcal(it)}>→G</button>)}
         {it.status === "open" && <button className="bfm-snz" title="Push 1 day" onClick={() => onSnooze(it.id)}>+1d</button>}
         {it.estMin ? <span className="bfm-est">~{fmtMin(it.estMin)}</span> : null}
+        {it.recurrence && it.recurrence !== "none" ? <span className="bfm-est" title={`Repeats ${it.recurrence}`}>{"↻"} {it.recurrence}</span> : null}
         {subTotal ? <span className="bfm-est" title={`Subtasks: ${subTotal - subCount}/${subTotal} done — click the task to manage`}>{"\u25b8"} {subTotal - subCount}/{subTotal}</span> : null}
         {showFront && <FrontChip front={front} onClick={() => onFront && onFront(front.id)} />}
         {it.due && (
@@ -1068,6 +1069,14 @@ function ItemModal({ draft, fronts, onSave, onDelete, onClose, onFocus, subs = [
             <span className="bfm-lbl" style={{ marginLeft: 8 }}>Est.</span>
             <select className="bfm-select" style={{ width: 92, flex: "none" }} value={d.estMin || ""} onChange={(e) => set("estMin", e.target.value ? Number(e.target.value) : null)}>
               {EST_OPTS.map(([v, l]) => <option key={l} value={v}>{l}</option>)}
+            </select>
+          </div>
+        )}
+        {d.type === "task" && (
+          <div className="bfm-fieldrow">
+            <span className="bfm-lbl">Repeat</span>
+            <select className="bfm-select" value={d.recurrence || "none"} onChange={(e) => set("recurrence", e.target.value)}>
+              {[["none", "once"], ["daily", "daily"], ["weekdays", "weekdays"], ["weekly", "weekly"], ["monthly", "monthly"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </div>
         )}
