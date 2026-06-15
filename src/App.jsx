@@ -414,38 +414,6 @@ function GoblinSprite({ size = 15, i = 0 }) {
     </svg>
   );
 }
-function HorseSprite({ size = 38, color = "#8A66D6" }) {
-  return (
-    <svg className="khorse" viewBox="0 0 24 18" width={size} height={Math.round(size * 0.75)} shapeRendering="crispEdges">
-      <rect x="3" y="6" width="14" height="6" fill="#7A5230" />
-      <rect x="3" y="6" width="14" height="3" fill={color} opacity="0.85" />
-      <rect x="3" y="8.6" width="14" height="0.9" fill="#D9B36A" />
-      <rect x="16" y="2" width="4.6" height="6" fill="#7A5230" />
-      <rect x="16" y="2" width="4.6" height="2.4" fill="#C8CDD6" />
-      <rect x="19.6" y="0.4" width="2" height="2" fill={color} />
-      <rect x="1" y="6" width="2.4" height="7" fill="#5C3D22" />
-      <rect x="4" y="12" width="2.2" height="5.4" fill="#5C3D22" /><rect x="8" y="12" width="2.2" height="5.4" fill="#5C3D22" /><rect x="12" y="12" width="2.2" height="5.4" fill="#5C3D22" /><rect x="14.8" y="12" width="2.2" height="5.4" fill="#5C3D22" />
-    </svg>
-  );
-}
-const ARRIVED = new Set();
-function KnightArrival({ color, size = 64, fid = "", tier = 0, fancy = false }) {
-  const [phase, setPhase] = useState(() => (ARRIVED.has(fid) ? "posted" : "ride"));
-  useEffect(() => {
-    if (phase !== "ride") return;
-    ARRIVED.add(fid);
-    const t = setTimeout(() => setPhase("posted"), 3000);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  if (phase === "posted") return <KnightIdle color={color} size={size} tier={tier} fancy={fancy} />;
-  return (
-    <span className="bfm-arrive" style={{ width: size + 12, height: size + 8 }}>
-      <span className="bfm-arr-horse"><HorseSprite size={Math.round(size * 1.08)} color={color} /></span>
-      <span className="bfm-arr-knight"><KnightSprite color={color} size={Math.round(size * 0.8)} tier={tier} fancy={fancy} /></span>
-    </span>
-  );
-}
 function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) {
   const [step, setStep] = useState(0);
   const [ans, setAns] = useState({ goals: "", fronts: "", urgent: "", blockers: "" });
@@ -3123,7 +3091,6 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
   const switchFront = (fid, e) => {
     if (e?.currentTarget && !reduced && (fid !== activeFront || view !== "fronts")) { const r = e.currentTarget.getBoundingClientRect(); starsAt(r.right - 12, r.top + r.height / 2, 5); }
     flashMood("cast", 400);
-    ARRIVED.delete(fid);
     setActiveFront(fid); setView("fronts");
   };
 
@@ -4333,13 +4300,6 @@ const CSS = `
   .bfm-cs-actions .bfm-btn, .bfm-cs-actions .bfm-ghost { flex: 1; padding: 10px 8px; }
 }
 
-/* v13 */
-.bfm-arrive { position: relative; display: inline-block; overflow: visible; }
-.bfm-arr-horse { position: absolute; left: 0; bottom: 0; animation: arrride .9s steps(7) forwards, arrleave 1s steps(7) 1.8s forwards; }
-.bfm-arr-knight { position: absolute; left: 2px; bottom: 10px; animation: arrride .9s steps(7) forwards, arrdrop .4s steps(3) 1.1s forwards; }
-@keyframes arrride { from { transform: translateX(-110px); opacity: .85; } to { transform: translateX(0); opacity: 1; } }
-@keyframes arrleave { from { transform: translateX(0) scaleX(-1); opacity: 1; } to { transform: translateX(-130px) scaleX(-1); opacity: 0; } }
-@keyframes arrdrop { from { transform: translateX(0) translateY(0); } to { transform: translateX(5px) translateY(10px); } }
 .bfm-pressure.scene .goblin { animation: gattack 1.1s steps(3) infinite; }
 @keyframes gattack { 0%, 100% { transform: translateX(0); } 42% { transform: translateX(-4px) rotate(-9deg); } 60% { transform: translateX(1px) rotate(3deg); } }
 .bfm-pressure.scene .knight { animation: klunge 1.2s steps(3) infinite; }
