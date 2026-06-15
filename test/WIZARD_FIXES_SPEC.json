@@ -1,0 +1,393 @@
+{
+  "passes": [
+    {
+      "area": "Wizard text/chat bubble + ledger (Battle Front Manager, src/App.jsx)",
+      "items": [
+        {
+          "id": "WT-1",
+          "title": "Say() bubble overlaps/blocks screen content and is hard to read — make non-blocking, readable, clearly dismissible",
+          "kind": "bug",
+          "goal": "The wizard speech bubble must never intercept clicks on underlying task/board content, must stay within a sane width, sit at a sensible stacking level, keep high contrast, and remain obviously dismissible without trapping pointer events.",
+          "root_cause": "The bubble is an opaque, click-capturing overlay anchored to the bottom dock. CSS .bfm-bubble (App.jsx line 4165) sets position:absolute; bottom:100%; left:8px; max-width:340px; z-index:95 with NO pointer-events rule, so it floats above the dock (.bfm-dock z-index:30, line 4125) and over bottom-area task rows. The React node WizBubble (lines 3217-3222) wraps content in <div className=\"bfm-bubble\" onClick={(e)=>e.stopPropagation()}> and the dismiss button also stopPropagation — making the whole bubble an interactive surface that swallows clicks meant for content beneath it. At 340px wide on mobile (overrides at 4577 max-width:220px and 4615 min(72vw,250px)) it still covers a large bottom strip. Contrast itself is acceptable (INK bg / #fff text) but the blocking + width is the real defect.",
+          "spec": "In CSS .bfm-bubble (line 4165): add pointer-events:none so the bubble body never blocks clicks to content beneath; keep z-index but lower from 95 to sit just above the dock yet below modals/overlays (e.g. ~46, below .bfm-backdrop:70 and .bfm-focus/.bfm-war:44 — pick a value that is above dock content but does not cover overlays; since WizBubble only renders when !overlayOn at line 3850, 40-50 is safe). Re-enable interaction ONLY on the dismiss control: add a rule .bfm-bubblex { pointer-events:auto; } (and, if the bubble text must be selectable, .bfm-bubble span { pointer-events:auto } — optional). Tighten width: reduce desktop max-width to ~300px and confirm the two responsive overrides remain. Optionally add a subtle backdrop-blur/box-shadow already implied by INK background for readability; do NOT change colors (contrast is fine). In WizBubble (3217-3222) the outer onClick stopPropagation becomes unnecessary once pointer-events:none is set — leave the button's onClick+stopPropagation (now the only interactive element). Keep the dismiss ✕ button.",
+          "where": "App.jsx CSS .bfm-bubble line 4165, .bfm-bubblex line 4166, responsive overrides lines 4577 and 4615; WizBubble component lines 3217-3222; render site line 3850 (inside .bfm-wizwrap, dock z-index 4125).",
+          "risk": "low",
+          "anim_notes": "Do not alter the bubblein keyframe (line 4169) which already uses opacity+transform only and is reduced-motion safe via the global rule near 3953. pointer-events and z-index changes have no animation/60fps impact. No new motion introduced."
+        },
+        {
+          "id": "WT-2",
+          "title": "Ledger (msgLog/showLog) shows only WIZARD lines — include USER prompts (both roles); confirm cross-session memory",
+          "kind": "feature",
+          "goal": "The visible Wizard's Ledger must show the full back-and-forth — both the user's prompts and the wizard's replies, in order, role-labeled — and the LLM must continue to remember chat/context across sessions with a sensible, token-aware cap.",
+          "root_cause": "say() (line 1830-1838) pushes ONLY wizard text into msgLog.current (line 1832, cap 8). User input from sendAssist (line 3106-3112) is never written to msgLog — it goes only into transcript.current (line 3112). The ledger render (lines 3854-3859) maps msgLog.current, so it is wizard-only. Cross-session LLM memory ALREADY exists separately: transcript.current is a ref (line 1631) loaded from bfm-chatmem on mount (lines 1677-1679), stores BOTH roles capped at 16 (lines 3112,3116), and persists via saveKey('bfm-chatmem') (line 3117). So the memory requirement is largely met; the gap is (a) the ledger does not reflect user turns, and (b) the cap is a fixed count (16) rather than token-aware.",
+          "spec": "Make the ledger render from a role-tagged source instead of the wizard-only msgLog. Lowest-risk additive approach: change msgLog entries from bare strings to {role:'wizard'|'user', text} objects. (1) In say() (line 1832) push {role:'wizard', text} and bump the cap from 8 to ~12-16 to fit both roles. (2) In sendAssist (after line 3107 once msg is computed, before the AI call) push {role:'user', text:msg} to msgLog.current with the same cap — for non-internal turns only (skip when internal===true so war-question/internal probes do not clutter the ledger). (3) Update the ledger render (lines 3857-3858) to handle objects: show a small role label/avatar (e.g. a 'You'/wizard glyph) and m.text; keep the reverse() newest-first order and the empty-state 'Silence. For now.' line. (4) Backward-compat: msgLog is an in-memory ref (NOT persisted), so no stored-shape migration is needed; but guard the render with typeof m === 'string' ? m : m.text to tolerate any in-flight string entries. For cross-session memory: keep transcript.current/bfm-chatmem as the LLM context (already both-roles, persisted). Make the cap token-aware: replace the fixed .slice(-16) at lines 3112 and 3116 with a helper that trims oldest turns until an approximate token budget (e.g. ~3000-4000 tokens via a chars/4 heuristic) is met, preserving role pairing — Groq/Claude token-aware per constraints. Do NOT change the system prompt MEMORY rule (line 2869).",
+          "where": "say() lines 1830-1838 (push site 1832); sendAssist lines 3106-3117 (user push after 3107; transcript caps 3112/3116; persist 3117); ledger render lines 3854-3859; transcript ref + load lines 1631, 1636, 1677-1679.",
+          "risk": "med",
+          "anim_notes": "No animation change. The ledger panel keeps its existing bubblein/scroll behavior. If adding a per-line role badge, use static styling only — no new keyframes. Ensure long transcripts still scroll within .bfm-logpanel max-height:250px (line 4298)."
+        },
+        {
+          "id": "WT-3",
+          "title": "Ledger is hard to close — add ✕, Esc, and click-away; no sticky state",
+          "kind": "bug",
+          "goal": "The Wizard's Ledger panel must be trivially dismissible: a visible ✕ inside the panel, the Esc key, and clicking anywhere outside the panel all close it, with no sticky-open state.",
+          "root_cause": "showLog is toggled ONLY by the 💬 button (line 3853, setShowLog((v)=>!v)). The global keydown handler (lines 2430-2448) handles Escape for recovery/war/focus/modal/clarify/confirmBox (lines 2439-2444) but never calls setShowLog(false). There is no document-level click-away listener; the panel itself has onClick stopPropagation (line 3855) which actively prevents outside-click closing. There is no ✕ button inside .bfm-logpanel (lines 3855-3860). Result: once opened it stays until the 💬 button is pressed again.",
+          "spec": "Three additive close paths, all setting showLog=false: (1) ✕ button — add a dismiss button inside .bfm-loghead/.bfm-logpanel (near lines 3855-3856), styled like the existing .bfm-bubblex, aria-label 'Close ledger', onClick={(e)=>{e.stopPropagation(); setShowLog(false);}}. (2) Esc — in the global onKey handler (line 2439 block), add: if (showLogRef.current) setShowLog(false) — because showLog is state used inside a useEffect with deps [modal], read it via a ref (add const showLogRef = useRef(false) + useEffect syncing it, mirroring bubbleRef at lines 1634-1635) to avoid stale closure; place this BEFORE or alongside the existing overlay Esc cascade so Esc closes the ledger even when no overlay is open. (3) Click-away — add a useEffect with a document mousedown/click listener (active only while showLog) that closes the ledger when the click target is outside the .bfm-logpanel and outside the 💬 .bfm-logbtn (use a ref on the panel, or check e.target.closest('.bfm-logpanel,.bfm-logbtn')); clean up on unmount/when closed. Keep the panel's existing onClick stopPropagation so inside-clicks don't bubble to the wizard poke handler.",
+          "where": "Render: .bfm-logbtn line 3853, .bfm-logpanel/.bfm-loghead lines 3854-3860; global keydown effect lines 2430-2448 (Esc block 2439-2444); add showLogRef near bubbleRef lines 1634-1637; CSS reuse .bfm-bubblex line 4166 / .bfm-logbtn line 4296.",
+          "risk": "low",
+          "anim_notes": "No animation work; purely event wiring. Ensure the click-away listener uses capture/bubble consistently with the existing wizard poke onClick (line 3849) so opening the ledger via 💬 (which stopPropagation at 3853) does not immediately self-close on the same event tick."
+        },
+        {
+          "id": "WT-4",
+          "title": "Bubble re-appears repeatedly — rate-limit ambient banter; gentle, mute-respecting cadence",
+          "kind": "bug",
+          "goal": "Ambient wizard banter should be gentle and rate-limited: it must not re-pop a new bubble shortly after one dismisses, must respect mute, and must back off when the user is working.",
+          "root_cause": "The ambient acts setInterval (lines 2320-2352) fires every 70000ms (line 2349 — note: 70s, not the ~150s referenced) and on most ticks calls sayAmbient/quip (branches at lines 2326-2348; the cumulative probability of speaking is high, with r<0.95 reaching a say/creature branch). sayAmbient (lines 1839-1842) only guards against talking OVER a currently-showing bubble (if (bubbleRef.current) return) — it has NO recency/min-gap guard. say() clears the previous timeout and sets a fresh bubble each call (lines 1835-1837) with dur derived from text length (line 1834, min 6500ms). So as soon as one bubble's timer fires setBubble(null), the next 70s tick is free to immediately repost — producing the 'keeps reappearing' feel. There is also the focus-mode interval (line 2619, every 55s) and war/greeting says, but the ambient interval at 2322 is the primary repeat offender. Mute IS respected (effect returns early on prefs.mute, line 2321; say() also returns on mute at line 1833) and overlay/modal/busy are gated (line 2323).",
+          "spec": "Add a recency throttle so ambient banter cannot re-fire too soon after the last utterance, and soften cadence: (1) Introduce a lastSayAt ref (e.g. const lastAmbientAt = useRef(0)) and set it inside sayAmbient (line 1839) after a successful say, OR better, record the time of ANY say() (line 1830) into a shared lastSayAt ref so ambient respects user-triggered messages too. (2) In sayAmbient (lines 1839-1842) add an early-return if Date.now() - lastSayAt.current < MIN_GAP (e.g. 45000-60000ms) in addition to the existing bubbleRef guard. (3) Reduce ambient pressure: lengthen the interval at line 2349 (e.g. 70000 -> ~120000-150000ms to match the intended ~150s) and/or lower the speaking probabilities in the branch ladder (lines 2326-2348) so silent ticks are common (e.g. gate the whole speak ladder behind an extra Math.random() < 0.5). (4) Keep all existing gates intact: prefs.mute (lines 2321,1833), overlayActive/modal/clarify/confirmBox/battling/agentBusy (line 2323). Do NOT throttle command replies/clarify/error says from sendAssist — only the ambient path. (5) Ensure mute remains authoritative (no change needed but verify the new ref logic does not bypass the line 1833 mute return).",
+          "where": "Ambient interval effect lines 2320-2352 (speak branches 2326-2348, interval period line 2349); sayAmbient lines 1839-1842; say() timestamp hook line 1830-1838; add lastAmbientAt ref near bubbleRef lines 1633-1635; mute checks lines 1833, 2321; focus banter interval line 2619 (lower priority, optionally apply same gap).",
+          "risk": "low",
+          "anim_notes": "No animation changes; this only reduces how often the bubblein-animated bubble appears. Fewer re-renders/animations is strictly better for 60fps and reduced-motion users. Verify the MIN_GAP does not suppress important command/error replies (those go through say() directly, not sayAmbient, so they remain unthrottled)."
+        }
+      ]
+    },
+    {
+      "area": "FX upgrade (fireball + magic) and War Room data-viz/transitions — all CSS in the v26 ANIM LAYER fence (before the closing backtick at line 5084), JSX sublayers added to the fx render loop (3480-3494) and war panel (3523-3634). transform/opacity/filter only, 60fps, reduced-motion safe.",
+      "items": [
+        {
+          "id": "fx-1",
+          "title": "Fireball projectile: layered flame core + spin + trailing ember wake",
+          "kind": "animation",
+          "goal": "Make the thrown fireball read as a genuinely fiery, premium projectile instead of a flat 18px orange dot that slides linearly to target.",
+          "root_cause": "`.bfm-ball` (App.jsx:4086) is a single 18px div with one radial-gradient and a static box-shadow; `@keyframes fxthrow` (4087) only translates by --dx/--dy and scales .7->.95. No trail, no rotation, no flame flicker, no heat glow. The render loop (3481) emits a bare <div> with no children.",
+          "spec": "Render: in fx loop at 3481 give the ball two child spans for layered structure, e.g. `<div className=\"bfm-ball\" style={{left,top,'--dx','--dy'}}><i className=\"bfm-ball-core\"/><i className=\"bfm-ball-trail\"/></div>`. CSS (all in v26 fence): keep `.bfm-ball` as the moving wrapper carrying ONLY the v26-fxthrow translate; move the visual orb to `.bfm-ball-core` with a 3-stop layered fire gradient (white-hot center #FFF6D0 -> #FFC65A -> #FF8C2B -> #D64516 rim) plus filter: drop-shadow heat glow (drop-shadow(0 0 7px rgba(255,140,43,.8)) drop-shadow(0 0 14px rgba(214,69,22,.5))) and a fast v26-fxflicker (scale 1<->1.12, .12s alternate) so it pulses like flame. `.bfm-ball-trail` is a stretched, blurred elongated radial (filter: blur via drop-shadow only — use box-shadow/gradient, NOT filter:blur which is allowed but keep cheap) trailing behind via transform: scaleX with a v26-fxtrailfade opacity pulse. Add v26-fxspin (rotate 0->220deg) to the core so the flame tongues tumble in flight. Keep the wrapper's translate keyframe renamed to v26-fxthrow inside the fence (the existing fxthrow at 4087 stays for back-compat, or alias). Duration stays .52s to match the 510ms boom delay in throwBall (1918).",
+          "where": "App.jsx:3481 (render), 4086-4087 (current ball CSS — leave or supersede), new v26-fx* keyframes before line 5084.",
+          "risk": "low",
+          "anim_notes": "transform (translate/scale/rotate) + opacity + filter:drop-shadow only — all GPU-composited, 60fps. No layout props. Global reduced-motion rule at 3953 already blanks animation for everything under .bfm (fx layer is inside .bfm), and throwBall (1914) early-returns under `reduced` so no ball is even spawned. New keyframes MUST be v26- prefixed and live in the fence (4816-5084)."
+        },
+        {
+          "id": "fx-2",
+          "title": "Impact burst: replace single ring boom with layered fire shockwave + ember spray",
+          "kind": "animation",
+          "goal": "Turn the fireball/meteor impact into a satisfying multi-layer fire burst (flash core + expanding shockwave ring + radial spark spray) instead of one thin expanding orange circle.",
+          "root_cause": "`.bfm-boom` (4090) and `fxboom`/`fxboombig` (4093-4094) are a single bordered circle scaling .4->3.6 with a box-shadow that fades. There is one ring, no flash, no debris. boom is reused by fireball (1918), meteor (1929 big), and many magic hits.",
+          "spec": "Render at 3483: nest children — `<div className=\"bfm-boom big? ...\"><i className=\"bfm-boom-flash\"/><i className=\"bfm-boom-ring\"/><i className=\"bfm-boom-ring r2\"/></div>`. CSS in fence: `.bfm-boom-flash` is a white-hot radial that pops to full then collapses fast (v26-fxflash: scale .2->1.6, opacity 1->0, .22s) for the initial blast. `.bfm-boom-ring` keeps the expanding-ring idea but layered: ring 1 fast/bright (orange), `.r2` slightly delayed/larger/dimmer for depth (v26-fxshock: scale .4->4.2, opacity 1->0, border-color fire). Add a heat-glow via filter:drop-shadow on the wrapper. OPTIONAL ember spray: have throwBall (1918) and meteorAt (1929) also fire a small starsAt-style ember burst (reuse existing `pop` kind or a new `ember` kind with warm hues #FF8C2B/#FFC65A/#FFF3C2) — minimal JS, additive. Keep boomdark (4095) recolored purple variant via the same structure for arcane hits.",
+          "where": "App.jsx:3483-3484 (render), 4090-4095 (current boom CSS), throwBall 1918 + meteorAt 1929 (optional ember spray call), new v26 keyframes <5084.",
+          "risk": "low",
+          "anim_notes": "scale/opacity/border-color transitions + filter:drop-shadow only. boom is spawned by code paths already gated by `reduced` (throwBall 1914, meteorAt via callers) and the global 3953 rule blanks it regardless. No new timers beyond existing addFx ttl. Keep total DOM nodes per boom <=3 to stay light when many fire in sequence (e.g. meteorClear)."
+        },
+        {
+          "id": "fx-3",
+          "title": "Wizard idle staff flame: richer layered gradient, heat shimmer, denser embers",
+          "kind": "animation",
+          "goal": "Make the always-on staff flame on the Wizard sprite (fl1/fl2/femb) look like a living premium flame — layered tongues with a hot core, subtle heat-haze shimmer, and continuous rising embers — rather than two flat paths gently scaling.",
+          "root_cause": "Flame is two paths fl1/fl2 (App.jsx:764-765) over the single `gid+f` radial gradient (713) plus 3 ember circles femb e1/e2/e3 (768-770). Keyframes flame1 (4325) just scaleY/scaleX/rotate; fember (4328) rises 3 dots. The blur filter `gid+g` (719) is a single feGaussianBlur stdDev 2.6 shared with hat star. No hot-white core animation, no asymmetric tongue motion, sparse embers.",
+          "spec": "(a) Add a small additional inner tongue path or animate the existing white core circle (766, cx115 cy47 r3.6 #FFF6D0) with a v26-wiz-flamecore pulse (scale 1<->1.18 + opacity, ~.3s alternate) so the heart of the flame breathes hot. (b) Give fl1/fl2 slightly desynced, more organic motion — currently both use flame1 with different speeds; add a faint horizontal sway component (translateX +-1px) and steeper rotate range for flicker. Keep transform-origin 115px 50px. (c) Embers: the 3 femb dots are sparse; either add 2 more ember circles in the SVG (cheap, static markup) or stagger the existing 3 more aggressively and curve their drift (translateX sine via two keyframe stops) so embers peel off realistically. (d) Heat shimmer: add a dedicated v26 filter is risky inside SVG defs; instead apply a CSS filter:drop-shadow warm glow on the `.fire` group (763) that pulses subtly (v26-wiz-heatglow alternating drop-shadow blur 4px<->7px rgba(255,140,43)). New keyframes v26-wiz-* in fence.",
+          "where": "App.jsx:763-770 (SVG flame group), 4323-4328 (current flame1/fember CSS — supersede via v26-* names), gradient/filter defs 713/719, new v26 keyframes <5084.",
+          "risk": "med",
+          "anim_notes": "This is the Wizard sprite, used in many mounts (dock, focus, war, recovery, onboarding, agent). Use transform/opacity/filter only; transform-box: fill-box + transform-origin already established pattern (4323). DO NOT animate SVG attributes like r= (only ftiptwinkle at 4385 does and it's isolated). Keep it ALWAYS-ON ambient: per the fence note (4827) only OS prefers-reduced-motion gates idle CSS — the global 3953 rule already handles that. Watch perf: flame runs on every visible wizard, so keep added animated nodes minimal (favor animating existing core circle over many new paths)."
+        },
+        {
+          "id": "fx-4",
+          "title": "Arcane beam upgrade: shimmer pulse, runic glow, brighter wipe with bloom",
+          "kind": "animation",
+          "goal": "Make spell beams (addBeam) feel magical — a shimmering arcane lance with a glowing leading tip and runic energy — not a flat 5px gradient bar wiped via clip-path.",
+          "root_cause": "`.bfm-beam` (4104) is one gradient bar with a static box-shadow; `fxbeam` (4105) only does a clip-path inset wipe + opacity. addBeam (1894) computes len/ang and renders a single rotated div (3489). No core/glow separation, no leading-tip flare, no shimmer, no runes.",
+          "spec": "Render at 3489: nest `<div className=\"bfm-beam\" style={{left,top,width:len,transform:rotate}}><i className=\"bfm-beam-core\"/><i className=\"bfm-beam-glow\"/><i className=\"bfm-beam-tip\"/></div>`. CSS in fence: `.bfm-beam-core` = the bright thin gradient lance (existing colors). `.bfm-beam-glow` = a taller, blurred (via box-shadow / drop-shadow), lower-opacity duplicate behind for bloom, with a v26-beamshimmer opacity pulse (.5<->.95, fast) so it crackles. `.bfm-beam-tip` = a small bright radial pinned at the leading (100%) end that travels via the same clip reveal, giving a 'charge head'. Keep the clip-path wipe (transform-friendly: animating clip-path is fine for 60fps here, already shipped). Add filter:drop-shadow arcane glow (rgba(155,107,232,.6)) on wrapper. Beam color stays the violet->blue->gold gradient. Total .45-.48s to match addBeam ttl 480 (1897).",
+          "where": "App.jsx:3489 (render), 4104-4105 (current beam CSS), addBeam 1894-1897, new v26 keyframes <5084.",
+          "risk": "low",
+          "anim_notes": "transform:rotate on wrapper (already), opacity + clip-path + filter:drop-shadow on layers — all compositor-friendly. addBeam is called from cast paths that already gate fx; global 3953 rule blanks it. Keep clip-path reveal on a single layer to avoid sub-pixel desync between core/glow; share the same animation timing. <=3 child nodes."
+        },
+        {
+          "id": "fx-5",
+          "title": "Conjure ring upgrade: dual counter-rotating arcane rings + summoned runes + center bloom",
+          "kind": "animation",
+          "goal": "Make the conjure FX (used when summoning/creating fronts and on suggest) feel like real arcane conjuration — concentric counter-rotating rune rings with a blooming center glow — instead of one dashed circle spinning and scaling out.",
+          "root_cause": "`.bfm-conjure` (4109) is a single dashed ring; `fxconjure` (4110) rotates 0->220deg and scales .4->1.3 while fading. The `tw` variant (4560) only swaps color. conjureAt (1931) / addFx conjure (1651, 2930, 2976) render a bare div (3492). No second ring, no runes, no center flash.",
+          "spec": "Render at 3492: `<div className=\"bfm-conjure tw?\" style={{left,top}}><i className=\"bfm-conjure-ring r1\"/><i className=\"bfm-conjure-ring r2\"/><i className=\"bfm-conjure-core\"/><i className=\"bfm-conjure-rune\"/>...</i>`. CSS in fence: `.r1` = outer dashed ring rotating one way (v26-conjspin cw), `.r2` = inner ring (different dash, smaller) rotating opposite (v26-conjspin-rev ccw), both fading via parent. `.bfm-conjure-core` = a soft radial bloom that flashes up then fades (v26-conjbloom: scale .3->1.4, opacity 0->.9->0). Add 3-4 `.bfm-conjure-rune` glyph spans (use unicode arcane chars e.g. ✦ ◇ ❖ or the ✧ already used by starsAt) positioned around the ring, fading/twinkling in via v26-conjrune (opacity + scale stagger). Keep the existing purple default and the `tw` blue recolor (4560) by setting CSS var on parent that children inherit. Duration 1s to match conjure ttl (1651/2930/2976).",
+          "where": "App.jsx:3492 (render), 4109-4110 + 4560 (current conjure CSS), conjureAt 1931, new v26 keyframes <5084.",
+          "risk": "low",
+          "anim_notes": "transform:rotate/scale + opacity only; runes are positioned spans with transform/opacity. All conjure spawns are guarded by `!reduced` at call sites (1651, 2930, 2976) and the global 3953 rule. Keep rune count low (3-4). Two rotating rings + bloom + a few runes = ~7 nodes, fine for a 1s one-shot that fires rarely (front creation / suggest)."
+        },
+        {
+          "id": "fx-6",
+          "title": "Meteor + star/pop magic polish: fiery tail, white-hot head, twinkle trails",
+          "kind": "animation",
+          "goal": "Bring meteor, falling stars (luckShower), and pop sparkles up to the same premium fiery/arcane bar so the whole magic vocabulary is consistent.",
+          "root_cause": "`.bfm-meteor` (4106) has a single ::before tail (4107) and fxmeteor (4108) just translates in; the head has no flicker and the tail doesn't taper-animate. `.bfm-star` (4100/4101) and `.bfm-pop` (4102/4103) are single glyphs with text-shadow, rotating as they fade — functional but flat.",
+          "spec": "Meteor: add a v26-fxflicker pulse on the head (scale + filter:drop-shadow warm glow) and animate the ::before tail opacity/scaleX so it streaks and tapers (currently static). Keep the diagonal entry (translate -260,-560 -> 0). Optionally split into head span + trail span like fx-1 for a layered fire core. Stars/pop: add a faint drop-shadow glow pulse and a slight scale overshoot at spawn (v26-fxsparkpop: 0->1.2->1) so sparkles 'pop' before drifting; keep rotate+fade. These are minor, additive class/keyframe swaps — no render changes required beyond optional meteor child split.",
+          "where": "App.jsx:3490 (meteor render), 3487-3488 (star/pop render), 4100-4108 (CSS), meteorAt 1927, luckShower 1906, starsAt 1899, new v26 keyframes <5084.",
+          "risk": "low",
+          "anim_notes": "transform/opacity/filter:drop-shadow only. starsAt/luckShower/meteor callers all early-return under `reduced` (1900, 1907) and global rule covers the rest. Lowest priority of the FX set — do after fireball (fx-1/2) and beams/conjure (fx-4/5) since those are the headline 'not fiery/magical enough' complaints."
+        },
+        {
+          "id": "war-1",
+          "title": "War Room front-strength data viz: per-front progress bar + open/done/overdue stat row",
+          "kind": "feature",
+          "goal": "Give each war-room front panel a real at-a-glance strength readout (animated progress bar + numeric stats) so the council reads as a command dashboard, not decorative text blocks.",
+          "root_cause": "The war panel (App.jsx:3523-3601) shows GOAL / NEXT ACTION / ROADBLOCK text blocks and an OPEN ORDERS list, but no quantitative viz. frontBriefData (2625) already returns {open, next, road}; done-count and overdue-count are trivially derivable from itemsRef (pattern at 2633-2636). There is currently zero progress meter or stat strip in the panel.",
+          "spec": "Add a stat strip + progress bar inside `.bfm-warpanel`, after `.bfm-warhead`/council line (~3540) and before `.bfm-warblocks` (3542). Compute from items: total = open + done for that frontId (filter itemsRef like 2626), overdue = open.filter(due<t).length, pct = done/total. Render: a labeled stat row (e.g. `<div className=\"bfm-warstats\"><span>{open.length} OPEN</span><span>{doneN} CLEARED</span><span className=overdueN?'hot':''}>{overdueN} OVERDUE</span></div>`) and a horizontal bar `<div className=\"bfm-warbar\"><i style={{width:pct%}}/></div>`. CSS in v26 fence: bar fill animates from 0 to its target width via a v26-warbarfill keyframe using transform: scaleX (NOT width — keep it compositor-friendly; set transform-origin:left and scaleX(pct)) so it 'charges up' on panel mount, gold->orange gradient matching the war palette (#D9B36A / SIGNAL). Reuse existing tokens (#D9B36A label gold, #B5A98E meta). Stat strip styled like .bfm-warrowmeta (monospace, 11px).",
+          "where": "App.jsx:3540-3542 (insert point), frontBriefData 2625, war CSS block 4209-4234, new v26-warbarfill keyframe <5084.",
+          "risk": "low",
+          "anim_notes": "Bar fill via transform:scaleX + transform-origin:left (60fps, no layout). One-shot on panel mount (panel already remounts per front via key={warFront.id} at 3523, so the fill replays each front — desirable). Honors reduced motion via global 3953 rule (ends at full width since scaleX target is the resting state). Additive: no storage shape change, derives purely from existing items."
+        },
+        {
+          "id": "war-2",
+          "title": "War Room front-to-front transition: directional slide/wipe on Prev/Proceed",
+          "kind": "animation",
+          "goal": "Make navigating between fronts (Prev/Proceed) feel like turning to face a new front on the map, with a directional transition, instead of the panel just blinking via remount.",
+          "root_cause": "Panel remounts on `key={warFront.id}` (3523) and replays the static `warpage` keyframe (4213: perspective rotateY+translateX) plus the `warscan` sweep (4558) — but the same animation regardless of direction (Prev vs Proceed via warGo at 3629-3633). No sense of moving left vs right through the queue.",
+          "spec": "Track navigation direction in state (e.g. a `warNavDir` ref/state set to -1 or +1 in warGo before setWarPhase/switch, near 2683/3629) and apply a direction-aware class on `.bfm-warpanel` (e.g. `dir-next` / `dir-prev`). CSS in v26 fence: two keyframes v26-warslide-next (enters from translateX(+34px) + slight rotateY) and v26-warslide-prev (from translateX(-34px)) replacing/augmenting the single warpage (4213). Keep the warscan gold sweep (4558) as the 'scanning new front' accent. Optionally crossfade the outgoing panel — but since it hard-remounts, simplest is enter-only directional animation. Keep duration ~.45s.",
+          "where": "App.jsx:3523 (panel className), warGo 3629-3633 + 2683 (set direction), 4213 warpage + 4558 warscan CSS, new v26-warslide-* keyframes <5084.",
+          "risk": "med",
+          "anim_notes": "transform (translateX/rotateY perspective) + opacity only — matches the existing warpage approach (4213) which already uses perspective rotateY, so 60fps is proven here. Reduced motion covered by global 3953 rule (panel just appears). Risk is medium only because it touches warGo control flow (must set direction before the state update that triggers remount); keep it a plain ref to avoid extra renders. Backward compatible — no protocol/storage impact."
+        }
+      ]
+    },
+    {
+      "area": "Product/UX — War Room redesign, Focus Mode notepad, and punny knight names (Battle Front Manager, single-file src/App.jsx)",
+      "items": [
+        {
+          "id": "war-1",
+          "title": "WAR ROOM: replace decorative side panel with a real per-front intelligence dashboard (load/overdue/momentum/P1/order-of-march bars)",
+          "kind": "feature",
+          "goal": "Make the war room genuinely clarifying: at a glance the Commander sees which front is heaviest, which is overdue, which has momentum, and the exact order to march — all from REAL data already computed in CouncilScene.",
+          "root_cause": "The war room data layer already exists and is correct but is under-displayed. CouncilScene (App.jsx:525-546) already computes per-front `stats` = {f, n(open), od(overdue), p1, road, blocked, blockerTitle, next, done, score} sorted desc, plus `done7(fid)` (line 541, kills in last 7d = momentum proxy), `heavyShare` (line 546, % of realm burden on top front), `hot`/`stalled` (544-545). But the ORDER OF MARCH side panel (lines 664-676, `.bfm-cs-side`) renders only a flat text list (`{p1} P1 · {od} late · {n} open`) with no visual weight/comparison, and the map markers (643-650) encode `n` as circle radius only. The richest signals (momentum via done7, heavyShare, blocked count, stalled flag) are computed but never shown visually.",
+          "spec": "In CouncilScene's `.bfm-cs-side` block (App.jsx:664-676), keep the literal heading text 'ORDER OF MARCH' (the test harness asserts /ORDER OF MARCH/ at harness.mjs:210,215 — DO NOT rename or remove this string). Inside each `.bfm-cs-rank` row, additively render: (1) a horizontal load bar whose width = `x.n / ranked[0].n * 100%` colored `x.f.color`, with an overdue sub-segment width = `x.od / x.n` in the SIGNAL/red token, so heaviest+latest fronts read instantly; (2) a small momentum chip from `done7(x.f.id)` (already in scope via line 541) e.g. `▲{done7}` green when >0, `·stalled` muted when x.n>=2 && done7===0 (reuse the existing `stalled` logic); (3) keep the existing `{p1} P1 · {od} late · {n} open` text as the accessible label. Add a one-line realm summary above the rows using already-computed totals: `{totalOpen} open · {totalOd} overdue · top front carries {heavyShare}%`. For the map markers (643-650), keep circle radius=load but additively pulse the `.od` class (already wired, CSS at 4427) and tint the marker label by momentum. All new nodes are additive children; no existing node/handler is removed. Bars are pure inline-style width %, no animation required for correctness (motion handled in war-3).",
+          "where": "src/App.jsx — CouncilScene `.bfm-cs-side` render (lines 664-676) and map markers (643-650); data already in `stats`/`ranked`/`done7`/`heavyShare`/`totalOpen`/`totalOd` (lines 525-549). New CSS classes added to the existing war-room CSS block near .bfm-cs-rank (lines 4435-4441).",
+          "risk": "low",
+          "anim_notes": "Load/overdue bars are static width:% — no animation needed. If a fill transition is desired, animate `transform: scaleX()` (transform-only) with transform-origin:left, gated behind the existing global prefers-reduced-motion rule (App.jsx:3953). Keep the existing odpulse on overdue markers (4427)."
+        },
+        {
+          "id": "war-2",
+          "title": "WAR ROOM: real per-front 'takes' — surface knightCounsel doctrine + first-strike per front in the order-of-march, and add an optional 'Deep Council' LLM fan-out",
+          "kind": "feature",
+          "goal": "Turn passive banner text into thought-provoking, per-front clarifying takes: each front shows its knight's data-driven doctrine take inline, and an opt-in 'Deep Council' fans out a REAL per-front LLM analysis (token-aware), giving genuinely new strategic insight rather than templated lines.",
+          "root_cause": "knightCounsel (App.jsx:149-169) already returns per-front {d:doctrine, urgent, t:take} and is invoked as `cns(x)` (line 542) — but its output only appears transiently as `pinged` dialog when the user clicks a marker/knight (lines 644,657,679-683). There is no always-visible per-front take, so the 'clarifying' value is hidden behind a click. Separately, warSuggest (lines 2698-2711) already proves the per-front LLM pattern: it builds a front-scoped prompt (front name+note+open tasks+blocked) and calls `callClaude([{role:'user',content:prompt}])` returning `{ideas:[...]}`. A 'Deep Council' is the same pattern fanned across fronts. Groq model is `llama-3.3-70b-versatile`, max_tokens 2600, temp 0.55 (App.jsx:237,250); callClaude routes Groq-first when only a Groq key is set (276-280).",
+          "spec": "PART A (additive, no LLM): In each `.bfm-cs-rank` row, render the knight's data take inline — call the existing `cns(x)` (in scope, line 542) and show `{cns(x).d}` as a small doctrine chip (reuse `.bfm-cs-doctrine` style, line 4443) plus the first ~60 chars of `cns(x).t`. This makes every front's real take visible without a click; clicking still opens the full pinged dialog (unchanged). PART B (Deep Council, opt-in, token-aware): Add a 'Deep Council' button in `.bfm-cs-actions` (lines 688-697, next to Speak/Skip). On click, for each of `ranked.slice(0, N)` fronts (cap N=6 to bound cost), build a warSuggest-style prompt — front name, note, open task titles, overdue count, blocked-by chains, momentum (done7), the #1 goal — asking for ONE sharp strategic take (≤40 words) per front, requesting raw JSON `{take:str,risk:str}`. Run them with a small concurrency limit (e.g. 2 at a time) via Promise pools, writing results into a new local CouncilScene state `deepTakes` keyed by front id; render each front's deep take in its rank row with a subtle 'AI' tag, falling back to `cns(x).t` when absent or on error. Reuse the exact callClaude/parseJSON pattern from warSuggest (2705). Gate the button: disabled while busy and when no Groq/Anthropic key (callClaude throws 'needs-a-brain' at line 283 — catch and show the existing add-a-key message, App.jsx:1658). Pass a new prop `onDeepCouncil` from the war-room render (3516-3520) wired to a parent handler so the LLM call lives at App scope alongside warSuggest (sharing assistBusy guard is optional; deep council can use its own busy flag to avoid blocking chat).",
+          "where": "src/App.jsx — CouncilScene render (rank rows 666-673, actions 688-697); reuse knightCounsel (149-169), cns (542), warSuggest as the template (2698-2711), callClaude (276), parseJSON. New parent handler near warSuggest (~2698); new prop threaded through the CouncilScene call site (3516-3520).",
+          "risk": "med",
+          "anim_notes": "Deep-council loading: show a per-row shimmer using opacity pulse only (transform/opacity), or reuse the existing `.bfm-incant` dots (3279) / 'Divining…' label pattern from warSuggest (3608). No layout-affecting animation. TOKEN/FEASIBILITY NOTE: each deep-council prompt is ~120-220 input tokens (front context) + ~80-120 output tokens; for N=6 fronts that is roughly 1.2k-2k total tokens — well under the 2600 max_tokens per call and trivial in dollars. On Groq free tier the real limiter is requests/min and tokens/min, so the concurrency cap of 2 and the N=6 front cap are the safeguards; sequential fallback if a 429/rate-limit (isQuotaMsg, App.jsx:241) is seen. Default OFF (button), so zero cost unless the user opts in."
+        },
+        {
+          "id": "war-3",
+          "title": "WAR ROOM: smooth front-to-front transition when navigating the council (Prev/Proceed/March)",
+          "kind": "animation",
+          "goal": "Make moving between fronts feel like a deliberate council march rather than an instant content swap — a brief, GPU-cheap crossfade/slide of the front panel.",
+          "root_cause": "warGo (App.jsx:2678-2690) changes `warRoom.idx` and the `.bfm-warpanel` is re-keyed by `key={warFront.id}` (line 3523) so React remounts it on every front change — currently with no enter transition, so the swap is abrupt. onMarchFront (3519) jumps straight out via switchFront with no transition. The remount-by-key is actually the perfect hook for a CSS enter animation.",
+          "spec": "Add a CSS enter animation to `.bfm-warpanel` keyed remount (line 3523): a transform/opacity slide-in (e.g. translateX(12px)+opacity 0 → 0/1 over ~220ms ease) so each new front 'marches in'. Because the element is already re-keyed by front id, the animation fires automatically on every warGo/idx change with no JS changes. Optionally mirror it on `.bfm-cs-main` for the council phase. Keep it short (<260ms) for 60fps. The map markers / order-of-march bars (war-1) can additively get a staggered fade-in via animation-delay computed from rank index (inline style), still transform/opacity only.",
+          "where": "src/App.jsx — CSS for `.bfm-warpanel` (style block; existing class rendered at 3523) and optionally `.bfm-cs-main` (636). Driven by the existing `key={warFront.id}` remount; no JS logic change required.",
+          "risk": "low",
+          "anim_notes": "transform: translateX + opacity ONLY, one-shot keyframe on mount, duration ≤260ms. Must rest at translateX(0)/opacity:1 (visible resting state). Lives inside the v26 ANIM LAYER fence (App.jsx:4816+) per the file's convention, and is auto-disabled by the global @media(prefers-reduced-motion:reduce) rule (3953). No will-change on a one-shot. Honors fxLevel via the same gate."
+        },
+        {
+          "id": "focus-1",
+          "title": "FOCUS MODE NOTEPAD: per-task persisted notepad for thoughts/ideas while focusing",
+          "kind": "feature",
+          "goal": "Give the Commander a scratchpad bound to the task they are focused on, so thoughts/ideas captured during a focus session survive the session and reappear next time that task is focused.",
+          "root_cause": "Focus 'on' stage (App.jsx:3724-3737, `.bfm-focusmain`) renders the task title, its read-only `notes`, the SLAIN/Swap buttons and momentum — but offers no place to jot working thoughts. The item shape is a plain object persisted wholesale via the debounced save effect (App.jsx:2142-2150 saves the entire `items` array to SKEY.items every 600ms on change), so ANY additive field on an item (e.g. `item.focusNote`) auto-persists with zero new storage plumbing and is backward-compatible (absent on legacy items = undefined). focusTask is already resolved in scope (referenced at 3724). setItems map-update is the established mutation pattern (e.g. warNoteEdit save at 3553).",
+          "spec": "In `.bfm-focusmain` (App.jsx:3724-3737), additively render a notepad <textarea> below the existing notes/buttons. Preferred storage: `item.focusNote` (string) — value = `focusTask.focusNote || ''`; onChange updates via `setItems((p)=>p.map(i=> i.id===focusTask.id ? {...i, focusNote: e.target.value} : i))`, which the existing debounced effect persists automatically (no new save key needed). This keeps the note in the same backward-compatible items shape. (Alternative per the brief — `bfm-focusnote-<id>` via window.storage with loadKey/saveKey, App.jsx:186-191 — is viable but adds N keys and a load path; prefer item.focusNote unless you want focus notes excluded from item export/undo.) Debounce is already handled by the 600ms save effect; no extra debounce required. Add a tiny 'thoughts & ideas — autosaved' label. Optional: a one-tap 'Send to wizard' that calls sendAssist with the note text (reuses existing assist plumbing) and 'Append to task notes' that merges focusNote into item.notes. The textarea must NOT steal the global Esc (focus handler at 2442 closes focus on Esc; follow the war-room convention — stopPropagation + blur on Esc inside the textarea, mirroring CouncilScene onRootKey at 607-614).",
+          "where": "src/App.jsx — focus 'on' render `.bfm-focusmain` (3724-3737); persistence via existing debounced save effect (2142-2150) on `items`; mutation via setItems map pattern (cf. 3553); Esc handling pattern from CouncilScene (607-614).",
+          "risk": "low",
+          "anim_notes": "None required. If desired, a subtle opacity fade-in on the notepad when entering focus 'on' (opacity-only, ≤200ms), under the global reduced-motion gate (3953). The textarea itself must have no motion to avoid jank while typing."
+        },
+        {
+          "id": "knight-1",
+          "title": "PUN KNIGHT NAMES: deterministic themed pun-generator default for manually-created fronts",
+          "kind": "feature",
+          "goal": "Every manually-created front's knight gets a name that is a play-on-words on the front's name/theme (e.g. 'Lead Scraper' → 'Sir Scrape-a-lot'), deterministically and offline, while preserving user override and legacy fronts.",
+          "root_cause": "There are THREE manual front-creation paths and NONE set knightName, so they fall back to the generic archetype name via knightNameOf (App.jsx:141, `(CREATURES[f.creature]||{}).name`): createFront (2495-2502), ensureDefaultFront (2512-2517), and FrontsModal.add (1172-1176). knightNameOf already prefers `f.knightName` when present (141), so writing a punny `knightName` at creation time flows through every render (war room kname at 508, FRONTS context at 2835, FrontsModal placeholder at 1202) with no downstream changes. The override path is intact: Manage-Fronts knightName input (1202, setKnightName 1157) and set_knight action (2967-2978) both write f.knightName, which still wins over any generated default.",
+          "spec": "Add a pure, deterministic helper near knightNameOf (App.jsx:141), e.g. `punKnightName(frontName, creatureKey)`: lowercase+tokenize the front name (reuse the existing normalize util at line 329 and `short`/`pick`), then build a play-on-words from a small themed template table keyed loosely by tokens/creature doctrine — e.g. patterns like `Sir {Cap(word)}-a-lot`, `Dame {Word}well`, `Sir {Word}ington`, `{Word}-slayer`, plus a few domain puns (e.g. names containing 'lead'/'sales'/'email'/'client'/'site'/'design'). Determinism: index into the template list by a stable hash of frontName (e.g. sum of char codes % templates.length) so the SAME front always yields the SAME name and the harness stays reproducible — do NOT use Math.random here (createFront line 2499 only uses pick() for archetype rotation, not the name). Fall back to the archetype name when no usable token exists. Then set `knightName: punKnightName(nm, creature)` in the new-front object in all three paths: createFront (2499), ensureDefaultFront (2515), FrontsModal.add (1174). knightNameOf already prefers an explicit knightName, so user edits and set_knight overrides continue to win. Legacy fronts (no knightName) are unchanged — only NEW manual fronts get a pun; do not retroactively rewrite stored fronts.",
+          "where": "src/App.jsx — new helper beside knightNameOf (141); write knightName in createFront (2495-2502 / line 2499), ensureDefaultFront (2512-2517 / 2515), FrontsModal.add (1172-1176 / 1174). Reuse normalize (329), short (328). knightNameOf (141) already consumes it.",
+          "risk": "low",
+          "anim_notes": "None. The existing conjure FX on create_front (App.jsx:2930) is unaffected; manual paths can optionally keep their current behavior (no FX) since this is name-only."
+        },
+        {
+          "id": "knight-2",
+          "title": "PUN KNIGHT NAMES: wizard mints a punny knightName when it creates a front (assistSystem rule + create_front carries name)",
+          "kind": "feature",
+          "goal": "When the wizard auto-creates a front via create_front, the auto-assigned knight is given a name that puns on the new front — making AI-created fronts as characterful as manual ones, with the override path intact.",
+          "root_cause": "The create_front action handler (App.jsx:2924-2932) builds the new front object `nf` with id/name/emoji/color/creature/note but NEVER sets knightName, so AI-created fronts also fall back to the generic archetype name (knightNameOf, 141). The protocol schema for create_front isn't even listed in the Available-actions block (the action is described only in the Rules prose at 2864) — set_knight IS schematized at 2849, so there's precedent for the JSON shape. The system prompt (assistSystem, 2831-2878) already instructs the wizard about knights/personas (KNIGHTS rule 2865) but says nothing about naming a knight at front-creation time.",
+          "spec": "Two additive edits. (1) Protocol/prompt (assistSystem, App.jsx:2864 NEW FRONTS rule and/or the Available-actions list ~2849): extend create_front to carry an optional `knightName` (and optionally `knightPersona`) and instruct the wizard: 'When creating a front, also coin a knightName that is a PLAY ON WORDS on the front's name/theme (a punny knightly title), and optionally a one-line persona.' Add a `{\"type\":\"create_front\",\"name\":str,\"note\":str,\"knightName\":str|null,\"knightPersona\":str|null,\"creature\":str|null,\"color\":str|null,\"emoji\":str|null}` line to the actions schema for clarity. (2) Handler (2924-2932): when building `nf`, set `knightName: a.knightName && String(a.knightName).trim() ? String(a.knightName).trim().slice(0,40) : punKnightName(nf.name, ck)` (reuse the knight-1 helper as the fallback so even if the model omits a name, the front still gets a deterministic pun), and `knightPersona: a.knightPersona ? String(a.knightPersona).slice(0,200) : undefined`. Update the say() line (2931) to announce the actual knightNameOf(nf) instead of the raw archetype `CREATURES[ck].name`. This keeps the JSON protocol backward-compatible (omitting knightName still works) and the user override (set_knight 2967, Manage-Fronts 1202) still wins.",
+          "where": "src/App.jsx — assistSystem actions schema (~2849) + NEW FRONTS rule (2864); create_front handler (2924-2932), specifically the `nf` object (2928) and the say line (2931). Depends on punKnightName from knight-1.",
+          "risk": "low",
+          "anim_notes": "None — existing conjure FX on create_front (2930) is preserved as-is."
+        },
+        {
+          "id": "bug-1",
+          "title": "WAR ROOM bubble reappears: idle banter and war-question timers can re-trigger the wizard bubble during/after the council",
+          "kind": "bug",
+          "goal": "Stop the wizard bubble from repeatedly reappearing while the war room is open or just after it pauses, which the brief flags as a real annoyance.",
+          "root_cause": "Two timers compete with the war room. (1) The idle-banter interval (App.jsx:2320-2352, every 70s) guards with `overlayActive()` (2323) which IS true during the war room (overlayActive checks warRef, 1828) — so this one is correctly suppressed WHILE open, but fires normally the moment the council closes; combined with closeWarRoom's own say() (2696) the user can see a close message immediately followed by banter. (2) scheduleWarQuestion (2654-2661) fires sendAssist after 2800ms and is only cleared in closeWarRoom (2693) and warGo replaces it — but openWarRoom/warGo also call warNarrate (say at 2650) AND scheduleWarQuestion, so navigating fronts queues overlapping bubbles. sayAmbient guards against talking over an existing bubble (1840) but say() (used by warNarrate, 2650) does NOT — it unconditionally setBubble + resets the timer (1835-1837), so each warGo stomps a fresh long-lived bubble.",
+          "spec": "Scope: this is the most likely source of 'bubble reappears repeatedly.' Low-regression fixes: (a) In warNarrate (2650) consider using a single bubble that is replaced (already the case) but ensure scheduleWarQuestion only arms once per front and is cleared on EVERY warGo (it currently relies on clearTimeout in scheduleWarQuestion itself at 2656 — verify it runs before the new arm; it does). (b) Respect prefs.warAsk (already guarded, 2655) — confirm Quiet mode fully silences the war-question (it does). (c) After closeWarRoom, suppress the idle-banter interval for a short cooldown so the close message isn't immediately followed by banter — e.g. set a `lastOverlayCloseAt` ref in clearChatter/closeWarRoom and have the idle interval (2323) early-return if `Date.now()-lastOverlayCloseAt < ~20s`. (d) Optionally make warNarrate use sayAmbient-style 'don't stomp an unread bubble' only when navigating rapidly. Recommend implementing (c) as the primary, smallest fix; (a)/(b) are verification-only. Keep all existing say() copy.",
+          "where": "src/App.jsx — idle-banter interval (2320-2352, guard at 2323), warNarrate (2647-2652), scheduleWarQuestion (2654-2661), closeWarRoom (2691-2697), clearChatter (2360). say/sayAmbient (1830-1842).",
+          "risk": "low",
+          "anim_notes": "None — pure timing/guard logic; bubble enter animation (bubblein, CSS 4165) is unchanged."
+        }
+      ]
+    }
+  ],
+  "synth": {
+    "proposal": [
+      {
+        "id": "WT-1",
+        "title": "Bubble: make non-blocking, narrower, sane z-index, keep dismiss X",
+        "tier": "must",
+        "theme": "wizard-text",
+        "what": "Add pointer-events:none to .bfm-bubble so it never swallows clicks beneath; lower z-index from 95 to ~46 (above dock, below overlays); re-enable pointer-events:auto only on .bfm-bubblex; tighten desktop max-width 340->~300px.",
+        "where": "App.jsx CSS .bfm-bubble (4165), .bfm-bubblex (4166), responsive overrides (4577, 4615); WizBubble (3218-3221); render at 3850/3740/3638 (only when !overlayOn).",
+        "risk": "low — pointer-events/z-index/width only, no logic. Verify dismiss X still clickable and bubble tail (::after 4168) unaffected. Outer onClick stopPropagation at 3218 becomes redundant but harmless; leave it.",
+        "anim_notes": "Do NOT touch bubblein keyframe (4169, opacity+transform, reduced-motion-safe via 3953). No motion change."
+      },
+      {
+        "id": "WT-2",
+        "title": "Ledger shows both roles; token-aware cross-session memory",
+        "tier": "must",
+        "theme": "wizard-text",
+        "what": "Convert msgLog entries to {role,text}: push {role:'wizard'} in say() (1832, raise cap 8->~14), push {role:'user',text:msg} in sendAssist for non-internal turns; render role label + guard typeof m==='string'?m:m.text. Replace transcript .slice(-16) (3112,3116) with a chars/4 token-budget trimmer (~3000-4000 tok) preserving role pairing.",
+        "where": "say() 1830-1838; sendAssist 3106-3117; ledger render 3854-3859; transcript 1631/1677-1679; persist bfm-chatmem 3117. Do NOT change MEMORY prompt rule (2869).",
+        "risk": "med — say() shape change is the hinge for WT-4/bug-1; coordinate. msgLog is in-memory ref (no migration). Skip internal===true turns so war-question probes don't clutter ledger.",
+        "anim_notes": "No new keyframes; role badges static. Keep .bfm-logpanel max-height:250px scroll (4298)."
+      },
+      {
+        "id": "WT-3",
+        "title": "Ledger closes via X, Esc, and click-away",
+        "tier": "must",
+        "theme": "wizard-text",
+        "what": "Add a .bfm-bubblex-styled X inside .bfm-loghead; add showLogRef (mirror bubbleRef 1634-1635) and in global onKey Esc block set showLog=false; add a document mousedown effect (active while showLog) closing on clicks outside .bfm-logpanel/.bfm-logbtn.",
+        "where": "render 3853-3860; global keydown effect 2430-2449 (Esc 2439-2444); new showLogRef near 1636; reuse CSS .bfm-bubblex (4166).",
+        "risk": "low — event wiring only. Use same event phase as the 💬 open handler (3853 stopPropagation) so opening doesn't self-close on the same tick. Keep panel's inner onClick stopPropagation (3855).",
+        "anim_notes": "None."
+      },
+      {
+        "id": "WT-4",
+        "title": "Throttle ambient banter; respect mute; post-overlay cooldown (merges old WT-4 + bug-1)",
+        "tier": "must",
+        "theme": "wizard-text",
+        "what": "Add lastSayAt ref set inside say() (1830); in sayAmbient (1839) early-return if Date.now()-lastSayAt < MIN_GAP (~45-60s) in addition to bubbleRef guard. Lengthen ambient interval 70000->~120000-150000 (2349) and/or gate speak ladder behind an extra Math.random()<0.5 (2326-2348). Add lastOverlayCloseAt ref set in closeWarRoom (2691)/clearChatter (2360); ambient interval (2323) early-returns if within ~20s of overlay close. Verify scheduleWarQuestion clears once per warGo (it does, 2656) and warAsk gate (2655).",
+        "where": "say() 1830-1838; sayAmbient 1839-1842; ambient interval 2320-2352; closeWarRoom 2691-2697; clearChatter 2360; mute checks 1833/2321. Optionally apply gap to focus banter interval too.",
+        "risk": "low — timing/guard logic only; does NOT throttle command/clarify/error replies (those call say() directly, not sayAmbient). Mute remains authoritative via 1833. CONSUMES the separate bug-1 spec — implement here so say() is touched once alongside WT-2.",
+        "anim_notes": "Fewer bubblein animations is strictly better for 60fps. No keyframe change."
+      },
+      {
+        "id": "fx-1",
+        "title": "Fireball: layered flame core + spin + ember trail",
+        "tier": "should",
+        "theme": "fx",
+        "what": "Render ball wrapper with <i.bfm-ball-core/> + <i.bfm-ball-trail/>; wrapper keeps v26-fxthrow translate, core gets 3-stop fire gradient + drop-shadow heat glow + fast v26-fxflicker + v26-fxspin; trail is a stretched warm radial with v26-fxtrailfade. Duration stays .52s to match the 510ms boom delay.",
+        "where": "fx render loop 3481; CSS .bfm-ball/fxthrow 4086-4087; new v26-fx* keyframes before 5084.",
+        "risk": "low — transform/opacity/filter:drop-shadow only. throwBall (1914) early-returns under reduced; global 3953 blanks rest.",
+        "anim_notes": "All v26- prefixed, inside fence 4816-5084. <=3 nodes per ball. GPU-composited."
+      },
+      {
+        "id": "fx-2",
+        "title": "Impact: flash + layered shockwave rings + optional ember spray",
+        "tier": "should",
+        "theme": "fx",
+        "what": "Nest boom children <i.bfm-boom-flash/> + two <i.bfm-boom-ring/> (r2 delayed/larger/dimmer); v26-fxflash white-hot pop, v26-fxshock expanding rings, drop-shadow heat glow. Optional warm ember burst (reuse pop kind) from throwBall (1918)/meteorAt (1929). Recolor boomdark purple via same structure.",
+        "where": "fx render 3483-3484; CSS .bfm-boom 4090-4095; optional spray calls in throwBall 1918/meteorAt 1929; new v26 keyframes <5084.",
+        "risk": "low — scale/opacity/border-color/drop-shadow only; gated by reduced + 3953. Keep <=3 DOM nodes per boom for meteorClear bursts.",
+        "anim_notes": "No new timers beyond existing addFx ttl. Inside fence."
+      },
+      {
+        "id": "fx-3",
+        "title": "Wizard idle staff flame: hot core pulse, sway, denser embers, heat glow",
+        "tier": "could",
+        "theme": "fx",
+        "what": "Animate the white core circle (line 766) with v26-wiz-flamecore breath; give fl1/fl2 (764-765) desynced sway + steeper rotate; stagger/curve the 3 femb embers (768-770) or add 2 more static circles; add pulsing drop-shadow heat glow on .fire group (763).",
+        "where": "SVG flame group 763-770; CSS flame1/fember 4323-4328 (supersede via v26-wiz-*); new keyframes <5084.",
+        "risk": "med — Wizard sprite mounts in dock/focus/war/recovery/onboarding/agent. Keep added animated nodes minimal (favor core circle over new paths). Do NOT animate SVG r= attributes. Always-on idle, gated only by OS reduced-motion via 3953.",
+        "anim_notes": "transform/opacity/filter only; transform-box:fill-box + transform-origin pattern from 4323. Perf-sensitive (runs on every visible wizard)."
+      },
+      {
+        "id": "fx-4",
+        "title": "Arcane beam: shimmer core + bloom glow + leading tip",
+        "tier": "should",
+        "theme": "fx",
+        "what": "Nest beam children <i.bfm-beam-core/> + <i.bfm-beam-glow/> + <i.bfm-beam-tip/>; core = bright gradient lance (existing violet->blue->gold), glow = blurred lower-opacity duplicate with v26-beamshimmer pulse, tip = bright radial at 100% end traveling via shared clip reveal; wrapper drop-shadow arcane glow. ~.45-.48s to match addBeam ttl 480.",
+        "where": "fx render 3489; CSS .bfm-beam/fxbeam 4104-4105; addBeam 1894-1897; new v26 keyframes <5084.",
+        "risk": "low — rotate(wrapper)/opacity/clip-path/drop-shadow, compositor-friendly. Gated by 3953. Keep clip reveal on one layer + shared timing to avoid sub-pixel desync. <=3 child nodes.",
+        "anim_notes": "clip-path animation acceptable here (already shipped). Inside fence."
+      },
+      {
+        "id": "fx-5",
+        "title": "Conjure: dual counter-rotating rune rings + center bloom",
+        "tier": "could",
+        "theme": "fx",
+        "what": "Nest conjure children: .r1 outer ring (v26-conjspin cw), .r2 inner ring (v26-conjspin-rev ccw), .bfm-conjure-core radial bloom (v26-conjbloom), 3-4 .bfm-conjure-rune glyph spans twinkling (v26-conjrune). Preserve tw blue recolor (4560) via a parent CSS var children inherit. 1s to match conjure ttl.",
+        "where": "fx render 3492; CSS .bfm-conjure/4560 4109-4110; conjureAt 1931; spawns at 1651/2930/2976; new v26 keyframes <5084.",
+        "risk": "low — rotate/scale/opacity only; all spawns gated by !reduced at call sites + 3953. Keep rune count 3-4 (~7 nodes for a 1s one-shot fired rarely on front-create/suggest).",
+        "anim_notes": "Inside fence."
+      },
+      {
+        "id": "fx-6",
+        "title": "Meteor + star/pop polish: head flicker, tapering tail, sparkle pop",
+        "tier": "could",
+        "theme": "fx",
+        "what": "Meteor head gets v26-fxflicker + warm drop-shadow; animate ::before tail opacity/scaleX to streak+taper (optional head/trail split like fx-1). Stars/pop get drop-shadow glow pulse + v26-fxsparkpop scale overshoot (0->1.2->1) at spawn; keep rotate+fade.",
+        "where": "meteor render 3490, star/pop render 3487-3488; CSS 4100-4108; meteorAt 1927/luckShower 1906/starsAt 1899; new v26 keyframes <5084.",
+        "risk": "low — transform/opacity/drop-shadow only; callers early-return under reduced (1900/1907) + 3953. Lowest FX priority — do after fx-1/2/4.",
+        "anim_notes": "Inside fence. Mostly class/keyframe swaps, render change only for optional meteor split."
+      },
+      {
+        "id": "war-council-viz",
+        "title": "Council (CouncilScene) order-of-march data viz: load/overdue bars, momentum chip, realm summary",
+        "tier": "should",
+        "theme": "war-council",
+        "what": "In .bfm-cs-side rank rows (664-676) additively render a load bar (width = x.n/ranked[0].n), overdue sub-segment (x.od/x.n in SIGNAL), a momentum chip from done7(x.f.id) (▲ green / ·stalled muted), and a one-line realm summary (totalOpen/totalOd/heavyShare). Keep literal 'ORDER OF MARCH' string and existing meta label (harness asserts it).",
+        "where": "CouncilScene .bfm-cs-side 664-676, map markers 643-650; data in stats/ranked/done7/heavyShare/totalOpen/totalOd (525-549); CSS near .bfm-cs-rank 4435-4441.",
+        "risk": "low — additive children, no node/handler removed, derives from existing items, no storage change. MUST NOT rename/remove 'ORDER OF MARCH' (harness.mjs:210/215) — green-gate guard.",
+        "anim_notes": "Bars static width:%; if filling, use transform:scaleX + transform-origin:left, gated by 3953. Keep odpulse marker (4427)."
+      },
+      {
+        "id": "war-council-takes",
+        "title": "Council per-front takes inline + opt-in Deep Council LLM fan-out",
+        "tier": "could",
+        "theme": "war-council",
+        "what": "PART A: render cns(x).d as a .bfm-cs-doctrine chip + ~60 chars of cns(x).t inline per rank row (click still opens full pinged dialog). PART B: add 'Deep Council' button in .bfm-cs-actions that fans warSuggest-style prompts across ranked.slice(0,6) at concurrency 2 into local deepTakes state, falling back to cns(x).t; gate on key presence (callClaude 'needs-a-brain' 283) and a busy flag.",
+        "where": "CouncilScene rows 666-673, actions 688-697; reuse knightCounsel 149-169, cns 542, warSuggest 2698-2711, callClaude 276, parseJSON; new parent handler ~2698 threaded via call site 3516-3520.",
+        "risk": "med — adds LLM control flow. Token-aware: ~120-220 in + 80-120 out per front, ~1.2-2k total for N=6, under 2600 max_tokens. Real limiter is Groq rpm/tpm; concurrency cap 2 + N=6 + sequential fallback on 429 (isQuotaMsg 241). Default OFF (button) = zero cost unless opted in.",
+        "anim_notes": "Per-row loading shimmer = opacity pulse only (reuse .bfm-incant 3279 / 'Divining…' 3608). No layout animation."
+      },
+      {
+        "id": "war-council-transition",
+        "title": "Council/per-front directional march-in transition",
+        "tier": "could",
+        "theme": "war-council",
+        "what": "Add a direction-aware enter animation. For .bfm-warpanel (re-keyed by warFront.id at 3523) and/or .bfm-cs-main (636): track nav direction (ref set -1/+1 in warGo before the idx update, 2678-2690) and apply dir-next/dir-prev class; add v26-warslide-next/prev (translateX +-34px + slight rotateY) augmenting warpage (4214), keeping warscan sweep (4558). ~.45s.",
+        "where": ".bfm-warpanel 3523 / warpage 4214 / warscan 4558; CouncilScene .bfm-cs-main 636; warGo 2678-2690; new v26-warslide-* keyframes <5084.",
+        "risk": "med — touches warGo control flow (set direction ref BEFORE the state update that triggers remount); use a plain ref to avoid extra renders. Matches proven warpage perspective approach. No protocol/storage impact. CONSOLIDATES the two duplicate war-3 specs (panel + council) into one item.",
+        "anim_notes": "transform(translateX/rotateY)+opacity only, one-shot on mount, rest at 0/1, ≤260-450ms, no will-change. Gated by 3953."
+      },
+      {
+        "id": "focus-notepad",
+        "title": "Focus mode: per-task persisted notepad",
+        "tier": "should",
+        "theme": "focus",
+        "what": "In .bfm-focusmain (3724-3737) add a <textarea> below notes/buttons bound to focusTask.focusNote; onChange via setItems map-update {...i, focusNote:val}, auto-persisted by the existing 600ms debounced items save (2142-2150) — backward-compatible additive field. Add 'autosaved' label. Esc must blur+stopPropagation inside textarea (don't trip focus-close at 2442), mirroring CouncilScene onRootKey (607-614).",
+        "where": ".bfm-focusmain 3724-3737; persistence via debounced items save 2142-2150; mutation pattern cf. 3553; Esc pattern 607-614.",
+        "risk": "low — additive field, no storage migration, no protocol change. Prefer item.focusNote over bfm-focusnote-<id> keys (per brief) to avoid N keys; note travels with item export/undo.",
+        "anim_notes": "None required; optional opacity-only fade-in ≤200ms gated by 3953. Textarea itself must have no motion (typing jank)."
+      },
+      {
+        "id": "knight-pun-helper",
+        "title": "Pun knight names: deterministic helper wired into all 3 manual create paths",
+        "tier": "should",
+        "theme": "knight-names",
+        "what": "Add pure deterministic punKnightName(frontName,creatureKey) near knightNameOf (141): tokenize via normalize (329)/short (328), index a themed template table by a stable char-code hash (NO Math.random), fall back to archetype name. Set knightName:punKnightName(...) in createFront (2499), ensureDefaultFront (2515), FrontsModal.add (1174). knightNameOf (141) already prefers explicit knightName so user/set_knight overrides still win; legacy fronts untouched.",
+        "where": "new helper beside knightNameOf 141; write knightName in createFront 2495-2502, ensureDefaultFront 2512-2517, FrontsModal.add 1172-1176; reuse normalize 329/short 328.",
+        "risk": "low — name-only, deterministic (harness-reproducible), backward-compatible. Do NOT use Math.random (keep harness stable). Don't retroactively rewrite stored fronts.",
+        "anim_notes": "None. Existing conjure FX on create_front (2930) unaffected."
+      },
+      {
+        "id": "knight-pun-llm",
+        "title": "Pun knight names: wizard mints knightName on create_front (prompt + handler)",
+        "tier": "could",
+        "theme": "knight-names",
+        "what": "Extend create_front protocol to carry optional knightName/knightPersona; add a system-prompt instruction to coin a play-on-words knightly title (assistSystem ~2849 actions schema + NEW FRONTS rule 2864). In handler (2924-2932) set nf.knightName from a.knightName (trim/slice 40) else punKnightName(nf.name,ck) fallback; nf.knightPersona from a.knightPersona (slice 200). Update say() (2931) to announce knightNameOf(nf) instead of raw CREATURES[ck].name.",
+        "where": "assistSystem actions schema ~2849 + NEW FRONTS rule 2864; create_front handler 2924-2932 (nf at 2928, say at 2931). Depends on punKnightName from knight-pun-helper.",
+        "risk": "low — JSON protocol backward-compatible (omitting knightName still works); user/set_knight (2967, 1202) overrides still win. Token cost negligible (a few words in existing call).",
+        "anim_notes": "None — conjure FX on create_front (2930) preserved."
+      }
+    ],
+    "integration_notes": "VERIFIED AGAINST REAL CODE (App.jsx, 5205 lines). Key structural correction the parent must know: the war room has TWO distinct surfaces, both real and non-overlapping in code — (1) CouncilScene / .bfm-cs-* (the map + ORDER OF MARCH council phase, lines 506-700, rendered at 3516) and (2) .bfm-warpanel (the per-front detail phase, lines 3523-3635, re-keyed by warFront.id at 3523). The two incoming spec sets reused the same ids (war-1/war-2/war-3) for DIFFERENT surfaces; I deduped: 'war-council-viz'/'war-council-takes' target CouncilScene's .bfm-cs-side; the panel-strength/stat-bar variant was the same intent on .bfm-warpanel — folded into war-council-viz as additive (implement on .bfm-cs-side first since the harness asserts ORDER OF MARCH there; optionally mirror a scaleX bar on .bfm-warpanel). The two war-3 (panel slide + council slide) collapsed into one 'war-council-transition'.\n\nDUPLICATE/MERGE: the original 'bug-1' (war-room bubble reappears) and 'WT-4' (ambient throttle) both edit say()/sayAmbient/the ambient interval — I merged them into WT-4 so say() (1830) is touched ONCE. say() is the hottest shared zone: WT-1 (render only, no logic), WT-2 (msgLog shape + cap), WT-4 (lastSayAt timestamp + throttle). Implement say()-touching items in this order to avoid stomping: WT-2 (changes msgLog entry shape) -> WT-4 (adds timestamp/guards on the same function). WT-1 is CSS/JSX only and independent.\n\nSHARED ZONES + SERIAL ORDER (single file, green-gate after each):\n- say()/bubble cluster (1830-1842, render 3850/3740/3638, CSS 4165): WT-1, then WT-2, then WT-3 (ledger render + Esc), then WT-4. Do all four as one wizard-text batch; re-run npm test before moving on.\n- fx render loop (3480-3494) + v26 fence (4816-5084): fx-1,fx-2,fx-4 first (headline 'not fiery/magical' complaints), then fx-5, then fx-3 (perf-sensitive Wizard sprite — every mount), then fx-6 (lowest). ALL new keyframes MUST be v26- prefixed and live strictly before line 5084. The global reduced-motion rule (3953) already blanks everything under .bfm, and every fx spawn site early-returns under `reduced` (1900/1907/1914/2930/2976), so no extra gating needed.\n- war-council batch touches CouncilScene (506-700) + warGo (2678-2690): war-council-viz (additive, low risk) first; war-council-transition next (touches warGo control flow — set a direction ref BEFORE setWarRoom); war-council-takes last (adds LLM handler near warSuggest 2698, threads a prop through 3516-3520).\n- knight names: knight-pun-helper (must precede) then knight-pun-llm (depends on punKnightName + edits create_front handler 2924-2932 / assistSystem 2849/2864). focus-notepad is standalone (3724-3737 + items debounce 2142-2150).\n\nGREEN-GATE GUARDS: (1) NEVER rename/remove the literal 'ORDER OF MARCH' string in .bfm-cs-side (665) — harness.mjs:210/215 assert /ORDER OF MARCH/. (2) punKnightName MUST be deterministic (char-code hash, NO Math.random) for reproducible tests. (3) Keep action-JSON backward-compatible: create_front without knightName must still work; msgLog is an in-memory ref (no stored-shape migration), but guard render with typeof m==='string'?m:m.text for in-flight string entries. (4) Token-aware: replace transcript .slice(-16) (3112/3116) with a chars/4 budget trim preserving role pairing; Deep Council capped N=6 + concurrency 2 + 429 fallback (isQuotaMsg 241). (5) All animations transform/opacity/filter only, rest at visible state, no will-change on one-shots, honor 3953.\n\nLOW-RISK / FAST WINS to ship first: WT-1, WT-3, focus-notepad, knight-pun-helper, war-council-viz. HIGHER-RISK (review carefully): WT-2 (memory cap + ledger shape), fx-3 (multi-mount perf), war-council-transition (warGo control flow), war-council-takes (LLM fan-out + rate limits).\""
+  }
+}

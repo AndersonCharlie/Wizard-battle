@@ -173,6 +173,14 @@ function returningSeed() {
   };
 }
 
+// Same data but fxLevel:"full" + mute:false so the animation/fx code paths actually run
+// (reduced=false) — the min-fx scenario above skips them.
+function returningSeedFx() {
+  const s = returningSeed();
+  s["bfm-prefs"] = JSON.stringify({ onboarded: true, theme: "midnight", view: "command", activeFront: "all", groqKey: "", fxLevel: "full", mute: false });
+  return s;
+}
+
 /* ═══════════ scenarios ═══════════ */
 async function run() {
   await bundle();
@@ -250,6 +258,23 @@ async function run() {
     await click(byText("button", /\+ New/));
     await sleep(150);
     assert(true, "open new-task modal did not error");
+  });
+
+  await scenario("returning user → full-fx paths (animations exercised)", returningSeedFx(), async () => {
+    assert(!/Summoning the war room/.test(text()), "splash cleared (fx full)");
+    assert(/BATTLE FRONTS/.test(text()), "app rendered (fx full)");
+    // complete a task (victory fx), switch views (transitions), open + close war room (council fx)
+    await click(q(".bfm-chk")[0]);
+    await sleep(180);
+    await click(byText(".bfm-tab", /Fronts/));
+    await sleep(120);
+    await click(byText(".bfm-tab", /Priority/));
+    await sleep(120);
+    await click(byText("button", /War Room/));
+    await sleep(280);
+    if (q(".bfm-cs-close")[0]) await click(q(".bfm-cs-close")[0]);
+    await sleep(220);
+    assert(true, "full-fx flows did not error");
   });
 
   /* ---------- 5. production build gate ---------- */
