@@ -3947,6 +3947,14 @@ const CSS = `
   --bfm-radius-lg: 14px;
   --bfm-shadow-1: 0 1px 3px rgba(26,33,41,.05);
   --bfm-shadow-2: 0 10px 22px rgba(91,63,168,.3);
+  /* S7 ARCANE-CURVE motion vocabulary — "casts overshoot, transitions glide".
+     --bfm-ease-snap = the spell-cast overshoot (pops: checks, tags, tiers, numbers, surface mounts);
+     --bfm-ease-glide = the settle/arrival glide (view + panel transitions, conjure waves).
+     Every NEW motion this round consumes these; consumers keep their old literal as a var() fallback. */
+  --bfm-ease-snap: cubic-bezier(.2, .9, .3, 1.25);
+  --bfm-ease-glide: cubic-bezier(.2, .7, .3, 1);
+  --bfm-dur-quick: .22s;   /* "happened-to-me" pops */
+  --bfm-dur-beat: .4s;     /* "surface arrived" entrances */
 }
 
 .bfm { min-height: 100vh; background: ${FIELD}; color: ${INK}; font-family: Barlow, -apple-system, sans-serif; font-size: var(--bfm-fs-base, 15px); padding-bottom: 150px; }
@@ -4172,7 +4180,7 @@ const CSS = `
 .bfm-bubblex:hover { color: #fff; }
 .bfm-bubble::after { content: ''; position: absolute; top: 100%; left: 26px; border: 7px solid transparent; border-top-color: ${INK}; }
 @keyframes bubblein { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-.bfm-viewwrap { display: flex; flex-direction: column; gap: 15px; animation: v26-viewin .42s cubic-bezier(.2,.7,.3,1); }
+.bfm-viewwrap { display: flex; flex-direction: column; gap: 15px; animation: v26-viewin .42s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)); }
 @keyframes viewin { from { opacity: 0; transform: translateY(14px); filter: blur(4px); } to { opacity: 1; transform: translateY(0); filter: blur(0); } }
 .bfm-focuspanels { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); width: min(560px, 92vw); z-index: 48; display: flex; flex-direction: column; gap: 7px; }
 
@@ -4215,7 +4223,7 @@ const CSS = `
 .bfm-war { position: fixed; inset: 0; z-index: 44; background: radial-gradient(130% 110% at 50% 0%, #2A2418 0%, #1A1610 55%, #100D08 100%); color: #E8ECF1; display: flex; flex-direction: column; align-items: center; padding: 22px; overflow-y: auto; animation: focusin .35s ease; }
 .bfm-wargrid { position: absolute; inset: 0; background-image: linear-gradient(rgba(217,179,106,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(217,179,106,.06) 1px, transparent 1px); background-size: 46px 46px; pointer-events: none; }
 .bfm-wartop { width: 100%; max-width: 880px; display: flex; align-items: center; justify-content: space-between; gap: 12px; position: relative; }
-.bfm-warpanel { width: 100%; max-width: 880px; background: rgba(255,255,255,.045); border: 1.5px solid #4A4234; border-radius: 16px; padding: 20px 22px; margin: 16px 0; position: relative; box-shadow: 0 8px 30px rgba(0,0,0,.4); animation: warpage .5s cubic-bezier(.2,.7,.3,1); transform-origin: left center; }
+.bfm-warpanel { width: 100%; max-width: 880px; background: rgba(255,255,255,.045); border: 1.5px solid #4A4234; border-radius: 16px; padding: 20px 22px; margin: 16px 0; position: relative; box-shadow: 0 8px 30px rgba(0,0,0,.4); animation: warpage .5s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)); transform-origin: left center; }
 @keyframes warpage { from { opacity: 0; transform: perspective(900px) rotateY(6deg) translateX(30px); } to { opacity: 1; transform: none; } }
 .bfm-warhead { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
 .bfm-wartitle { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 34px; letter-spacing: .06em; line-height: 1; }
@@ -4340,7 +4348,7 @@ const CSS = `
 
 /* v25 victory */
 .bfm-victory { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); width: 0; height: 0; }
-.bfm-victory b { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle, #6FE3A8, #2FA567); color: #fff; font: 800 14px/22px Barlow, sans-serif; text-align: center; box-shadow: 0 0 14px rgba(80,210,140,.8); animation: v26-vchk .6s cubic-bezier(.2,.9,.3,1.4); }
+.bfm-victory b { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle, #6FE3A8, #2FA567); color: #fff; font: 800 14px/22px Barlow, sans-serif; text-align: center; box-shadow: 0 0 14px rgba(80,210,140,.8); animation: v26-vchk .6s var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)); }
 @keyframes vchk { 0% { transform: scale(0) rotate(-30deg); opacity: 0; } 50% { transform: scale(1.25) rotate(6deg); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
 .bfm-victory i { position: absolute; left: 0; top: 0; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: radial-gradient(circle, #FFE9A8, #FFC23C); box-shadow: 0 0 6px rgba(255,200,80,.9); animation: vspark .85s ease-out forwards; transform: rotate(var(--a)) translateX(0); opacity: 0; }
 @keyframes vspark { 0% { opacity: 1; transform: rotate(var(--a)) translateX(2px) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(40px) scale(.3); } }
@@ -4349,7 +4357,7 @@ const CSS = `
 .bfm-onboard { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 20px; overflow: auto; background: radial-gradient(ellipse at 50% 0%, #2A2440, #14101F 70%); }
 .bfm-ob-sky { position: absolute; inset: 0; background: radial-gradient(2px 2px at 20% 30%, rgba(255,255,255,.5), transparent), radial-gradient(2px 2px at 70% 20%, rgba(200,180,255,.5), transparent), radial-gradient(1.5px 1.5px at 40% 60%, rgba(255,255,255,.4), transparent), radial-gradient(1.5px 1.5px at 85% 50%, rgba(180,200,255,.4), transparent), radial-gradient(2px 2px at 55% 80%, rgba(255,255,255,.35), transparent); animation: obtwinkle 4s ease-in-out infinite; pointer-events: none; }
 @keyframes obtwinkle { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
-.bfm-ob-card { position: relative; width: min(560px, 94vw); background: linear-gradient(#FCFAF4, #F4EFE2); border: 2px solid #D9B36A; border-radius: 20px; padding: 26px 26px 22px; box-shadow: 0 24px 70px rgba(0,0,0,.55); animation: obrise .5s cubic-bezier(.2,.9,.3,1.2); }
+.bfm-ob-card { position: relative; width: min(560px, 94vw); background: linear-gradient(#FCFAF4, #F4EFE2); border: 2px solid #D9B36A; border-radius: 20px; padding: 26px 26px 22px; box-shadow: 0 24px 70px rgba(0,0,0,.55); animation: obrise .5s var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.2)); }
 @keyframes obrise { from { opacity: 0; transform: translateY(24px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .bfm-ob-wiz { display: flex; justify-content: center; margin-top: -64px; margin-bottom: 4px; filter: drop-shadow(0 10px 18px rgba(80,50,140,.4)); }
 .bfm-ob-dots { display: flex; gap: 6px; justify-content: center; margin: 6px 0 14px; }
@@ -4848,7 +4856,7 @@ const CSS = `
   100% { opacity: 0; transform: scale(1.5); }
 }
 /* cast-wave: a single shockwave ring on each 'cast'. Transient, not infinite. */
-.wiz.cast .wiz-castwave { animation: v26-castwave .55s cubic-bezier(.2,.7,.3,1); }
+.wiz.cast .wiz-castwave { animation: v26-castwave .55s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)); }
 @keyframes v26-castwave {
   0% { opacity: .9; transform: scale(.4); }
   100% { opacity: 0; transform: scale(2.6); }
@@ -4858,7 +4866,7 @@ const CSS = `
    read clean. On the 'wave' pose it rises into view; the flag flutters via the
    gated infinite anim below. */
 .knight .kbanner { opacity: 0; transform-box: fill-box; transform-origin: 4px 6px; }
-.knight.wave .kbanner { animation: v26-pennant-raise .5s cubic-bezier(.2,.8,.3,1.1) forwards; }
+.knight.wave .kbanner { animation: v26-pennant-raise .5s var(--bfm-ease-snap, cubic-bezier(.2,.8,.3,1.1)) forwards; }
 @keyframes v26-pennant-raise {
   from { opacity: 0; transform: translateY(4px) rotate(-18deg); }
   to { opacity: 1; transform: translateY(0) rotate(0); }
@@ -5080,7 +5088,7 @@ const CSS = `
    own; the inner div owns the flip), so the left/top move transition is
    untouched. transform/opacity ONLY; reduced motion is covered by the global
    rule, and at rest the wizard is fully visible (ends at scale 1, opacity 1). */
-.bfm-agent { transform-origin: center; animation: v26-agent-in .4s cubic-bezier(.2,.9,.3,1.25) both; }
+.bfm-agent { transform-origin: center; animation: v26-agent-in .4s var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)) both; }
 @keyframes v26-agent-in {
   0%   { opacity: 0; transform: scale(.5); }
   60%  { opacity: 1; }
