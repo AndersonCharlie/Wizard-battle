@@ -723,12 +723,12 @@ function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, o
               ); })}
             </svg>
           </div>
-          <div className="bfm-cs-wiz"><Wizard mood={ln && ln.who === "wiz" ? "cast" : "idle"} size={106} /></div>
+          <div className={`bfm-cs-wiz${ln && ln.who === "wiz" ? " speaking" : ""}`}><Wizard mood={ln && ln.who === "wiz" ? "cast" : "idle"} size={150} /></div>
           {stats.slice(0, 7).map((x, i) => (
             <div key={x.f.id} className={`bfm-cs-knight ${speaker && speaker.id === x.f.id ? "talking" : ""}`}
               style={{ left: `${20 + i * 11}%`, bottom: `${i % 2 ? 44 : 30}%`, zIndex: i % 2 ? 1 : 3 }}
               onClick={(e) => { e.stopPropagation(); const c = cns(x); setPinged({ who: x.f.id, t: c.t, doctrine: c.d, fid: x.f.id }); }}>
-              <KnightSprite color={x.f.color} size={i % 2 ? 40 : 50} tier={gearOf(x.f.id)} fancy={fancyIds.has(x.f.id)} />
+              <KnightSprite color={x.f.color} size={i % 2 ? 58 : 74} tier={gearOf(x.f.id)} fancy={fancyIds.has(x.f.id)} />
               <span className="bfm-cs-kname">{kname(x.f).split(" ").slice(-1)[0]}</span>
             </div>
           ))}
@@ -770,11 +770,18 @@ function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, o
       </div>
 
       <div className="bfm-cs-dialog" key={(pinged ? "p" + pinged.who : "s" + step) + phase}>
-        {pinged && pinged.doctrine && <span className="bfm-cs-doctrine">{"\u2694\uFE0F"} {pinged.doctrine}</span>}
-        {!speaker && ln && ln.who === "wiz" && <b>{"\u{1F9D9}"} Archmage: </b>}
-        {ln ? ln.t : ""}
-        {pinged && pinged.fid && onMarchFront && <button className="bfm-cs-march" onClick={(e) => { e.stopPropagation(); onMarchFront(pinged.fid); }}>March on this front {"\u2192"}</button>}
-        {!pinged && step < lines.length - 1 && <span className="bfm-cs-hint">{"\u25b8"} click</span>}
+        <div className="bfm-cs-portrait" aria-hidden="true">
+          {speaker
+            ? <KnightSprite color={speaker.color} size={46} tier={gearOf(speaker.id)} fancy={fancyIds.has(speaker.id)} />
+            : <Wizard mood="cast" size={50} />}
+        </div>
+        <div className="bfm-cs-dialogtext">
+          {pinged && pinged.doctrine && <span className="bfm-cs-doctrine">{"\u2694\uFE0F"} {pinged.doctrine}</span>}
+          {!speaker && ln && ln.who === "wiz" && <b>{"\u{1F9D9}"} Archmage: </b>}
+          {ln ? ln.t : ""}
+          {pinged && pinged.fid && onMarchFront && <button className="bfm-cs-march" onClick={(e) => { e.stopPropagation(); onMarchFront(pinged.fid); }}>March on this front {"\u2192"}</button>}
+          {!pinged && step < lines.length - 1 && <span className="bfm-cs-hint">{"\u25b8"} click</span>}
+        </div>
       </div>
       {log.length > 0 && <div className="bfm-cs-log" onClick={(e) => e.stopPropagation()}>{log.map((l, i) => <div key={i}><b>You:</b> {l.t}</div>)}</div>}
 
@@ -3039,7 +3046,7 @@ Respond with ONLY raw JSON, no markdown: {"order":["id",...],"why":{"id":"reason
     clearTimeout(warQTimer.current);
     setPrefs((p) => ({ ...p, warOpen: false, warIdx: finished ? null : (warRef.current?.idx ?? null) }));
     setWarRoom(null); setWarIdeas(null);
-    say(finished ? "Council ADJOURNED. Every front has its orders. Execute." : "Council paused — I hold our place. Return when ready.", 7000);
+    say(finished ? "Council ADJOURNED. Every front has its orders. Execute." : "Council paused — I hold our place. Return when ready.", 4500);
   };
   const warSuggest = async (f) => {
     setWarIdeas({ frontId: f.id, busy: true, list: [] });
@@ -3522,7 +3529,13 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       const parsed = parseJSON(raw);
       transcript.current = trimTranscript([...transcript.current, { role: "assistant", content: raw }]);
       saveKey("bfm-chatmem", transcript.current);
-      if (parsed.clarify && parsed.clarify.question) {
+      // Post-war-room guard: a [war-question] probe that resolves AFTER the council has
+      // closed must NOT pop a clarify box / bubble (or run its front-scoped actions) over
+      // the battlefront cards. Memory is already saved above; we drop only the stale UI.
+      // (No early return — setAssistBusy(false) runs after this try/catch, not in a finally.)
+      if (internal && /^\[war-question\]/.test(msg) && !warRef.current) {
+        /* council gone — swallow this stale probe silently */
+      } else if (parsed.clarify && parsed.clarify.question) {
         setClarify({ question: parsed.clarify.question, options: (parsed.clarify.options || []).slice(0, 4) });
         say(parsed.clarify.question, 20000);
       } else if (isDestructive(parsed.actions || [])) {
@@ -5033,10 +5046,10 @@ const CSS = `
 .bfm-cs-marker { cursor: pointer; } .bfm-cs-marker:hover circle { opacity: 1; }
 .bfm-cs-marker circle.od { animation: odpulse 1.1s ease-in-out infinite; }
 @keyframes odpulse { 0%, 100% { stroke: none; } 50% { stroke: #E2452E; stroke-width: 1.6px; } }
-.bfm-cs-wiz { position: absolute; left: 1%; bottom: 18%; z-index: 4; filter: drop-shadow(0 8px 16px rgba(0,0,0,.55)); }
+.bfm-cs-wiz { position: absolute; left: 1%; bottom: 14%; z-index: 4; filter: drop-shadow(0 8px 16px rgba(0,0,0,.55)); }
 .bfm-cs-knight { position: absolute; transition: transform .3s; filter: drop-shadow(0 6px 11px rgba(0,0,0,.55)); cursor: pointer; }
 .bfm-cs-knight:hover { transform: translateY(-4px); }
-.bfm-cs-knight.talking { transform: scale(1.3) translateY(-8px); filter: drop-shadow(0 0 14px rgba(217,179,106,.9)); z-index: 6 !important; }
+.bfm-cs-knight.talking { transform: scale(1.3) translateY(-8px); filter: drop-shadow(0 0 17px rgba(217,179,106,.95)); z-index: 6 !important; }
 .bfm-cs-kname { position: absolute; bottom: -13px; left: 50%; transform: translateX(-50%); font: 700 8.5px 'JetBrains Mono', monospace; color: #E8D8B4; white-space: nowrap; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .bfm-cs-knight:hover .bfm-cs-kname, .bfm-cs-knight.talking .bfm-cs-kname { opacity: 1; }
 .bfm-cs-side { width: 256px; background: rgba(14,11,6,.93); border: 1.5px solid #8A6B3A; border-radius: 12px; padding: 10px 12px; cursor: default; max-height: 42vh; overflow: auto; }
@@ -5058,11 +5071,22 @@ const CSS = `
 .bfm-cs-loadbar .fill .od { position: absolute; right: 0; top: 0; bottom: 0; background: ${SIGNAL}; border-radius: 0 3px 3px 0; }
 .bfm-cs-rankmeta { color: #9A8B68; font-size: 11px; white-space: nowrap; }
 .bfm-cs-strike { margin-top: 9px; font: 700 11px 'JetBrains Mono', monospace; color: #FFD978; background: rgba(255,217,120,.08); border: 1px dashed #8A6B3A; border-radius: 8px; padding: 7px 9px; }
-.bfm-cs-dialog { position: relative; width: min(840px, 92vw); background: rgba(12,10,6,.95); border: 1.5px solid #D9B36A; border-radius: 12px; padding: 13px 17px; color: #F2E8D5; font-size: 15px; line-height: 1.55; animation: bubblein .3s ease; min-height: 50px; z-index: 3; }
+.bfm-cs-dialog { position: relative; display: flex; gap: 13px; align-items: center; width: min(880px, 94vw); background: rgba(12,10,6,.96); border: 1.5px solid #D9B36A; border-radius: 13px; padding: 14px 18px; color: #F2E8D5; font-size: 16.5px; line-height: 1.55; animation: bubblein .3s ease; min-height: 60px; z-index: 3; box-shadow: 0 8px 28px rgba(0,0,0,.5), inset 0 0 0 1px rgba(217,179,106,.16); }
+.bfm-cs-portrait { flex: none; width: 50px; height: 54px; display: flex; align-items: flex-end; justify-content: center; filter: drop-shadow(0 3px 7px rgba(0,0,0,.6)); }
+.bfm-cs-dialogtext { flex: 1; min-width: 0; }
 .bfm-cs-doctrine { display: inline-block; font: 700 10px 'JetBrains Mono', monospace; letter-spacing: 1.5px; color: #1A130A; background: linear-gradient(#FFD978, #E0A93C); border-radius: 20px; padding: 2px 9px; margin-right: 8px; vertical-align: 1px; }
 .bfm-cs-march { display: block; margin-top: 10px; background: linear-gradient(#C2563B, #A23F2C); color: #FFF3E8; border: none; border-radius: 9px; padding: 8px 14px; font: 700 13px Barlow, sans-serif; cursor: pointer; box-shadow: 0 4px 12px rgba(194,86,59,.4); }
 .bfm-cs-march:hover { filter: brightness(1.08); }
 .bfm-cs-hint { float: right; color: #8A7B58; font-size: 12px; margin-left: 12px; }
+/* council: bigger, livelier knights & wizard while they discuss. Gated >=700px per the
+   CPU budget; the global prefers-reduced-motion:reduce rule strips these, and the static
+   .talking transform above stays the rest/reduced-motion fallback. */
+@media (min-width: 700px) {
+  .bfm-cs-knight.talking { animation: v26-cs-talk 1s ease-in-out infinite; }
+  .bfm-cs-wiz.speaking { animation: v26-cs-wizspeak 1.7s ease-in-out infinite; }
+}
+@keyframes v26-cs-talk { 0%, 100% { transform: scale(1.3) translateY(-7px) rotate(-1.2deg); } 50% { transform: scale(1.37) translateY(-12px) rotate(1.2deg); } }
+@keyframes v26-cs-wizspeak { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-6px) rotate(1deg); } }
 .bfm-cs-log { width: min(840px, 92vw); color: #B8A988; font-size: 12px; max-height: 52px; overflow: auto; cursor: default; z-index: 3; }
 .bfm-cs-actions { display: flex; gap: 8px; align-items: center; width: min(840px, 92vw); z-index: 6; cursor: default; }
 .bfm-cs-input { flex: 1; background: rgba(20,16,10,.92); border: 1.5px solid #8A6B3A; border-radius: 9px; color: #F2E8D5; padding: 9px 12px; font-size: 13.5px; font-family: inherit; min-width: 120px; }
@@ -5078,11 +5102,12 @@ const CSS = `
   .bfm-cs-bar { height: 30px; } .bfm-cs-main { flex-direction: column; align-items: stretch; }
   .bfm-cs-stage { height: 31vh; min-height: 215px; }
   .bfm-cs-table { width: 94%; height: 112px; bottom: 0; }
-  .bfm-cs-wiz { transform: scale(0.62); transform-origin: bottom left; left: -4px; bottom: 24%; }
-  .bfm-cs-knight { transform: scale(0.78); } .bfm-cs-knight.talking { transform: scale(0.96) translateY(-5px); }
+  .bfm-cs-wiz { transform: scale(0.46); transform-origin: bottom left; left: -2px; bottom: 22%; }
+  .bfm-cs-knight { transform: scale(0.6); } .bfm-cs-knight.talking { transform: scale(0.74) translateY(-5px); }
   .bfm-cs-brazier { display: none; } .bfm-cs-torch.l { left: 3%; } .bfm-cs-torch.r { right: 3%; }
   .bfm-cs-banner { width: 18px; height: 44px; top: 34px; }
-  .bfm-cs-dialog { font-size: 13px; padding: 10px 12px; min-height: 44px; }
+  .bfm-cs-dialog { font-size: 13.5px; padding: 10px 12px; min-height: 44px; gap: 9px; }
+  .bfm-cs-portrait { width: 38px; height: 40px; }
   .bfm-cs-log { max-height: 36px; font-size: 11px; }
   .bfm-cs-actions { flex-wrap: wrap; } .bfm-cs-input { flex-basis: 100%; }
   .bfm-cs-actions .bfm-btn, .bfm-cs-actions .bfm-ghost { flex: 1; padding: 10px 8px; }
@@ -5253,13 +5278,14 @@ const CSS = `
   .bfm-cs-main { flex-direction: column; align-items: stretch; }
   .bfm-cs-stage { height: 31vh; min-height: 215px; }
   .bfm-cs-table { width: 94%; height: 108px; bottom: 0; }
-  .bfm-cs-wiz { transform: scale(0.62); transform-origin: bottom left; left: -4px; bottom: 24%; }
-  .bfm-cs-knight { transform: scale(0.78); }
-  .bfm-cs-knight.talking { transform: scale(0.96) translateY(-5px); }
+  .bfm-cs-wiz { transform: scale(0.46); transform-origin: bottom left; left: -2px; bottom: 22%; }
+  .bfm-cs-knight { transform: scale(0.6); }
+  .bfm-cs-knight.talking { transform: scale(0.74) translateY(-5px); }
   .bfm-cs-torch { top: 86px; }
   .bfm-cs-torch.l { left: 3%; } .bfm-cs-torch.r { right: 3%; }
   .bfm-cs-banner { width: 18px; height: 44px; top: 34px; }
-  .bfm-cs-dialog { font-size: 13px; padding: 10px 12px; min-height: 44px; }
+  .bfm-cs-dialog { font-size: 13.5px; padding: 10px 12px; min-height: 44px; gap: 9px; }
+  .bfm-cs-portrait { width: 38px; height: 40px; }
   .bfm-cs-log { max-height: 36px; font-size: 11px; }
   .bfm-cs-actions { flex-wrap: wrap; }
   .bfm-cs-input { flex-basis: 100%; }
