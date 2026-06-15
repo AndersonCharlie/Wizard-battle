@@ -1376,7 +1376,12 @@ function DeleteFrontModal({ front, fronts, count, onMoveAndDelete, onDeleteWithT
 
 /* ═══════════════ settings ═══════════════ */
 
-function SettingsModal({ prefs, setPrefs, onClose, onManageFronts, triageActive, gcalSyncedAt, gcalBusy, onGcalSync, onBugs, acct, onGcalConnect }) {
+function SettingsModal({ prefs, setPrefs, onClose, onManageFronts, triageActive, gcalSyncedAt, gcalBusy, onGcalSync, onBugs, acct, onGcalConnect, memory, memVer, onRememberFact, onForgetFact }) {
+  // S5(b): read the ledger FRESH from the ref on every render (never snapshot) — memVer forces this
+  // component to re-render after a remember/forget so it never shows stale/phantom facts.
+  const memFacts = (memory && Array.isArray(memory.current)) ? memory.current : [];
+  void memVer; // memVer is consumed via prop change → re-render; referenced so intent is explicit
+  const [memDraft, setMemDraft] = useState("");
   const Row = ({ label, children }) => (
     <div className="bfm-fieldrow" style={{ justifyContent: "space-between" }}>
       <span className="bfm-lbl" style={{ fontSize: 14 }}>{label}</span>
@@ -1488,6 +1493,26 @@ function SettingsModal({ prefs, setPrefs, onClose, onManageFronts, triageActive,
             </div>
             <input className="bfm-cs-input" type="password" placeholder="sk-ant-\u2026 (optional)" defaultValue={prefs.anthropicKey || ""}
               onBlur={(e) => setPrefs((p) => ({ ...p, anthropicKey: e.target.value.trim() }))} style={{ width: "100%", marginTop: 6 }} />
+          </div>
+        </div>
+
+        <div className="bfm-setgroup">WIZARD MEMORY</div>
+        <div className="bfm-memledger">
+          <div className="bfm-connsub" style={{ marginBottom: 6 }}>Durable facts the wizard remembers across sessions. Tell it "remember that\u2026" in chat, or add one here.</div>
+          {memFacts.length === 0
+            ? <div className="bfm-memempty">No memories yet \u2014 the wizard learns as you tell it things to remember.</div>
+            : memFacts.map((m) => (
+                <div className="bfm-memrow" key={m.id}>
+                  <span className="bfm-memtext">{m.tag ? <span className="bfm-memtag">{m.tag}</span> : null}{m.text}</span>
+                  <button className="bfm-snz" title="Forget this fact" onClick={() => onForgetFact && onForgetFact(m.id)}>{"\u{1F5D1}"}</button>
+                </div>
+              ))}
+          <div className="bfm-fieldrow" style={{ marginTop: 8, gap: 6 }}>
+            <input className="bfm-cs-input" type="text" placeholder="Add a fact for the wizard to remember\u2026" value={memDraft}
+              onChange={(e) => setMemDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && memDraft.trim()) { onRememberFact && onRememberFact(memDraft); setMemDraft(""); } }}
+              style={{ flex: 1 }} />
+            <button className="bfm-btn" disabled={!memDraft.trim()} onClick={() => { if (memDraft.trim()) { onRememberFact && onRememberFact(memDraft); setMemDraft(""); } }}>Remember</button>
           </div>
         </div>
 
@@ -1745,6 +1770,32 @@ export default function BattleFrontManager() {
   const bugLog = useRef([]);
   const [showBugs, setShowBugs] = useState(false);
   const logBug = (where, msg) => { bugLog.current = [...bugLog.current, { t: new Date().toISOString().slice(0, 19), where, msg: String(msg).slice(0, 280) }].slice(-50); saveKey("bfm-buglog", bugLog.current); };
+  // S5(b): wizard memory ledger — typed facts the wizard remembers across sessions. A REF (not state)
+  // so it never re-renders the app on its own; memVer is bumped only to refresh Settings after edits.
+  // Anything reading the ledger MUST read memory.current FRESH (no snapshotting) to avoid phantom facts.
+  const memory = useRef([]);
+  const [memVer, setMemVer] = useState(0);
+  const MEM_CAP = 12;
+  const saveMemory = () => { memory.current = memory.current.slice(-MEM_CAP); saveKey("bfm-memory", memory.current); setMemVer((v) => v + 1); };
+  const rememberFact = (text, tag) => {
+    const t2 = String(text || "").trim().slice(0, 160);
+    if (!t2) return false;
+    const key = t2.toLowerCase();
+    if (memory.current.some((m) => String(m.text || "").toLowerCase() === key)) return false; // dedupe
+    memory.current = [...memory.current, { id: uid(), text: t2, tag: tag ? String(tag).slice(0, 24) : null, at: Date.now() }];
+    saveMemory();
+    return true;
+  };
+  const forgetFact = (q) => {
+    const nq = String(q || "").trim().toLowerCase();
+    if (!nq) return false;
+    const before = memory.current.length;
+    // match by id first, then by substring of the fact text
+    memory.current = memory.current.filter((m) => m.id !== q && !String(m.text || "").toLowerCase().includes(nq));
+    if (memory.current.length === before) return false;
+    saveMemory();
+    return true;
+  };
   const undoStack = useRef([]);
   // r3(#3): optional `frontsSnap` lets a front deletion be fully recoverable. Existing callers
   // omit it (undefined) → doUndo leaves fronts untouched, exactly as before (backward compatible).
@@ -1780,9 +1831,11 @@ export default function BattleFrontManager() {
   /* bug log + wizard chat memory: load once */
   useEffect(() => {
     (async () => {
-      const [bl, cm] = await Promise.all([loadKey("bfm-buglog"), loadKey("bfm-chatmem")]);
+      const [bl, cm, mem] = await Promise.all([loadKey("bfm-buglog"), loadKey("bfm-chatmem"), loadKey("bfm-memory")]);
       if (Array.isArray(bl)) bugLog.current = bl;
       if (Array.isArray(cm)) transcript.current = cm;
+      // S5(b): missing key → loadKey catch → null → ledger stays []; bump memVer so Settings reflects loaded facts.
+      if (Array.isArray(mem)) { memory.current = mem.slice(-MEM_CAP); setMemVer((v) => v + 1); }
     })();
   }, []);
 
@@ -3045,12 +3098,16 @@ Suggest exactly 3 concrete next actions (each ≤10 words, specific, no duplicat
     const shown = [...openRows, ...recentDone].slice(0, ITEM_CAP);
     const hidden = (openRows.length + recentDone.length) - shown.length;
     const itemsBlock = shown.length ? `${shown.map(itemRow).join("; ")}${hidden > 0 ? `; …+${hidden} more (open or done-7d, omitted for brevity)` : ""}` : "none";
+    // S5(b): capped MEMORY block injected AFTER the ITEMS cap (so the ledger never re-inflates the
+    // dump). Read memory.current FRESH; only the last MEM_CAP facts, char-bounded.
+    const memFacts = (memory.current || []).slice(-MEM_CAP);
+    const memCtx = memFacts.length ? `\nWIZARD MEMORY (facts Charlie told you to remember; honor & weave in naturally; never dump verbatim): ${memFacts.map((m) => `[${m.id}] ${m.tag ? `(${m.tag}) ` : ""}${m.text}`).join("; ")}` : "";
     return `You are the resident battle wizard inside Charlie's battle-front life manager — an intelligent chief-of-staff with a fiery personality who physically operates the UI. Today: ${todayStr()}
 OPERATOR CONTEXT (use to judge priority & give sharp advice; never expose verbatim): Charlie runs Anderson Marketing, a solo performance-marketing/copywriting agency pushing toward $10K/mo. #1 goal = CLOSE DEALS / land paying clients. Core levers: paid social (Meta), email/segmentation engines, direct-response copy, lead gen. Active fronts of record: Vivid Cottage (client Kerstin Rao — luxury botanical goods; HARD GUARDRAIL: AI is marketing-ops ONLY, NEVER art/illustration; lead offer = email/segmentation engine, site rebuild is optional Phase 2, no performance guarantee); Lead-scraper offer (productizing his own scraper tool); site-rebuild outreach offer ("already built you a website" angle — iterating until it converts); warm pipeline (e.g. Bill Schloth/WealthGen intro); recurring Fairfield University shift. Treat revenue-bearing client work + live pipeline as P1. When advising, favor offer strength, audience match, and proof over message-tactic tweaks.
 P-SCALE: P1 = urgent/revenue/deadline; P2 = important; P3 = backlog.
 TODAY_LINE: ${todayStr()} (${new Date().toLocaleDateString("en-US", { weekday: "long" })}). Timezone America/New_York. Momentum 0-100: ${momentum}.
 FRONTS (id="name" — knight — notes): ${fronts.map((f) => `${f.id}="${f.name}" knight=${knightNameOf(f)}${knightPersonaOf(f) ? `(${knightPersonaOf(f)})` : ""}${f.note ? ` — ${f.note}` : ""}`).join("; ")}
-ITEMS (id | type | "title" | front | P | due | status — open + done-last-7d, capped): ${itemsBlock}${warCtx}${focusCtx}${gcalCtx}${sigCtx}
+ITEMS (id | type | "title" | front | P | due | status — open + done-last-7d, capped): ${itemsBlock}${warCtx}${focusCtx}${gcalCtx}${sigCtx}${memCtx}
 
 Respond ONLY raw JSON, no markdown:
 {"actions":[...], "reply": str, "clarify": {"question": str, "options": [str,...]} | null}
@@ -3072,6 +3129,8 @@ Available actions:
 {"type":"start_recovery"}
 {"type":"gcal_sync"}
 {"type":"focus_front","frontId":str}
+{"type":"remember","text":str,"tag":str|null}
+{"type":"forget","text":str}
 
 Rules:
 - start_review opens the fullscreen WAR ROOM council — use whenever Charlie wants to go through/review/walk his fronts.
@@ -3085,6 +3144,7 @@ Rules:
 - RECURRING: when Charlie says a task repeats (daily / weekly / every Monday / each month / weekdays), set its "recurrence" to the matching enum; on completion the next occurrence is auto-created with the next due date.
 - BE A STRATEGIST: for broad asks ("go through my battlefronts", "what should I focus on", "sort my tasks"), analyze ALL fronts, overdue/due dates, estimates and the calendar; lead with a concrete recommendation (which front, which 1-3 tasks, why), then ACT (start_review / set_priority / start_focus / reschedule) or offer 2-4 sharp options via clarify. Never answer a broad ask with questions alone.
 - MEMORY: this transcript persists across sessions \u2014 continue prior strategies and unfinished front discussions naturally instead of starting over.
+- MEMORY LEDGER: when Charlie tells you a durable fact worth keeping ("remember that\u2026", "for future reference\u2026", a stable preference / constraint / name / rate), emit a "remember" action with a tight one-line "text" (\u2264160 chars) and an optional short "tag" (e.g. "client","rate","preference"). When he says to forget something, emit "forget" with "text" matching the fact (substring is fine). The WIZARD MEMORY block above is your current ledger \u2014 do NOT re-remember a fact already there, and weave remembered facts into advice naturally. Keep the ledger small and high-signal (it is capped); don't store ephemeral task chatter.
 - NEVER WIPE (HARD GUARD): NEVER emit clear_tasks or delete unless Charlie EXPLICITLY says wipe / clear / delete / reset / remove (those literal intents). Vague, strategic, or open-ended openers ("start from the top", "go through everything", "let's begin", "sort me out", "start fresh", "where do I start") are REVIEW asks, NOT destroy asks: if fronts exist, use start_review to walk them; if there are NO fronts (or almost none), PROPOSE a fresh map \u2014 emit 3-6 create_front actions plus a few starter create tasks aimed at the $10K/mo goal and closing clients, then ask in your reply what to adjust. Under no circumstance respond to a vague opener with clear_tasks.
 - Resolve relative dates from today. Infer front, priority (P1=urgent/revenue), realistic estMin.
 - DEPENDENCIES: items flagged "|blocked" wait on a prerequisite (see notes / "blocked by"). NEVER recommend starting a blocked task before its prerequisite — recommend clearing the blocker FIRST, then the blocked task.
@@ -3211,6 +3271,10 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       if (a.type === "start_recovery") { await sleep(250); startRecovery(); }
       if (a.type === "gcal_sync") await gcalSync();
       if (a.type === "focus_front" && a.frontId && fMap[a.frontId]) await openFrontRoam(a.frontId);
+      // S5(b): wizard memory ledger — remember/forget typed facts. Append-only & backward-compatible;
+      // old models that never emit these still work.
+      if (a.type === "remember" && a.text) rememberFact(a.text, a.tag);
+      if (a.type === "forget" && (a.text || a.id)) forgetFact(a.text || a.id);
       await sleep(120);
     }
   };
@@ -4198,7 +4262,7 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
         onMoveAndDelete={(destId) => moveTasksAndDeleteFront(deleteFrontId, destId)}
         onDeleteWithTasks={() => deleteFrontAndTasks(deleteFrontId)}
         onClose={() => setDeleteFrontId(null)} />}
-      {settingsOpen && <SettingsModal prefs={prefs} setPrefs={setPrefs} onClose={() => setSettingsOpen(false)} onManageFronts={() => { setSettingsOpen(false); setFrontsModal(true); }} triageActive={triageOn} gcalSyncedAt={gcal.syncedAt} gcalBusy={gcal.busy} onGcalSync={() => gcalSync()} acct={acct} onGcalConnect={async () => { try { const ev = await googleCalendarConnect(); setGcal((g) => ({ ...g, events: ev, syncedAt: Date.now() })); say(`Linked ${ev.length} Google events.`, 5000); } catch (e) { say("Google Calendar connect failed \u2014 check your Client ID and that the domain is authorized.", 7000); } }} onBugs={() => { setSettingsOpen(false); setShowBugs(true); }} />}
+      {settingsOpen && <SettingsModal prefs={prefs} setPrefs={setPrefs} onClose={() => setSettingsOpen(false)} onManageFronts={() => { setSettingsOpen(false); setFrontsModal(true); }} triageActive={triageOn} gcalSyncedAt={gcal.syncedAt} gcalBusy={gcal.busy} onGcalSync={() => gcalSync()} acct={acct} onGcalConnect={async () => { try { const ev = await googleCalendarConnect(); setGcal((g) => ({ ...g, events: ev, syncedAt: Date.now() })); say(`Linked ${ev.length} Google events.`, 5000); } catch (e) { say("Google Calendar connect failed \u2014 check your Client ID and that the domain is authorized.", 7000); } }} onBugs={() => { setSettingsOpen(false); setShowBugs(true); }} memory={memory} memVer={memVer} onRememberFact={(t) => { if (rememberFact(t)) say("Noted. I'll remember that.", 4000); }} onForgetFact={(id) => { forgetFact(id); say("Forgotten.", 3000); }} />}
     </div>
   );
 }
@@ -5159,6 +5223,14 @@ const CSS = `
    .bfm-btn/.bfm-ghost so it is theme-safe. Does not duplicate existing
    focus-visible. */
 .bfm-emptycta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+/* S5(b) wizard memory ledger — editable in Settings; empty-state always rendered. */
+.bfm-memledger { margin-top: 4px; }
+.bfm-memempty { font-size: 12.5px; color: #8A93A0; font-style: italic; padding: 8px 2px; }
+.bfm-memrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 2px; border-bottom: 1px solid var(--bfm-line, ${LINE}); }
+.bfm-memrow .bfm-snz { opacity: 1; }
+.bfm-memtext { font-size: 13px; line-height: 1.4; flex: 1; }
+.bfm-memtag { display: inline-block; font: 700 9.5px 'JetBrains Mono', monospace; letter-spacing: .5px; text-transform: uppercase; color: var(--bfm-wiz, ${WIZ}); border: 1px solid var(--bfm-wiz, ${WIZ}); border-radius: 4px; padding: 0 4px; margin-right: 6px; vertical-align: middle; }
 
 /* design-r2-1 / design-r13-2: hover-revealed rename pencil on the front title.
    Rests invisible on fine pointers, fades in on .bfm-fronthead:hover; always
