@@ -25,6 +25,28 @@ const addDaysStr = (s, n) => {
   const dt = new Date(y, m - 1, d + n);
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
 };
+/* next due date for a recurring task; null for none/unknown. Monthly CLAMPs to last valid day. */
+const nextRecurDue = (fromStr, recurrence) => {
+  if (!fromStr) return null;
+  if (recurrence === "daily") return addDaysStr(fromStr, 1);
+  if (recurrence === "weekly") return addDaysStr(fromStr, 7);
+  if (recurrence === "weekdays") {
+    let s = addDaysStr(fromStr, 1);
+    while (true) {
+      const [y, m, d] = s.split("-").map(Number);
+      const dow = new Date(y, m - 1, d).getDay();
+      if (dow !== 0 && dow !== 6) return s;
+      s = addDaysStr(s, 1);
+    }
+  }
+  if (recurrence === "monthly") {
+    const [y, m, d] = fromStr.split("-").map(Number);
+    const lastDay = new Date(y, m + 1, 0).getDate(); // last day of target (next) month
+    const dt = new Date(y, m, Math.min(d, lastDay));
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  }
+  return null;
+};
 const fmtDate = (s, opts = { month: "short", day: "numeric" }) => {
   if (!s) return "";
   const [y, m, d] = s.split("-").map(Number);
