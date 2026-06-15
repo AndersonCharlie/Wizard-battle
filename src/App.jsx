@@ -4452,6 +4452,10 @@ const CSS = `
 .bfm-tab > * { position: relative; z-index: 1; }
 .bfm-topright { margin-left: auto; display: flex; align-items: center; gap: 7px; }
 .bfm-saving { font-size: 11px; color: #9AA39D; font-family: ui-monospace, monospace; }
+/* (18) Saving indicator — was a flat blink; a soft opacity breath instead. INFINITE, so GATED behind
+   @media(min-width:700px) per the CPU budget; on small screens the label rests fully drawn (opacity 1). */
+@media (min-width: 700px) { .bfm-saving { animation: v26-saving-pulse 1.1s ease-in-out infinite; } }
+@keyframes v26-saving-pulse { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
 .bfm-triagebar { background: #E7EDF3; border-bottom: 1px solid #C9D6E2; padding: 8px 20px; font-size: 13.5px; font-weight: 500; color: #3D5A80; display: flex; align-items: center; }
 
 .bfm-body { display: flex; align-items: flex-start; gap: 18px; padding: 18px 20px; max-width: 1300px; margin: 0 auto; }
