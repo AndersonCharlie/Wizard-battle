@@ -777,11 +777,14 @@ function Wizard({ mood, size = 92 }) {
       <g className="fire" filter={"url(#" + gid + "g)"}>
         <path className="fl1" d="M115,28 Q124,38 123,46 Q123,56 115,57 Q107,56 107,46 Q106,38 115,28" fill={"url(#" + gid + "f)"} />
         <path className="fl2" d="M115,35 Q120,41 119,47 Q119,53 115,53.5 Q111,53 111,47 Q110,41 115,35" fill="#FFC65A" />
-        <circle cx="115" cy="47" r="3.6" fill="#FFF6D0" />
+        <circle className="flcore" cx="115" cy="47" r="3.6" fill="#FFF6D0" />
       </g>
+      {/* fx-3: denser rising embers (5 dots, staggered + curved drift via v26-wiz-ember*) */}
       <circle className="femb e1" cx="112" cy="34" r="1.7" fill="#FF8C2B" opacity="0" />
       <circle className="femb e2" cx="118" cy="32" r="1.4" fill="#FFC65A" opacity="0" />
       <circle className="femb e3" cx="115" cy="30" r="1.2" fill="#FFF3C2" opacity="0" />
+      <circle className="femb e4" cx="113" cy="33" r="1.3" fill="#FFC65A" opacity="0" />
+      <circle className="femb e5" cx="117" cy="31" r="1" fill="#FF8C2B" opacity="0" />
       {/* v26 anim: cast-wave glint — rests hidden, expands once when mood='cast' */}
       <circle className="wiz-castwave" cx="115" cy="44" r="6" fill="none" stroke="#FFC65A" strokeWidth="2" opacity="0" />
       <circle className="burst" cx="115" cy="44" r="13" fill="none" stroke="#FF8C2B" strokeWidth="3" />
@@ -5268,6 +5271,36 @@ const CSS = `
 @keyframes v26-fxflash { 0% { transform: scale(.2); opacity: 1; } 60% { transform: scale(1.6); opacity: .9; } 100% { transform: scale(1.2); opacity: 0; } }
 @keyframes v26-fxshock { 0% { transform: scale(.4); opacity: 1; border-color: #FFF3C2; } 100% { transform: scale(var(--bmax, 3.6)); opacity: 0; border-color: var(--bcol, #FF8C2B); } }
 @keyframes v26-fxshock2 { 0% { transform: scale(.5); opacity: 0; } 18% { opacity: .55; } 100% { transform: scale(calc(var(--bmax, 3.6) * 1.18)); opacity: 0; } }
+
+/* fx-3: living staff flame on the Wizard sprite. (a) the white-hot core circle
+   breathes (v26-wiz-flamecore). (b) fl1/fl2 get organic, desynced sway + steeper
+   flicker via higher-specificity overrides of the v10 flame1 (the .wiz .fire group
+   transforms still play; these layer on the tongues). (c) the 5 ember dots peel off
+   with a curved drift, staggered. (d) a warm heat-glow drop-shadow pulses on the
+   whole .fire group. transform/opacity/filter ONLY; transform-box:fill-box +
+   per-tongue origin. ALWAYS-ON ambient — only OS reduced-motion (4076) gates it.
+   Runs on every visible wizard, so node count is kept to existing markup. */
+.wiz .flcore { transform-box: fill-box; transform-origin: center; animation: v26-wiz-flamecore .32s ease-in-out infinite alternate; }
+@keyframes v26-wiz-flamecore {
+  from { transform: scale(1); opacity: .9; filter: drop-shadow(0 0 2px rgba(255,170,60,.5)); }
+  to   { transform: scale(1.18); opacity: 1; filter: drop-shadow(0 0 5px rgba(255,140,43,.85)); }
+}
+.wiz .fl1 { animation: v26-wiz-tongue 1.05s ease-in-out infinite alternate; }
+.wiz .fl2 { animation: v26-wiz-tongue .72s ease-in-out infinite alternate-reverse; }
+@keyframes v26-wiz-tongue {
+  0%   { transform: translateX(-1px) scaleY(.86) scaleX(1.05) rotate(-4deg); }
+  50%  { transform: translateX(.5px) scaleY(1.02) scaleX(.99) rotate(1deg); }
+  100% { transform: translateX(1px) scaleY(1.16) scaleX(.94) rotate(5deg); }
+}
+.wiz .femb { animation: v26-wiz-ember 1.6s ease-in infinite; transform-box: fill-box; transform-origin: center; }
+.wiz .femb.e2 { animation-delay: .42s; } .wiz .femb.e3 { animation-delay: .84s; }
+.wiz .femb.e4 { animation-delay: 1.18s; } .wiz .femb.e5 { animation-delay: .62s; }
+@keyframes v26-wiz-ember {
+  0%   { opacity: 0; transform: translate(0, 2px) scale(.6); }
+  16%  { opacity: .95; }
+  50%  { transform: translate(3px, -12px) scale(.8); }
+  100% { opacity: 0; transform: translate(-2px, -26px) scale(.22); }
+}
 `;
 
 
