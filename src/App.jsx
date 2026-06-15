@@ -4248,10 +4248,11 @@ const CSS = `
 @keyframes fxshield { 0% { opacity: 0; transform: rotate(40deg) scale(.5); } 30% { opacity: 1; } 100% { opacity: 0; transform: rotate(40deg) scale(1.25); } }
 .bfm-vial { position: absolute; width: 12px; height: 18px; margin: -9px -6px; border-radius: 4px 4px 6px 6px; background: linear-gradient(#E8D6FF 22%, #9FE87B 24%); border: 1.5px solid #4D3590; animation: fxvial .6s cubic-bezier(.3,-.2,.6,1.1) forwards; box-shadow: 0 0 8px rgba(159,232,123,.7); }
 @keyframes fxvial { 0% { transform: translate(0,0) rotate(0); } 100% { transform: translate(var(--dx), var(--dy)) rotate(340deg) scale(.7); opacity: .9; } }
-.bfm-star { position: absolute; font-size: 17px; animation: fxstar 1.35s ease-in forwards; text-shadow: 0 0 8px currentColor; }
-@keyframes fxstar { 0% { transform: translateY(0) rotate(0) scale(.6); opacity: 0; } 12% { opacity: 1; } 100% { transform: translateY(var(--dy)) rotate(300deg) scale(1.05); opacity: 0; } }
-.bfm-pop { position: absolute; font-size: 14px; animation: fxpop .85s ease-out forwards; text-shadow: 0 0 7px currentColor; }
-@keyframes fxpop { 0% { transform: translate(0,0) scale(.5); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(1.1) rotate(120deg); opacity: 0; } }
+/* fx-6: falling stars + pop sparkles. Both get a spawn scale-overshoot (pop before
+   drift) folded into the transform timeline + a filter drop-shadow glow that
+   composes with the existing text-shadow. transform/opacity/filter only. */
+.bfm-star { position: absolute; font-size: 17px; animation: v26-fxstar 1.35s ease-in forwards; text-shadow: 0 0 8px currentColor; filter: drop-shadow(0 0 4px currentColor); }
+.bfm-pop { position: absolute; font-size: 14px; animation: v26-fxpop .85s ease-out forwards; text-shadow: 0 0 7px currentColor; filter: drop-shadow(0 0 3px currentColor); }
 /* fx-4: arcane lance. Wrapper carries position/rotation + the clip-path reveal (the
    whole lance wipes in together so core/glow/tip stay aligned) + an arcane drop-shadow
    bloom. Layers: glow (taller, blurred, shimmering bloom behind), core (bright thin
@@ -4263,8 +4264,12 @@ const CSS = `
 .bfm-beam-glow { position: absolute; left: 0; right: 0; top: 50%; height: 13px; margin-top: -6.5px; border-radius: 7px; background: linear-gradient(90deg, rgba(232,214,255,.5), rgba(155,107,232,.55) 35%, rgba(111,183,255,.5) 70%, rgba(255,243,194,.6)); box-shadow: 0 0 14px 3px rgba(155,107,232,.55); animation: v26-beamshimmer .23s ease-in-out infinite alternate; }
 .bfm-beam-tip { position: absolute; right: -3px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: radial-gradient(circle, #FFF8E0, #FFE0A0 45%, rgba(155,107,232,.5) 80%, transparent); box-shadow: 0 0 10px 3px rgba(255,243,194,.7); }
 @keyframes fxbeam { 0% { opacity: 0; clip-path: inset(0 100% 0 0); } 20% { opacity: 1; } 60% { clip-path: inset(0 0 0 0); } 100% { opacity: 0; clip-path: inset(0 0 0 0); } }
-.bfm-meteor { position: absolute; width: 24px; height: 24px; margin: -12px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #FFF3C2, #FFC65A 40%, #FF8C2B 70%, ${SIGNAL}); box-shadow: 0 0 22px 8px rgba(255,140,43,.7); animation: fxmeteor .68s cubic-bezier(.45,0,.85,.4) forwards; }
-.bfm-meteor::before { content: ''; position: absolute; width: 90px; height: 8px; right: 14px; top: 8px; transform: rotate(28deg); transform-origin: right center; border-radius: 6px; background: linear-gradient(270deg, rgba(255,140,43,.85), rgba(255,198,90,.3), transparent); }
+/* fx-6: meteor. Wrapper keeps the diagonal entry (fxmeteor). The head gets a warm
+   white-hot glow flicker via filter (no transform conflict with the entry). The
+   ::before tail streaks + tapers via v26-fxtail (keeps its rotate, adds scaleX +
+   opacity). transform/opacity/filter only. */
+.bfm-meteor { position: absolute; width: 24px; height: 24px; margin: -12px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #FFF6D0, #FFC65A 40%, #FF8C2B 70%, ${SIGNAL}); box-shadow: 0 0 22px 8px rgba(255,140,43,.7); animation: fxmeteor .68s cubic-bezier(.45,0,.85,.4) forwards, v26-fxmeteorhead .16s ease-in-out infinite alternate; }
+.bfm-meteor::before { content: ''; position: absolute; width: 90px; height: 8px; right: 14px; top: 8px; transform: rotate(28deg) scaleX(1); transform-origin: right center; border-radius: 6px; background: linear-gradient(270deg, rgba(255,140,43,.85), rgba(255,198,90,.3), transparent); animation: v26-fxtail .68s ease-out forwards; }
 @keyframes fxmeteor { 0% { transform: translate(-260px, -560px) scale(.8); opacity: .9; } 90% { opacity: 1; } 100% { transform: translate(0,0) scale(1.05); opacity: 1; } }
 /* fx-5: arcane conjuration. The wrapper is a 0-size anchor carrying the --ccol color
    var (tw recolors it) + the 1s fade envelope; children are two counter-rotating rune
@@ -5342,6 +5347,16 @@ const CSS = `
   45%  { opacity: 1; transform: rotate(calc(var(--ri, 0) * 90deg)) translateY(-34px) scale(1.15); }
   100% { opacity: 0; transform: rotate(calc(var(--ri, 0) * 90deg)) translateY(-42px) scale(.7); }
 }
+
+/* fx-6: meteor + star/pop polish. meteorhead = warm white-hot glow flicker on the
+   head (filter only, composes with the entry translate). fxtail = the ::before tail
+   streaks then tapers (keeps its rotate, adds scaleX + opacity). fxstar/fxpop add a
+   spawn scale-overshoot (pop before drift) into the existing transform timelines.
+   transform/opacity/filter only; starsAt/luckShower/meteor callers reduced-gate. */
+@keyframes v26-fxmeteorhead { from { filter: drop-shadow(0 0 3px rgba(255,243,194,.7)); } to { filter: drop-shadow(0 0 8px rgba(255,170,60,1)); } }
+@keyframes v26-fxtail { 0% { transform: rotate(28deg) scaleX(.35); opacity: .4; } 35% { transform: rotate(28deg) scaleX(1.1); opacity: 1; } 100% { transform: rotate(28deg) scaleX(.8); opacity: .85; } }
+@keyframes v26-fxstar { 0% { transform: translateY(0) rotate(0) scale(.4); opacity: 0; } 12% { opacity: 1; transform: translateY(calc(var(--dy) * .08)) rotate(24deg) scale(1.2); } 22% { transform: translateY(calc(var(--dy) * .16)) rotate(48deg) scale(1); } 100% { transform: translateY(var(--dy)) rotate(300deg) scale(1.05); opacity: 0; } }
+@keyframes v26-fxpop { 0% { transform: translate(0,0) scale(0); opacity: 1; } 22% { transform: translate(calc(var(--dx) * .2), calc(var(--dy) * .2)) scale(1.2) rotate(26deg); } 38% { transform: translate(calc(var(--dx) * .35), calc(var(--dy) * .35)) scale(1) rotate(44deg); } 100% { transform: translate(var(--dx), var(--dy)) scale(1.1) rotate(120deg); opacity: 0; } }
 `;
 
 
