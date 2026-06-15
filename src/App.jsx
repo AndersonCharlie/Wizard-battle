@@ -1148,6 +1148,32 @@ function FrontsModal({ fronts, onChange, onClose, itemsByFront }) {
   );
 }
 
+// r3(#2): STABLE top-level modal for naming a front (create OR rename). It lives at the
+// parent's top level (not inline in FrontsView, which remounts every render and was killing
+// the inline input's focus + auto-creating partial-name fronts on blur). Commit happens ONLY
+// on an explicit Create/Save click or Enter — NEVER on blur — so half-typed names never persist.
+// mode "create" calls onCommit(name) to forge a fresh front; mode "rename" updates the named front.
+function FrontNameModal({ mode, initial, onCommit, onClose }) {
+  const [name, setName] = useState(initial || "");
+  const modalRef = useModalA11y();
+  const isRename = mode === "rename";
+  const commit = () => { const nm = name.trim(); if (!nm) return; onCommit(nm); onClose(); };
+  return (
+    <div className="bfm-backdrop" onClick={onClose}>
+      <div className="bfm-modal" onClick={(e) => e.stopPropagation()} ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="bfm-frontnamemodal-head">
+        <div className="bfm-modalhead" id="bfm-frontnamemodal-head">{isRename ? "Rename battlefront" : "New battlefront"}</div>
+        <input className="bfm-input" autoFocus placeholder="Front name…" value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } else if (e.key === "Escape") { e.preventDefault(); onClose(); } }} />
+        <div className="bfm-modalfoot">
+          <button className="bfm-ghost" onClick={onClose}>Cancel</button>
+          <button className="bfm-btn" onClick={commit} disabled={!name.trim()}>{isRename ? "Save" : "Create"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ═══════════════ settings ═══════════════ */
 
 function SettingsModal({ prefs, setPrefs, onClose, onManageFronts, triageActive, gcalSyncedAt, gcalBusy, onGcalSync, onBugs, acct, onGcalConnect }) {
@@ -1472,6 +1498,9 @@ export default function BattleFrontManager() {
   const [frontNameDraft, setFrontNameDraft] = useState("");
   const [addingFront, setAddingFront] = useState(false); // design-r5-1: inline add-front in rail
   const [newFrontName, setNewFrontName] = useState("");
+  // r3(#2): drives the STABLE FrontNameModal for create/rename — replaces the focus-fragile
+  // inline inputs. Shape: null | { mode:"create"|"rename", frontId } (frontId only for rename).
+  const [frontModal, setFrontModal] = useState(null);
   const [expandedSubs, setExpandedSubs] = useState(() => new Set()); // design-r3-2: inline-expanded parents
   const toggleSubExpand = (id) => setExpandedSubs((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const [brainFront, setBrainFront] = useState(null);
@@ -2343,7 +2372,7 @@ export default function BattleFrontManager() {
     // design-r5-2: with zero fronts a task would get frontId:undefined. Steer the
     // user to forge a front first instead of opening a broken modal.
     if (fronts.length === 0 && !over.frontId) {
-      setView("fronts"); setActiveFront("all"); setNewFrontName(""); setAddingFront(true);
+      setView("fronts"); setActiveFront("all"); setFrontModal({ mode: "create" }); // r3(#2): open the stable modal instead of the inline input
       say("Forge a battlefront first — every order needs a front to live on.", 4500);
       return;
     }
@@ -2363,6 +2392,12 @@ export default function BattleFrontManager() {
     setView("fronts");
     setAddingFront(false);
     setNewFrontName("");
+  };
+  // r3(#2): rename a front by id (used by the stable FrontNameModal in rename mode).
+  const renameFront = (frontId, name) => {
+    const nm = (name || "").trim();
+    if (!nm) return;
+    setFronts((p) => p.map((x) => (x.id === frontId ? { ...x, name: nm } : x)));
   };
   // r3(#1): guarantees a real front id for created items. If fronts exist, use the first;
   // otherwise synchronously mint a "General" front (same shape as createFront) and return its id so the
@@ -3197,14 +3232,8 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
           <div className="bfm-eyebrow" style={{ color: WIZ }}>NO BATTLEFRONTS YET</div>
           <div className="bfm-empty">No battlefronts yet — forge your first one to start mapping your world.</div>
           <div className="bfm-emptycta">
-            {addingFront ? (
-              <input className="bfm-frontnameedit bfm-addfront-input" autoFocus placeholder="New front name…" value={newFrontName}
-                onChange={(e) => setNewFrontName(e.target.value)}
-                onBlur={() => { if (newFrontName.trim()) createFront(newFrontName); else { setAddingFront(false); setNewFrontName(""); } }}
-                onKeyDown={(e) => { if (e.key === "Enter") createFront(newFrontName); else if (e.key === "Escape") { setAddingFront(false); setNewFrontName(""); } }} />
-            ) : (
-              <button className="bfm-btn" onClick={() => { setNewFrontName(""); setAddingFront(true); }}>+ Add battlefront</button>
-            )}
+            {/* r3(#2): opens the stable FrontNameModal (commit only on explicit Create) instead of a focus-fragile inline input. */}
+            <button className="bfm-btn" onClick={() => setFrontModal({ mode: "create" })}>+ Add battlefront</button>
             <button className="bfm-ghost" onClick={() => setPrefs((p) => ({ ...p, onboarded: false }))}>Run orientation</button>
           </div>
         </div>
@@ -3223,21 +3252,12 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
                 <button className="bfm-creature knightseat" onClick={(e) => fightHit("knight", e.clientX, e.clientY, f)} title={`${c.name} — ${c.title} (click to spar)`}><KnightIdle color={f.color} size={68} tier={knightGear(f.id)} fancy={fancyIds.has(f.id)} /></button>
               )}
               <div className="bfm-fronttitlewrap">
-                {editingFront === f.id ? (
-                  <input className="bfm-frontnameedit" autoFocus value={frontNameDraft}
-                    onChange={(e) => setFrontNameDraft(e.target.value)}
-                    onBlur={() => { if (frontNameDraft.trim()) setFronts((p) => p.map((x) => (x.id === f.id ? { ...x, name: frontNameDraft.trim() } : x))); setEditingFront(null); }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") { if (frontNameDraft.trim()) setFronts((p) => p.map((x) => (x.id === f.id ? { ...x, name: frontNameDraft.trim() } : x))); setEditingFront(null); }
-                      else if (e.key === "Escape") { setEditingFront(null); }
-                    }} />
-                ) : (
-                  <div className="bfm-fronttitle" style={{ color: f.color }}>
-                    <span>{f.name.toUpperCase()}</span>
-                    <button className="bfm-frontrename" title="Rename front" aria-label="Rename front"
-                      onClick={() => { setFrontNameDraft(f.name); setEditingFront(f.id); }}>{"✎"}</button>
-                  </div>
-                )}
+                {/* r3(#2): the pencil now opens the stable FrontNameModal (rename mode) — no inline input to lose focus. */}
+                <div className="bfm-fronttitle" style={{ color: f.color }}>
+                  <span>{f.name.toUpperCase()}</span>
+                  <button className="bfm-frontrename" title="Rename front" aria-label="Rename front"
+                    onClick={() => setFrontModal({ mode: "rename", frontId: f.id })}>{"✎"}</button>
+                </div>
                 {c && <div className="bfm-frontnote" style={{ marginTop: 1 }}>{c.name} · Champion of {f.name}</div>}
                 {f.note && <div className="bfm-frontnote">{f.note}</div>}
               </div>
@@ -3620,17 +3640,8 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
               </button>
             );
           })}
-          {addingFront ? (
-            <input className="bfm-frontnameedit bfm-addfront-input" autoFocus placeholder="New front name…" value={newFrontName}
-              onChange={(e) => setNewFrontName(e.target.value)}
-              onBlur={() => { if (newFrontName.trim()) createFront(newFrontName); else { setAddingFront(false); setNewFrontName(""); } }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") createFront(newFrontName);
-                else if (e.key === "Escape") { setAddingFront(false); setNewFrontName(""); }
-              }} />
-          ) : (
-            <button className="bfm-frontbtn bfm-addfront" onClick={() => { setNewFrontName(""); setAddingFront(true); }}>+ Add battlefront</button>
-          )}
+          {/* r3(#2): opens the stable FrontNameModal (commit only on explicit Create) — the old inline rail input lost focus on every render. */}
+          <button className="bfm-frontbtn bfm-addfront" onClick={() => setFrontModal({ mode: "create" })}>+ Add battlefront</button>
         </div>
 
         <div className="bfm-main">
@@ -3719,6 +3730,11 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
         onQuickSub={(t) => { setItems((p) => [...p, { id: uid(), parentId: modal.id, frontId: modal.frontId, type: "task", title: t, priority: 3, status: "open", createdAt: Date.now() }]); }}
         onToggleSub={toggle} onOpenSub={(x) => setModal({ ...x })} onDeleteSub={(id) => { pushUndo("delete subtask"); setItems((p) => p.filter((x) => x.id !== id && x.parentId !== id)); }} />}
       {frontsModal && <FrontsModal fronts={fronts} onChange={setFronts} onClose={() => setFrontsModal(false)} itemsByFront={itemsByFront} />}
+      {frontModal && <FrontNameModal
+        mode={frontModal.mode}
+        initial={frontModal.mode === "rename" ? (fronts.find((f) => f.id === frontModal.frontId)?.name || "") : ""}
+        onCommit={(nm) => { if (frontModal.mode === "rename") renameFront(frontModal.frontId, nm); else createFront(nm); }}
+        onClose={() => setFrontModal(null)} />}
       {settingsOpen && <SettingsModal prefs={prefs} setPrefs={setPrefs} onClose={() => setSettingsOpen(false)} onManageFronts={() => { setSettingsOpen(false); setFrontsModal(true); }} triageActive={triageOn} gcalSyncedAt={gcal.syncedAt} gcalBusy={gcal.busy} onGcalSync={() => gcalSync()} acct={acct} onGcalConnect={async () => { try { const ev = await googleCalendarConnect(); setGcal((g) => ({ ...g, events: ev, syncedAt: Date.now() })); say(`Linked ${ev.length} Google events.`, 5000); } catch (e) { say("Google Calendar connect failed \u2014 check your Client ID and that the domain is authorized.", 7000); } }} onBugs={() => { setSettingsOpen(false); setShowBugs(true); }} />}
     </div>
   );
