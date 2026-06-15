@@ -1859,8 +1859,64 @@ export default function BattleFrontManager() {
   const plannedMin = [...overdue, ...dueToday].reduce((s, i) => s + (i.estMin || 0), 0);
   const triageOn = prefs.triageDate === t;
 
+  /* ── task dependencies (prod-5): backward-compatible, never throws ── */
+  // depsOf: blocker ids for an item, sourced deps[] -> parentId -> DEP_RE notes heuristic.
+  const depsOf = (it) => {
+    if (!it) return [];
+    try {
+      const all = itemsRef.current || [];
+      if (Array.isArray(it.deps) && it.deps.length) {
+        return it.deps.filter((id) => all.some((x) => x.id === id && x.status === "open"));
+      }
+      if (it.parentId && all.some((x) => x.id === it.parentId && x.status === "open")) {
+        return [it.parentId];
+      }
+      // heuristic: notes mention a dependency AND another open task's title appears in notes
+      const notes = (it.notes || "");
+      if (it.status === "open" && DEP_RE.test(notes)) {
+        const low = notes.toLowerCase();
+        const hit = all.find((x) =>
+          x.id !== it.id && x.status === "open" && !x.parentId && x.frontId === it.frontId &&
+          x.title && x.title.length >= 4 && low.includes(x.title.toLowerCase())
+        );
+        if (hit) return [hit.id];
+      }
+    } catch { /* defensive */ }
+    return [];
+  };
+  // isBlocked: true when any blocker is still open.
+  const isBlocked = (it) => {
+    try {
+      if (!it || it.status !== "open") return false;
+      const all = itemsRef.current || [];
+      return depsOf(it).some((id) => all.some((x) => x.id === id && x.status === "open"));
+    } catch { return false; }
+  };
+  // blockerOf: the first open blocker item (or null).
+  const blockerOf = (it) => {
+    try {
+      const all = itemsRef.current || [];
+      const ids = depsOf(it);
+      for (const id of ids) {
+        const b = all.find((x) => x.id === id && x.status === "open");
+        if (b) return b;
+      }
+    } catch { /* defensive */ }
+    return null;
+  };
+
   function smartCmpStatic(today) {
+    // precompute the set of open, non-subtask ids once per factory call (prod-6)
+    const _open = new Set((itemsRef.current || []).filter((i) => i.status === "open" && !i.parentId).map((i) => i.id));
+    const _blocked = (i) => {
+      if (!i || i.status !== "open") return false;
+      const ids = depsOf(i);
+      for (const id of ids) if (_open.has(id)) return true;
+      return false;
+    };
     return (a, b) => {
+      const ba = _blocked(a), bb = _blocked(b);
+      if (ba !== bb) return ba ? 1 : -1; // unblocked ranks first
       const bucket = (i) => (i.due && i.due < today ? 0 : i.due === today ? 1 : i.due ? 2 : 3);
       if (bucket(a) !== bucket(b)) return bucket(a) - bucket(b);
       if ((a.priority || 2) !== (b.priority || 2)) return a.priority - b.priority;
