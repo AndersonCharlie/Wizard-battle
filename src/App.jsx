@@ -170,32 +170,9 @@ const WIZ_RETORTS = ["Hmph. The creature speaks truth.", "Noted. Now BURN throug
 
 /* ═══════════════ seed ═══════════════ */
 
-const SEED_FRONTS = [
-  { name: "Client Acquisition", color: "#3D5A80", creature: "merchant", note: "#1 priority — close new deals. Pipeline: Kerstin (Vivid Cottage) + mid-June warm connection." },
-  { name: "Vivid Cottage", color: "#5F7A4E", creature: "fox", note: "Kerstin Rao. AI = marketing ops only, never art. No performance guarantees. Email list = primary play. Site rebuild = optional Phase 2." },
-  { name: "Lead Scraper / Outreach", color: "#B07D2B", creature: "goblin", note: "Dependency: outreach message must be updated BEFORE scraping leads." },
-  { name: "General Ops", color: "#5C6672", creature: "golem", note: "" },
-  { name: "University", color: "#4A4E8C", creature: "owl", note: "Weekly Fairfield shift." },
-  { name: "Networking", color: "#7D4E6E", creature: "knight", note: "" },
-  { name: "Social Content", color: "#2E7D74", creature: "cat", note: "" },
-];
-
 function seedData() {
   // Clean slate: new users (and the shared default link) start empty and go through orientation.
   return { fronts: [], items: [] };
-}
-function _legacySeed() {
-  const fronts = SEED_FRONTS.map((f, i) => ({ id: uid() + i, order: i, ...f }));
-  const fid = (n) => fronts.find((f) => f.name.startsWith(n)).id;
-  const now = Date.now();
-  const items = [
-    { id: uid() + "a", frontId: fid("Lead"), type: "task", title: "Update outreach message", notes: "Blocks lead scraping — do first.", priority: 1, due: null, time: null, estMin: 60, status: "open", createdAt: now },
-    { id: uid() + "b", frontId: fid("Lead"), type: "task", title: "Scrape first lead batch", notes: "After outreach message is updated.", priority: 2, due: null, time: null, estMin: 45, status: "open", createdAt: now },
-    { id: uid() + "c", frontId: fid("Vivid"), type: "task", title: "Draft Phase 1 email-list audit proposal", notes: "Transparent audit framing, no guarantees.", priority: 1, due: null, time: null, estMin: 90, status: "open", createdAt: now },
-    { id: uid() + "d", frontId: fid("Networking"), type: "task", title: "Prep warm-connection meeting", notes: "Confirm exact mid-June date.", priority: 1, due: null, time: null, estMin: 30, status: "open", createdAt: now },
-    { id: uid() + "e", frontId: fid("General"), type: "event", title: "Global Entry interview — Bradley Airport", notes: "Windsor Locks, CT", priority: 2, due: "2026-06-24", time: null, estMin: null, status: "open", createdAt: now },
-  ];
-  return { fronts, items };
 }
 
 /* ═══════════════ storage / AI ═══════════════ */
