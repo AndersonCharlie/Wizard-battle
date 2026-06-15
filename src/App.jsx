@@ -1701,6 +1701,7 @@ export default function BattleFrontManager() {
   useEffect(() => { itemsRef.current = items; }, [items]);
   const prefsRef = useRef(prefs);
   useEffect(() => { prefsRef.current = prefs; }, [prefs]);
+  const signalsRef = useRef(null);
   const prevMomentum = useRef(0);
   const reducedMQ = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const reduced = reducedMQ || prefs.fxLevel === "min";
@@ -2091,6 +2092,57 @@ export default function BattleFrontManager() {
     } catch { /* defensive */ }
     return null;
   };
+
+  /* ── R8 strategic signals: compact, token-aware derived intel for the wizard ── */
+  const strategicSignals = useMemo(() => {
+    const now = Date.now();
+    const today = todayStr();
+    const open = items.filter((i) => i.status === "open" && i.type === "task");
+    const ageDays = (i) => (i.createdAt ? Math.floor((now - i.createdAt) / 864e5) : 0);
+    const overdueDays = (i) => (i.due && i.due < today ? Math.floor((new Date(today) - new Date(i.due)) / 864e5) : 0);
+    const isStale = (i) => ageDays(i) > 14;
+    const stuck = [];
+    open.forEach((i) => {
+      const od = overdueDays(i);
+      const rs = i.reschedules || 0;
+      const stale = isStale(i);
+      let reason = null,
+        sev = 0;
+      if (od > 3) { reason = `overdue ${od}d`; sev = od; }
+      else if (rs >= 2) { reason = `rescheduled ${rs}x`; sev = rs * 2; }
+      else if (stale && (i.priority || 2) <= 2) { reason = `open ${ageDays(i)}d`; sev = ageDays(i) / 7; }
+      if (reason) stuck.push({ title: short(i.title, 30), front: fMap[i.frontId]?.name || "", reason, _sev: sev });
+    });
+    stuck.sort((a, b) => b._sev - a._sev);
+    // duplicate clusters by normalized title
+    const groups = {};
+    open.forEach((i) => { const k = normalize(i.title); if (!k) return; (groups[k] = groups[k] || []).push(i.title); });
+    const duplicates = Object.values(groups).filter((g) => g.length >= 2).map((g) => g.map((t) => short(t, 30))).slice(0, 4);
+    // stale list
+    const stale = open
+      .filter((i) => isStale(i))
+      .sort((a, b) => ageDays(b) - ageDays(a))
+      .slice(0, 4)
+      .map((i) => ({ title: short(i.title, 30), front: fMap[i.frontId]?.name || "", days: ageDays(i) }));
+    // load by front
+    const counts = {};
+    open.forEach((i) => { counts[i.frontId] = (counts[i.frontId] || 0) + 1; });
+    let bigFront = null;
+    Object.entries(counts).forEach(([fid, c]) => { if (!bigFront || c > bigFront.openCount) bigFront = { name: fMap[fid]?.name || "", openCount: c }; });
+    const oldestOpenDays = open.reduce((mx, i) => Math.max(mx, ageDays(i)), 0);
+    const overdueCount = open.filter((i) => i.due && i.due < today).length;
+    return {
+      stuck: stuck.slice(0, 5).map(({ _sev, ...r }) => r),
+      duplicates,
+      stale,
+      oldestOpenDays,
+      bigFront,
+      overdueCount,
+      totalOpen: open.length,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, tick]);
+  useEffect(() => { signalsRef.current = strategicSignals; }, [strategicSignals]);
 
   function smartCmpStatic(today) {
     // precompute the set of open, non-subtask ids once per factory call (prod-6)
