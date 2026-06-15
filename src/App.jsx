@@ -6103,6 +6103,65 @@ const CSS = `
   55%  { filter: drop-shadow(0 0 9px rgba(159,216,255,.9)); }
   100% { filter: drop-shadow(0 0 0 rgba(159,216,255,0)); }
 }
+/* anim-knight-1: plume sway + armor sheen (INFINITE — gated >=700px; rest fully drawn). */
+.knight .kplume { transform-box: fill-box; transform-origin: 13px 3px; }
+.knight .kplumef, .knight .kplumef2 { transform-box: fill-box; transform-origin: 13px 1px; }
+.knight .ksheen { transform-box: fill-box; transform-origin: center; }
+@media (min-width: 700px) {
+  .knight .kplumef { animation: v26-k-plume 2.6s ease-in-out infinite alternate; }
+  .knight .kplumef2 { animation: v26-k-plume 2.6s ease-in-out .35s infinite alternate-reverse; }
+  .knight .ksheen { animation: v26-k-sheen 5.5s ease-in-out infinite; }
+}
+@keyframes v26-k-plume { from { transform: skewX(4deg) translateX(-0.4px); } to { transform: skewX(-7deg) translateX(0.6px); } }
+@keyframes v26-k-sheen { 0%, 72%, 100% { opacity: 0; transform: translateX(0); } 80% { opacity: .55; } 88% { opacity: .55; transform: translateX(9px); } 95% { opacity: 0; transform: translateX(11px); } }
+/* anim-knight-2: finite 'march' pose (rests at identity). FINITE — no gate. */
+.knight.march { animation: v26-k-march .9s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) both; }
+.knight.march .ksword { animation: v26-k-marchsword .45s steps(2) 2; transform-origin: 14px 9px; }
+@keyframes v26-k-march {
+  0% { transform: translateX(-14px) rotate(-2deg); }
+  30% { transform: translateX(-8px) translateY(-1px) rotate(1deg); }
+  55% { transform: translateX(-3px) rotate(-1deg); }
+  78% { transform: translateX(-1px) translateY(-1px) rotate(.5deg); }
+  100% { transform: translateX(0) translateY(0) rotate(0); }
+}
+@keyframes v26-k-marchsword { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-12deg); } }
+/* anim-knight-3: finite 'strike' pose + tip impact spark (rests identity / opacity 0). FINITE — no gate. */
+.knight.strike { animation: v26-k-strike .62s cubic-bezier(.3,.9,.4,1.2) both; }
+.knight.strike .ksword { animation: v26-k-strikesword .62s cubic-bezier(.4,0,.3,1) both; transform-origin: 14px 9px; }
+.knight.strike .kimpact { transform-box: fill-box; transform-origin: 24px 6px; animation: v26-k-impact .62s ease-out both; }
+@keyframes v26-k-strike {
+  0% { transform: translateX(0) rotate(0); }
+  28% { transform: translateX(-2px) rotate(-3deg); }
+  48% { transform: translateX(5px) translateY(1px) rotate(5deg); }
+  64% { transform: translateX(3px) rotate(2deg); }
+  100% { transform: translateX(0) translateY(0) rotate(0); }
+}
+@keyframes v26-k-strikesword { 0% { transform: rotate(0); } 26% { transform: rotate(-58deg); } 52% { transform: rotate(36deg); } 72% { transform: rotate(18deg); } 100% { transform: rotate(0); } }
+@keyframes v26-k-impact { 0%, 46% { opacity: 0; transform: scale(.3); } 56% { opacity: 1; transform: scale(1); } 74% { opacity: .9; transform: scale(1.25); } 100% { opacity: 0; transform: scale(1.5); } }
+/* ─── goblins: richer skitter/swarm + attack + recoil (additive to gmarch/gattack) ─── */
+.goblin .gear, .goblin .gbody, .goblin .garm, .goblin .geye, .goblin .gpupil, .goblin .gfang { transform-box: fill-box; transform-origin: center; }
+.goblin .garm { transform-origin: 50% 90%; }
+@media (min-width: 700px) {
+  .goblin { animation: v26-goblin-skitter .62s steps(2) infinite; }
+  .goblin .gear-l { animation: v26-goblin-eartwitch 2.3s ease-in-out infinite; }
+  .goblin .gear-r { animation: v26-goblin-eartwitch 2.7s ease-in-out infinite reverse; }
+  .goblin .geye { animation: v26-goblin-blink 4.4s steps(1) infinite; }
+  .goblin .gpupil { animation: v26-goblin-shifty 3.1s ease-in-out infinite; }
+}
+@keyframes v26-goblin-skitter { 0%, 100% { transform: translateY(0) rotate(-4deg); } 25% { transform: translateY(-2px) translateX(-0.5px) rotate(3deg); } 50% { transform: translateY(0) rotate(5deg); } 75% { transform: translateY(-1px) translateX(0.5px) rotate(-2deg); } }
+@keyframes v26-goblin-eartwitch { 0%, 78%, 100% { transform: rotate(0); } 86% { transform: rotate(-12deg); } 92% { transform: rotate(7deg); } }
+@keyframes v26-goblin-blink { 0%, 90%, 100% { transform: scaleY(1); } 94%, 97% { transform: scaleY(.15); } }
+@keyframes v26-goblin-shifty { 0%, 100% { transform: translateX(0); } 40% { transform: translateX(.6px); } 70% { transform: translateX(-.6px); } }
+@media (min-width: 700px) {
+  .bfm-pressure.scene .goblin { animation: v26-goblin-lunge 1s var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)) infinite; }
+  .bfm-pressure.scene .goblin .garm { animation: v26-goblin-clubswing .68s var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)) infinite; }
+}
+@keyframes v26-goblin-lunge { 0%, 100% { transform: translateX(0) rotate(0); } 18% { transform: translateX(-3px) rotate(-7deg); } 46% { transform: translateX(2.5px) rotate(6deg); } 64% { transform: translateX(0.5px) rotate(2deg); } }
+@keyframes v26-goblin-clubswing { 0%, 100% { transform: rotate(0); } 35% { transform: rotate(-46deg); } 60% { transform: rotate(8deg); } }
+.goblin.hit { animation: v26-goblin-recoil .42s var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)); }
+@keyframes v26-goblin-recoil { 0% { transform: translateX(0) rotate(0) scale(1); filter: none; } 22% { transform: translateX(4px) rotate(13deg) scale(.92); filter: brightness(1.7) drop-shadow(0 0 4px rgba(214,69,46,.9)); } 55% { transform: translateX(-2px) rotate(-6deg) scale(1.04); filter: brightness(1.1); } 100% { transform: translateX(0) rotate(0) scale(1); filter: none; } }
+.goblin.dying { animation: v26-goblin-defeat .5s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) forwards; pointer-events: none; }
+@keyframes v26-goblin-defeat { 0% { transform: scale(1) rotate(0); opacity: 1; filter: none; } 30% { transform: translateY(-3px) scale(1.1) rotate(-10deg); opacity: 1; filter: brightness(1.4); } 100% { transform: translateY(6px) scale(.4) rotate(40deg); opacity: 0; filter: grayscale(1) brightness(.6); } }
 `;
 
 
