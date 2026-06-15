@@ -952,6 +952,18 @@ function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDel
         )}
         {it.type === "task" && <PTag p={it.priority} />}
       </div>
+      {canAddSub && (
+        <div className="bfm-rowsubadd" onClick={(e) => e.stopPropagation()}>
+          {addingSub ? (
+            <input className="bfm-input bfm-rowsubinput" autoFocus placeholder="New subtask…" value={subText}
+              onChange={(e) => setSubText(e.target.value)}
+              onBlur={() => { if (subText.trim()) commitSub(); else setAddingSub(false); }}
+              onKeyDown={(e) => { if (e.key === "Enter") commitSub(); else if (e.key === "Escape") { setSubText(""); setAddingSub(false); } }} />
+          ) : (
+            <button className="bfm-rowsubbtn" onClick={() => setAddingSub(true)}>+ subtask</button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -3014,7 +3026,16 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
   );
 
   const pressures = fronts.map((f) => ({ f, p: frontPressure(f.id, items) })).sort((a, b) => b.p.w - a.p.w);
-  const rowProps = { onToggle: toggle, onEdit: (it) => setModal({ ...it }), onSnooze: snooze, onGcal: (it) => gcalPush(it), onDelete: (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "task", 24)}'`); blastDelete(id, () => setItems((p) => p.filter((x) => x.id !== id))); say(`Incinerated. Say "undo" to bring it back.`, 4500); }, onFront: (fid) => { setView("fronts"); setActiveFront(fid); } };
+  // design-r3-1: quick-add a subtask from a task row. Mirrors the modal onQuickSub
+  // item shape verbatim but inherits the PARENT'S front (subtasks live where the
+  // parent lives). Auto-expands the parent so the new child is visible.
+  const addSubInline = (parentId, title) => {
+    const parent = itemsRef.current.find((x) => x.id === parentId);
+    if (!parent) return;
+    setItems((p) => [...p, { id: uid(), parentId, frontId: parent.frontId, type: "task", title, priority: 3, status: "open", createdAt: Date.now() }]);
+    setExpandedSubs((prev) => { const n = new Set(prev); n.add(parentId); return n; });
+  };
+  const rowProps = { onToggle: toggle, onEdit: (it) => setModal({ ...it }), onSnooze: snooze, onGcal: (it) => gcalPush(it), onAddSub: addSubInline, onDelete: (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "task", 24)}'`); blastDelete(id, () => setItems((p) => p.filter((x) => x.id !== id))); say(`Incinerated. Say "undo" to bring it back.`, 4500); }, onFront: (fid) => { setView("fronts"); setActiveFront(fid); } };
   const rowExtras = (it) => ({ burning: burning.has(it.id), spawned: spawned.has(it.id), scorched: scorched.has(it.id), levitating: levitating.has(it.id), subCount: items.filter((x) => x.parentId === it.id && x.status === "open").length, subTotal: items.filter((x) => x.parentId === it.id).length });
   // design-r3-2: render a parent row, and when expanded, its child subtasks
   // indented beneath it (TaskRow isSub). The subTotal chip caret toggles expand.
@@ -4612,6 +4633,27 @@ const CSS = `
 }
 .bfm-addfront:hover { opacity: 1; background: var(--bfm-field, ${FIELD}); }
 .bfm-addfront-input { width: 100%; margin-top: var(--bfm-sp-1, 4px); text-transform: none; letter-spacing: .02em; }
+
+/* design-r3-1 / design-r13-2: hover-revealed '+ subtask' affordance under a task
+   row. Rests at opacity 0 on fine pointers, fades in on .bfm-row:hover; always
+   visible on coarse pointers (see @media(pointer:coarse) list above). The control
+   sits on its own full-width line below the row content (the row wraps).
+   opacity-only transition; honors prefers-reduced-motion. */
+.bfm-row { flex-wrap: wrap; }
+.bfm-rowsubadd {
+  flex: 0 0 100%; order: 9; opacity: 0; transition: opacity .15s ease;
+  padding-left: calc(20px + var(--bfm-sp-3, 12px)); margin-top: 1px;
+}
+.bfm-row:hover .bfm-rowsubadd, .bfm-rowsubadd:focus-within { opacity: 1; }
+.bfm-row.done .bfm-rowsubadd { display: none; }
+.bfm-rowsubbtn {
+  border: 1px dashed var(--bfm-line, ${LINE}); background: transparent;
+  color: var(--bfm-wiz, ${WIZ}); font-size: 12px; font-weight: 600;
+  border-radius: var(--bfm-radius-sm, 6px); padding: 2px 9px;
+  transition: background .12s ease, transform .12s ease;
+}
+.bfm-rowsubbtn:hover { background: var(--bfm-field, ${FIELD}); transform: translateY(-1px); }
+.bfm-rowsubinput { max-width: 280px; padding: 4px 8px; font-size: 13px; }
 .bfm-sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
