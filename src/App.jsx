@@ -2957,7 +2957,12 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       <div className="bfm-card">
         <div className="bfm-eyebrow">DUE TODAY</div>
         {dueToday.length ? sortItems(dueToday).map((it) => <TaskRow key={it.id} it={it} front={fMap[it.frontId]} {...rowProps} {...rowExtras(it)} />)
-          : <div className="bfm-empty">Nothing due today. Pull from P1s below or tell the wizard what's next.</div>}
+          : <div className="bfm-empty">Nothing due today. Pull from P1s below or tell the wizard what's next.
+              <div className="bfm-emptycta">
+                <button className="bfm-btn" onClick={() => newDraft()}>+ Add a task</button>
+                <button className="bfm-ghost" onClick={() => assistRef.current?.focus()}>⚡ Ask the wizard</button>
+              </div>
+            </div>}
       </div>
       <div className="bfm-card">
         <div className="bfm-eyebrow">P1 — OPEN</div>
@@ -3014,7 +3019,12 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
             <div className="bfm-creaturebubble"><KnightSprite color={f.color} size={15} detail="low" /> <b>{c?.name}:</b> {creatureTalk.text}</div>
           )}
           {open.length ? open.map((it) => <TaskRow key={it.id} it={it} front={f} showFront={false} {...rowProps} {...rowExtras(it)} />)
-            : <div className="bfm-empty">Front is clear. Add the next move or brainstorm one.</div>}
+            : <div className="bfm-empty">Front is clear. Add the next move or brainstorm one.
+                <div className="bfm-emptycta">
+                  <button className="bfm-btn" onClick={() => newDraft({ frontId: f.id })}>+ Add</button>
+                  <button className="bfm-ghost" onClick={() => setBrainFront(f.id)}>⚡ Brainstorm</button>
+                </div>
+              </div>}
           {done.length > 0 && (
             <details className="bfm-done">
               <summary>Done ({done.length})</summary>
@@ -3041,7 +3051,9 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
         {aiErr && <div className="bfm-empty" style={{ color: SIGNAL }}>{aiErr}</div>}
         {open.length ? open.map((it) => (
           <TaskRow key={it.id} it={it} front={fMap[it.frontId]} aiNote={sortMode === "ai" ? it.aiNote : null} {...rowProps} {...rowExtras(it)} />
-        )) : <div className="bfm-empty">No open tasks anywhere. Either you're winning or the board's stale.</div>}
+        )) : <div className="bfm-empty">No open tasks anywhere. Either you're winning or the board's stale.
+              <div className="bfm-emptycta"><button className="bfm-btn" onClick={() => newDraft()}>+ New task</button></div>
+            </div>}
       </div>
     );
   };
@@ -3397,7 +3409,9 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
                     </div>
                   ))}
                   {dayItems.length ? dayItems.map((it) => <TaskRow key={it.id} it={it} front={fMap[it.frontId]} {...rowProps} {...rowExtras(it)} />)
-                    : <div className="bfm-empty">Nothing scheduled. Add a task or event for this day.</div>}
+                    : <div className="bfm-empty">Nothing scheduled. Add a task or event for this day.
+                        <div className="bfm-emptycta"><button className="bfm-btn" onClick={() => newDraft({ due: dayPanel })}>+ Add here</button></div>
+                      </div>}
                 </div>
               )}
             </>
