@@ -889,7 +889,7 @@ function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDel
 
 const EST_OPTS = [["", "no est."], [15, "15m"], [30, "30m"], [45, "45m"], [60, "1h"], [90, "1.5h"], [120, "2h"], [180, "3h"], [240, "4h"]];
 
-function ItemModal({ draft, fronts, onSave, onDelete, onClose, onFocus, subs = [], onQuickSub, onToggleSub, onOpenSub, onDeleteSub }) {
+function ItemModal({ draft, fronts, onSave, onDelete, onClose, onFocus, subs = [], onQuickSub, onToggleSub, onOpenSub, onDeleteSub, allItems = [] }) {
   const [subText, setSubText] = useState("");
   const [d, setD] = useState(draft);
   const [dueNL, setDueNL] = useState(""); // prod-2: natural-language due, native picker stays source of truth
@@ -973,6 +973,22 @@ function ItemModal({ draft, fronts, onSave, onDelete, onClose, onFocus, subs = [
           </label>
         )}
         <textarea className="bfm-textarea" placeholder="Notes / dependencies" rows={2} value={d.notes} onChange={(e) => set("notes", e.target.value)} />
+        {d.type === "task" && (() => {
+          // prod-12: optional explicit "Blocked by" — open tasks on the same front (DEP_RE inference stays primary).
+          const opts = allItems.filter((x) => x.frontId === d.frontId && x.status === "open" && x.type === "task" && !x.parentId && x.id !== d.id);
+          if (!opts.length) return null;
+          const cur = Array.isArray(d.deps) && d.deps.length ? d.deps[0] : "";
+          return (
+            <div className="bfm-fieldrow">
+              <span className="bfm-lbl">Blocked by</span>
+              <select className="bfm-select" style={{ flex: 1 }} value={cur}
+                onChange={(e) => set("deps", e.target.value ? [e.target.value] : [])}>
+                <option value="">— nothing —</option>
+                {opts.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
+              </select>
+            </div>
+          );
+        })()}
         <div className="bfm-modalfoot">
           {d.id ? <button className="bfm-ghost danger" onClick={() => onDelete(d.id)}>Delete</button> : <span />}
           <div style={{ display: "flex", gap: 8 }}>
@@ -3246,6 +3262,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       )}
 
       {modal && <ItemModal draft={modal} fronts={fronts} onSave={saveItem} onDelete={deleteItem} onClose={() => setModal(null)} onFocus={(id) => { setModal(null); pickFocusTarget(id); }}
+        allItems={items}
         subs={modal.id ? items.filter((x) => x.parentId === modal.id) : []}
         onQuickSub={(t) => { setItems((p) => [...p, { id: uid(), parentId: modal.id, frontId: modal.frontId, type: "task", title: t, priority: 3, status: "open", createdAt: Date.now() }]); }}
         onToggleSub={toggle} onOpenSub={(x) => setModal({ ...x })} onDeleteSub={(id) => { pushUndo("delete subtask"); setItems((p) => p.filter((x) => x.id !== id && x.parentId !== id)); }} />}
