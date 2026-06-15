@@ -325,7 +325,7 @@ const quip = (k, vars = {}) => {
   Object.entries(vars).forEach(([key, v]) => { s = s.replace(`{${key}}`, v); });
   return s;
 };
-const short = (s, n = 32) => (s.length > n + 2 ? s.slice(0, n) + "…" : s);
+const short = (s, n = 32) => { const str = String(s ?? ""); return str.length > n + 2 ? str.slice(0, n) + "…" : str; };
 /* normalize a title/query for fuzzy matching + duplicate detection: lowercase, strip possessive 's, collapse non-alphanumerics to single spaces, trim. Shared by fuzzyTask + strategicSignals. */
 const normalize = (str) =>
   String(str || "")
