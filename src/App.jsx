@@ -619,6 +619,9 @@ function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, g
   return (
     <div className="bfm-councilscene" onClick={() => { if (pinged) { setPinged(null); return; } setStep((x) => Math.min(x + 1, lines.length - 1)); }}>
       <div className="bfm-cs-wall" />
+      {/* v26 anim: ambient council haze + floor glow (pointer-events none, below .bfm-cs-main) */}
+      <div className="bfm-cs-haze" />
+      <div className="bfm-cs-floorglow" />
       <div className="bfm-cs-vault" />
       <div className="bfm-cs-window"><span className="bfm-cs-beam" /></div>
       <div className="bfm-cs-grandbanner"><span /></div>
@@ -4360,6 +4363,36 @@ const CSS = `
 @keyframes v26-pennant-flutter {
   0%, 100% { transform: skewY(0) scaleX(1); }
   50% { transform: skewY(-7deg) scaleX(.92); }
+}
+
+/* anim-4: council ambient haze + floor glow. Both are non-interactive sibling
+   layers that paint BELOW .bfm-cs-main (z:3) and the black letterbox bars (z:4),
+   so they never reduce legibility of the dialogue/map on any dark theme. Resting
+   state is visible (the gradients render at rest); only their slow drift/breathe
+   is animated, and that is gated to >=700px to stay off the perf budget on phones.
+   will-change:transform marks them as the two ambient compositor layers (anim-8). */
+.bfm-cs-haze {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background:
+    radial-gradient(60% 42% at 28% 62%, rgba(255,150,60,.10), transparent 70%),
+    radial-gradient(54% 40% at 74% 70%, rgba(120,90,200,.08), transparent 72%);
+}
+.bfm-cs-floorglow {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 46%; z-index: 1;
+  pointer-events: none; transform-origin: 50% 100%;
+  background: radial-gradient(120% 100% at 50% 118%, rgba(255,150,50,.16), rgba(255,150,50,.05) 45%, transparent 72%);
+}
+@media (min-width: 700px) {
+  .bfm-cs-haze { will-change: transform; animation: v26-haze-drift 16s ease-in-out infinite alternate; }
+  .bfm-cs-floorglow { will-change: transform; animation: v26-floor-breathe 7s ease-in-out infinite alternate; }
+}
+@keyframes v26-haze-drift {
+  from { transform: translate3d(-1.5%, 0, 0) scale(1.02); }
+  to { transform: translate3d(2%, -1%, 0) scale(1.06); }
+}
+@keyframes v26-floor-breathe {
+  from { transform: scaleY(1); opacity: .85; }
+  to { transform: scaleY(1.1); opacity: 1; }
 }
 `;
 
