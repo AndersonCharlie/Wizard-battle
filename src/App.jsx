@@ -1267,11 +1267,7 @@ function Brainstorm({ front, items, chat, onChat, onAddTask, onClose }) {
   const endRef = useRef(null);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [chat, busy]);
 
-  const send = async () => {
-    const text = input.trim();
-    if (!text || busy) return;
-    setErr(null); setInput("");
-    const next = [...chat, { role: "user", content: text }];
+  const runAI = async (next) => {
     onChat(next); setBusy(true);
     try {
       const open = items.filter((i) => i.frontId === front.id && i.status === "open")
@@ -1285,6 +1281,23 @@ Be direct, concise, tactical. Push back on weak ideas. When proposing concrete a
       onChat([...next, { role: "assistant", content: reply }]);
     } catch (e) { setErr(e.message); }
     setBusy(false);
+  };
+
+  const send = async () => {
+    const text = input.trim();
+    if (!text || busy) return;
+    setErr(null); setInput("");
+    await runAI([...chat, { role: "user", content: text }]);
+  };
+
+  // usab-7: re-send the last user message (drops any trailing assistant turn first).
+  const retry = async () => {
+    if (busy) return;
+    let base = [...chat];
+    while (base.length && base[base.length - 1].role === "assistant") base = base.slice(0, -1);
+    if (!base.length || base[base.length - 1].role !== "user") return;
+    setErr(null);
+    await runAI(base);
   };
 
   const renderMsg = (m, idx) => {
@@ -1315,7 +1328,7 @@ Be direct, concise, tactical. Push back on weak ideas. When proposing concrete a
         {chat.length === 0 && <div className="bfm-empty">Ask anything about this front. Action items come back addable as tasks.</div>}
         {chat.map(renderMsg)}
         {busy && <div className="bfm-msg ai">thinking…</div>}
-        {err && <div className="bfm-msg ai" style={{ color: SIGNAL }}>Error: {err}. Try again.</div>}
+        {err && <div className="bfm-msg ai" style={{ color: SIGNAL }}>Error: {err}. <button className="bfm-ghost" onClick={retry} disabled={busy} style={{ marginLeft: 6 }}>↻ Retry</button></div>}
         <div ref={endRef} />
       </div>
       <div className="bfm-drawerfoot">
@@ -1330,7 +1343,7 @@ Be direct, concise, tactical. Push back on weak ideas. When proposing concrete a
 
 /* ═══════════════ calendar ═══════════════ */
 
-function WeekView({ items, fronts, gcal, onDay, weekAnchor, setWeekAnchor, onSync }) {
+function WeekView({ items, fronts, gcal, onDay, weekAnchor, setWeekAnchor, onSync, calClientId }) {
   const t = todayStr();
   const fMap = Object.fromEntries(fronts.map((f) => [f.id, f]));
   const days = Array.from({ length: 7 }).map((_, i) => addDaysStr(weekAnchor, i));
@@ -1340,7 +1353,8 @@ function WeekView({ items, fronts, gcal, onDay, weekAnchor, setWeekAnchor, onSyn
         <span className="bfm-gcaldot" />
         <span>Google Calendar {gcal?.syncedAt ? `\u00b7 synced ${new Date(gcal.syncedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "\u00b7 not synced yet"}</span>
         {gcal?.error && <span style={{ color: SIGNAL }}>{"\u00b7"} {short(gcal.error, 60)}</span>}
-        <button className="bfm-ghost" style={{ marginLeft: "auto", padding: "4px 11px" }} onClick={onSync} disabled={gcal?.busy}>{gcal?.busy ? "Syncing\u2026" : "\u27f3 Sync"}</button>
+        {!calClientId && <span style={{ color: SIGNAL }}>{"\u00b7"} Add a Google Client ID in Settings to connect</span>}
+        <button className="bfm-ghost" style={{ marginLeft: "auto", padding: "4px 11px" }} onClick={onSync} disabled={gcal?.busy || !calClientId}>{gcal?.busy ? "Syncing\u2026" : "\u27f3 Sync"}</button>
       </div>
       <div className="bfm-calhead">
         <button className="bfm-ghost" onClick={() => setWeekAnchor(addDaysStr(weekAnchor, -7))}>{"\u2190"}</button>
@@ -1376,7 +1390,7 @@ function WeekView({ items, fronts, gcal, onDay, weekAnchor, setWeekAnchor, onSyn
   );
 }
 
-function CalendarView({ items, fronts, onDay, monthAnchor, setMonthAnchor, gcal, onSync }) {
+function CalendarView({ items, fronts, onDay, monthAnchor, setMonthAnchor, gcal, onSync, calClientId }) {
   const [y, m] = monthAnchor;
   const first = new Date(y, m, 1);
   const startDow = first.getDay();
@@ -1395,7 +1409,8 @@ function CalendarView({ items, fronts, onDay, monthAnchor, setMonthAnchor, gcal,
         <span className="bfm-gcaldot" />
         <span>Google Calendar {gcal?.syncedAt ? `· synced ${new Date(gcal.syncedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "· not synced yet"}</span>
         {gcal?.error && <span style={{ color: SIGNAL }}>· {gcal.error}</span>}
-        <button className="bfm-ghost" style={{ marginLeft: "auto", padding: "4px 11px" }} onClick={onSync} disabled={gcal?.busy}>{gcal?.busy ? "Syncing…" : "⟳ Sync"}</button>
+        {!calClientId && <span style={{ color: SIGNAL }}>· Add a Google Client ID in Settings to connect</span>}
+        <button className="bfm-ghost" style={{ marginLeft: "auto", padding: "4px 11px" }} onClick={onSync} disabled={gcal?.busy || !calClientId}>{gcal?.busy ? "Syncing…" : "⟳ Sync"}</button>
       </div>
       <div className="bfm-calhead">
         <button className="bfm-ghost" onClick={() => setMonthAnchor(m === 0 ? [y - 1, 11] : [y, m - 1])}>←</button>
@@ -3183,6 +3198,9 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
                 ))}
               </div>
             )}
+            {warIdeas && warIdeas.frontId === warFront.id && !warIdeas.busy && warIdeas.list.length === 0 && (
+              <div className="bfm-connsub" style={{ marginTop: 8 }}>No moves came back — try again, or add one yourself above.</div>
+            )}
 
             <div className="bfm-warnav">
               <button className="bfm-ghost focusghost" onClick={() => warGo(-1)} disabled={warRoom.idx === 0}>← Prev front</button>
@@ -3360,8 +3378,8 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
                 <button className={prefs.calMode === "week" ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, calMode: "week" }))}>Week</button>
               </div>
               {(prefs.calMode || "month") === "month"
-                ? <CalendarView items={items} fronts={fronts} onDay={setDayPanel} monthAnchor={monthAnchor} setMonthAnchor={setMonthAnchor} gcal={gcal} onSync={() => gcalSync()} />
-                : <WeekView items={items} fronts={fronts} gcal={gcal} onDay={setDayPanel} weekAnchor={weekAnchor} setWeekAnchor={setWeekAnchor} onSync={() => gcalSync()} />}
+                ? <CalendarView items={items} fronts={fronts} onDay={setDayPanel} monthAnchor={monthAnchor} setMonthAnchor={setMonthAnchor} gcal={gcal} onSync={() => gcalSync()} calClientId={prefs.gcalClientId} />
+                : <WeekView items={items} fronts={fronts} gcal={gcal} onDay={setDayPanel} weekAnchor={weekAnchor} setWeekAnchor={setWeekAnchor} onSync={() => gcalSync()} calClientId={prefs.gcalClientId} />}
               {dayPanel && (
                 <div className="bfm-card">
                   <div className="bfm-fronthead">
