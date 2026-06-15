@@ -1,0 +1,17 @@
+{
+  "name": "bfm-cowork-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server that lets Claude Cowork read & edit Battle Front Manager data (Supabase kv).",
+  "bin": { "bfm-cowork-bridge": "server.mjs" },
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node --check server.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "@supabase/supabase-js": "^2.108.1",
+    "zod": "^3.23.8"
+  }
+}
