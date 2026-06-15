@@ -3603,7 +3603,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
           if (f.kind === "vial") return <div key={f.id} className="bfm-vial" style={{ left: f.x, top: f.y, "--dx": f.dx + "px", "--dy": f.dy + "px" }} />;
           if (f.kind === "star") return <span key={f.id} className="bfm-star" style={{ left: f.x, top: f.y, "--dy": f.dy + "px", color: f.hue }}>{f.ch}</span>;
           if (f.kind === "pop") return <span key={f.id} className="bfm-pop" style={{ left: f.x, top: f.y, "--dx": f.dx + "px", "--dy": f.dy + "px", color: f.hue }}>{f.ch}</span>;
-          if (f.kind === "beam") return <div key={f.id} className="bfm-beam" style={{ left: f.x, top: f.y, width: f.len, transform: `rotate(${f.ang}deg)` }} />;
+          if (f.kind === "beam") return <div key={f.id} className="bfm-beam" style={{ left: f.x, top: f.y, width: f.len, transform: `rotate(${f.ang}deg)` }}><i className="bfm-beam-glow" /><i className="bfm-beam-core" /><i className="bfm-beam-tip" /></div>;
           if (f.kind === "meteor") return <div key={f.id} className="bfm-meteor" style={{ left: f.x, top: f.y }} />;
           if (f.kind === "slash") return <div key={f.id} className={`bfm-slash ${f.big ? "big" : ""}`} style={{ left: f.x, top: f.y, transform: `rotate(${f.a || 0}deg)` }} />;
         if (f.kind === "conjure") return <div key={f.id} className={`bfm-conjure ${f.tw ? "tw" : ""}`} style={{ left: f.x, top: f.y }} />;
@@ -4252,7 +4252,16 @@ const CSS = `
 @keyframes fxstar { 0% { transform: translateY(0) rotate(0) scale(.6); opacity: 0; } 12% { opacity: 1; } 100% { transform: translateY(var(--dy)) rotate(300deg) scale(1.05); opacity: 0; } }
 .bfm-pop { position: absolute; font-size: 14px; animation: fxpop .85s ease-out forwards; text-shadow: 0 0 7px currentColor; }
 @keyframes fxpop { 0% { transform: translate(0,0) scale(.5); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(1.1) rotate(120deg); opacity: 0; } }
-.bfm-beam { position: absolute; height: 5px; margin-top: -2.5px; transform-origin: 0 50%; border-radius: 4px; background: linear-gradient(90deg, #E8D6FF, #9B6BE8 35%, #6FB7FF 70%, #FFF3C2); box-shadow: 0 0 14px 3px rgba(155,107,232,.65); animation: fxbeam .45s ease-out forwards; }
+/* fx-4: arcane lance. Wrapper carries position/rotation + the clip-path reveal (the
+   whole lance wipes in together so core/glow/tip stay aligned) + an arcane drop-shadow
+   bloom. Layers: glow (taller, blurred, shimmering bloom behind), core (bright thin
+   gradient lance), tip (a bright charge-head pinned at the leading 100% end). The clip
+   reveal lives on the wrapper via v26-fxbeam so the three layers reveal in lockstep.
+   transform/opacity/clip-path/filter:drop-shadow only. */
+.bfm-beam { position: absolute; height: 5px; margin-top: -2.5px; transform-origin: 0 50%; filter: drop-shadow(0 0 6px rgba(155,107,232,.6)); animation: v26-fxbeam .46s ease-out forwards; }
+.bfm-beam-core { position: absolute; inset: 0; border-radius: 4px; background: linear-gradient(90deg, #E8D6FF, #9B6BE8 35%, #6FB7FF 70%, #FFF3C2); }
+.bfm-beam-glow { position: absolute; left: 0; right: 0; top: 50%; height: 13px; margin-top: -6.5px; border-radius: 7px; background: linear-gradient(90deg, rgba(232,214,255,.5), rgba(155,107,232,.55) 35%, rgba(111,183,255,.5) 70%, rgba(255,243,194,.6)); box-shadow: 0 0 14px 3px rgba(155,107,232,.55); animation: v26-beamshimmer .23s ease-in-out infinite alternate; }
+.bfm-beam-tip { position: absolute; right: -3px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: radial-gradient(circle, #FFF8E0, #FFE0A0 45%, rgba(155,107,232,.5) 80%, transparent); box-shadow: 0 0 10px 3px rgba(255,243,194,.7); }
 @keyframes fxbeam { 0% { opacity: 0; clip-path: inset(0 100% 0 0); } 20% { opacity: 1; } 60% { clip-path: inset(0 0 0 0); } 100% { opacity: 0; clip-path: inset(0 0 0 0); } }
 .bfm-meteor { position: absolute; width: 24px; height: 24px; margin: -12px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #FFF3C2, #FFC65A 40%, #FF8C2B 70%, ${SIGNAL}); box-shadow: 0 0 22px 8px rgba(255,140,43,.7); animation: fxmeteor .68s cubic-bezier(.45,0,.85,.4) forwards; }
 .bfm-meteor::before { content: ''; position: absolute; width: 90px; height: 8px; right: 14px; top: 8px; transform: rotate(28deg); transform-origin: right center; border-radius: 6px; background: linear-gradient(270deg, rgba(255,140,43,.85), rgba(255,198,90,.3), transparent); }
@@ -5301,6 +5310,12 @@ const CSS = `
   50%  { transform: translate(3px, -12px) scale(.8); }
   100% { opacity: 0; transform: translate(-2px, -26px) scale(.22); }
 }
+
+/* fx-4: beam clip-reveal (on the wrapper so all 3 layers wipe in together) + a fast
+   bloom shimmer on the glow layer so the lance crackles. transform/opacity/clip-path
+   only. Reduced-motion blanket (4076) strips both; addBeam callers gate fx. */
+@keyframes v26-fxbeam { 0% { opacity: 0; clip-path: inset(0 100% 0 0); } 20% { opacity: 1; } 60% { clip-path: inset(0 0 0 0); } 100% { opacity: 0; clip-path: inset(0 0 0 0); } }
+@keyframes v26-beamshimmer { from { opacity: .5; } to { opacity: .95; } }
 `;
 
 
