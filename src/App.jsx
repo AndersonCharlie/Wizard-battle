@@ -3959,6 +3959,18 @@ const darkCSS = (P) => `
 .bfm-focusline { background: ${P.panel2}; border-color: ${P.line}; }
 .bfm-subrow { border-color: ${P.line}; }
 .bfm-subcheck { border-color: ${P.line}; color: ${P.ink}; }
+/* design-4: route the dark themes' static-purple surfaces onto the per-theme
+   --bfm-wiz (P.wiz) / P.accent tokens so the wizard accent is theme-aware
+   instead of the baked #5B3FA8. Appended last so these win by cascade order.
+   Parchment is unaffected (its css is ""). The spawn/levitate keyframe rgba
+   stays untouched (animator territory). */
+.bfm-creaturebubble { border-color: ${P.wiz}; }
+.bfm-creaturebubble.war { border-color: ${P.wiz}; }
+.bfm-clarify { border-color: ${P.wiz}; box-shadow: 0 4px 16px rgba(0,0,0,.45); }
+.bfm-clarifyq { color: ${P.wiz}; }
+.bfm-focuscand:hover { border-color: ${P.wiz}; }
+.bfm-dockrow:focus-within { border-color: ${P.accent}; }
+.bfm-msg.ai a { color: ${P.wiz}; }
 `;
 /* design-2: parchment promoted into THEMES with its current light palette + a
    12th `wiz` key on ALL FOUR P objects. parchment.css stays "" so its render
