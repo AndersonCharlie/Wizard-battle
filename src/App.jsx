@@ -1915,6 +1915,7 @@ export default function BattleFrontManager() {
       return false;
     };
     return (a, b) => {
+      // prod-6: leading tie-break — blocked tasks sort AFTER unblocked; other stages unchanged.
       const ba = _blocked(a), bb = _blocked(b);
       if (ba !== bb) return ba ? 1 : -1; // unblocked ranks first
       const bucket = (i) => (i.due && i.due < today ? 0 : i.due === today ? 1 : i.due ? 2 : 3);
