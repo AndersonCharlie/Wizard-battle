@@ -155,6 +155,52 @@ const CREATURE_KEYS = Object.keys(CREATURES);
 const knightNameOf = (f) => (f && f.knightName && String(f.knightName).trim()) || (CREATURES[f && f.creature] || {}).name || "Knight";
 const knightTitleOf = (f) => (CREATURES[f && f.creature] || {}).title || "Knight";
 const knightPersonaOf = (f) => (f && f.knightPersona && String(f.knightPersona).trim()) || "";
+/* knight-pun: deterministic themed pun-name generator. Every manually/AI-created front's
+   knight gets a name that is a PLAY ON WORDS on the front's name/theme (e.g. "Lead Scraper"
+   -> "Sir Scrape-a-lot"). Pure + deterministic (stable char-code hash, NO Math.random) so the
+   SAME front always yields the SAME name and the harness stays reproducible. Falls back to the
+   archetype name when no usable token exists; knightNameOf still prefers an explicit knightName,
+   so user edits / set_knight overrides win and legacy fronts are untouched. */
+const PUN_STOP = new Set(["the", "a", "an", "of", "and", "or", "for", "to", "my", "our", "your", "new", "front", "battle", "battlefront", "project", "work", "stuff", "things", "list"]);
+function punKnightName(frontName, creatureKey) {
+  const fallback = (CREATURES[creatureKey] || {}).name || "Knight";
+  const raw = String(frontName || "").toLowerCase().replace(/'s\b/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  if (!raw) return fallback;
+  const tokens = raw.split(" ").filter((w) => w.length >= 3 && !PUN_STOP.has(w));
+  if (!tokens.length) return fallback;
+  // pick the most "nameable" token: longest, ties broken by earliest — deterministic.
+  let word = tokens[0];
+  for (const w of tokens) if (w.length > word.length) word = w;
+  const Cap = word.charAt(0).toUpperCase() + word.slice(1);
+  // stable hash over the WHOLE front name so the choice is reproducible per front.
+  let h = 0;
+  for (let i = 0; i < raw.length; i++) h = (h * 31 + raw.charCodeAt(i)) >>> 0;
+  // domain puns take priority when a known theme token is present (still deterministic).
+  const DOMAIN = [
+    [/lead|prospect|scrap/, [`Sir Scrape-a-lot`, `Dame Lead-the-Way`, `Sir Prospero`]],
+    [/sale|revenue|deal|client|customer/, [`Sir Close-a-lot`, `Dame Dealwell`, `Sir Quota`]],
+    [/email|mail|outreach|cold/, [`Sir Send-a-lot`, `Dame Inboxia`, `Sir Coldwell`]],
+    [/site|web|landing|page/, [`Sir Loadsalot`, `Dame Pageworth`, `Sir Deploybold`]],
+    [/design|brand|art|logo|creativ/, [`Dame Pixelheart`, `Sir Renderwell`, `Dame Kern-a-lot`]],
+    [/code|build|ship|dev|engineer|app/, [`Sir Shipsalot`, `Dame Buildwell`, `Sir Mergebold`]],
+    [/write|content|blog|post|copy/, [`Dame Wordsworth`, `Sir Quillington`, `Dame Draftwell`]],
+    [/study|exam|learn|school|class|course/, [`Sir Cram-a-lot`, `Dame Studywell`, `Sir Examington`]],
+    [/money|finance|budget|invoic|account/, [`Sir Countsalot`, `Dame Ledgerwell`, `Sir Coinington`]],
+    [/fit|gym|health|run|train/, [`Sir Sweatsalot`, `Dame Repwell`, `Sir Gainington`]],
+  ];
+  for (const [re, names] of DOMAIN) if (re.test(raw)) return names[h % names.length];
+  // generic play-on-words templates keyed off the chosen token.
+  const TEMPLATES = [
+    `Sir ${Cap}-a-lot`,
+    `Dame ${Cap}well`,
+    `Sir ${Cap}ington`,
+    `${Cap}-slayer`,
+    `Sir ${Cap}more`,
+    `Dame ${Cap}heart`,
+    `Sir ${Cap}bold`,
+  ];
+  return TEMPLATES[h % TEMPLATES.length];
+}
 // Each knight reads its front through a doctrine lens and gives SPECIFIC, data-driven counsel.
 const DOCTRINE = {
   goblin: "Momentum", owl: "Focus", knight: "Relationships", merchant: "Revenue",
@@ -1216,7 +1262,9 @@ function FrontsModal({ fronts, onChange, onClose, itemsByFront, onDeleteFront })
   const remove = (id) => { if (onDeleteFront) onDeleteFront(id); else onChange(fronts.filter((f) => f.id !== id)); };
   const add = () => {
     if (!name.trim()) return;
-    onChange([...fronts, { id: uid(), name: name.trim(), color: FRONT_COLORS[fronts.length % FRONT_COLORS.length], creature: CREATURE_KEYS[fronts.length % CREATURE_KEYS.length], note: "", order: fronts.length }]);
+    const nm = name.trim();
+    const ck = CREATURE_KEYS[fronts.length % CREATURE_KEYS.length];
+    onChange([...fronts, { id: uid(), name: nm, color: FRONT_COLORS[fronts.length % FRONT_COLORS.length], creature: ck, knightName: punKnightName(nm, ck), note: "", order: fronts.length }]);
     setName("");
   };
   const move = (id, dir) => {
@@ -2642,7 +2690,7 @@ export default function BattleFrontManager() {
     const nm = (name || "").trim();
     if (!nm) return;
     const nid = uid();
-    setFronts((p) => [...p, { id: nid, name: nm, color: FRONT_COLORS[p.length % FRONT_COLORS.length], creature: CREATURE_KEYS[p.length % CREATURE_KEYS.length], note: "", order: p.length }]);
+    setFronts((p) => { const ck = CREATURE_KEYS[p.length % CREATURE_KEYS.length]; return [...p, { id: nid, name: nm, color: FRONT_COLORS[p.length % FRONT_COLORS.length], creature: ck, knightName: punKnightName(nm, ck), note: "", order: p.length }]; });
     setActiveFront(nid);
     setView("fronts");
   };
@@ -2658,7 +2706,7 @@ export default function BattleFrontManager() {
   const ensureDefaultFront = () => {
     if (fronts[0]?.id) return fronts[0].id;
     const nid = uid();
-    setFronts((p) => (p.length ? p : [{ id: nid, name: "General", color: FRONT_COLORS[0], creature: CREATURE_KEYS[0], note: "", order: 0 }]));
+    setFronts((p) => (p.length ? p : [{ id: nid, name: "General", color: FRONT_COLORS[0], creature: CREATURE_KEYS[0], knightName: punKnightName("General", CREATURE_KEYS[0]), note: "", order: 0 }]));
     return nid;
   };
   // r3(#3): delete a battlefront. Opens the DeleteFrontModal which (for a non-empty front) lets
