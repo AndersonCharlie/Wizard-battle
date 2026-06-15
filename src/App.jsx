@@ -337,7 +337,7 @@ const normalize = (str) =>
 
 /* ═══════════════ wizard + dragon sprites ═══════════════ */
 
-function KnightSprite({ color = "#8A66D6", size = 28, pose = "idle", detail = "hi", tier = 0, fancy = false }) {
+const KnightSprite = React.memo(function KnightSprite({ color = "#8A66D6", size = 28, pose = "idle", detail = "hi", tier = 0, fancy = false }) {
   const hi = detail === "hi";
   return (
     <svg className={`knight ${pose}`} viewBox="0 0 26 28" width={size} height={Math.round(size * 1.05)} shapeRendering="crispEdges" style={{ overflow: "visible" }}>
@@ -368,8 +368,8 @@ function KnightSprite({ color = "#8A66D6", size = 28, pose = "idle", detail = "h
       <rect x="8" y="24.6" width="4.6" height="2.4" fill="#343A45" /><rect x="13.4" y="24.6" width="4.6" height="2.4" fill="#343A45" />
     </svg>
   );
-}
-function KnightIdle({ color, size = 56, detail = "hi", tier = 0, fancy = false }) {
+});
+const KnightIdle = React.memo(function KnightIdle({ color, size = 56, detail = "hi", tier = 0, fancy = false }) {
   const [pose, setPose] = useState("idle");
   const [act, setAct] = useState("");
   useEffect(() => {
@@ -387,7 +387,7 @@ function KnightIdle({ color, size = 56, detail = "hi", tier = 0, fancy = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return <span className={`bfm-kidle ${act}`}><KnightSprite color={color} size={size} pose={pose} detail={detail} tier={tier} fancy={fancy} /></span>;
-}
+});
 function GoblinSprite({ size = 15, i = 0 }) {
   return (
     <svg className="goblin" viewBox="0 0 12 14" width={size} height={Math.round(size * 1.16)} shapeRendering="crispEdges" style={{ animationDelay: `${(i % 4) * 0.22}s` }}>
@@ -1826,8 +1826,9 @@ export default function BattleFrontManager() {
   useEffect(() => { prefsRef.current = prefs; }, [prefs]);
   const signalsRef = useRef(null);
   const prevMomentum = useRef(0);
-  const reducedMQ = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const reduced = reducedMQ || prefs.fxLevel === "min";
+  // S1/dbg-4: live prefers-reduced-motion — subscribe to OS toggles mid-session (was read once, never updated).
+  const [reducedMo, setReducedMo] = useState(() => typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)").matches : false);
+  const reduced = reducedMo || prefs.fxLevel === "min";
   const overlayActive = () => !!(focusRef.current || warRef.current || recoveryRef.current);
 
   const say = (text, ms) => {
@@ -1857,6 +1858,25 @@ export default function BattleFrontManager() {
 
   /* heartbeats */
   useEffect(() => { const iv = setInterval(() => setTick((x) => x + 1), 30000); return () => clearInterval(iv); }, []);
+  // S1/dbg-4: subscribe to the reduced-motion media query so a mid-session OS toggle takes effect live.
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = (e) => setReducedMo(e.matches);
+    if (mq.addEventListener) mq.addEventListener("change", onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+    return () => { if (mq.removeEventListener) mq.removeEventListener("change", onChange); else if (mq.removeListener) mq.removeListener(onChange); };
+  }, []);
+  // S1: memoize the "fancy knight" set so per-front sprite subtrees don't churn on every 30s/1s/fx render.
+  // Hook MUST sit above the splash/onboarding early-returns (~3193) to stay unconditional. Same scoring as the old inline frontScore.
+  const fancyIds = useMemo(() => {
+    const t0 = todayStr();
+    const score = (fid) => {
+      const o = items.filter((i) => i.frontId === fid && i.status === "open");
+      return o.filter((i) => i.priority === 1).length * 2 + o.filter((i) => i.due && i.due < t0).length * 3 + o.length;
+    };
+    return new Set([...fronts].sort((a, b) => score(b.id) - score(a.id)).slice(0, 2).map((f) => f.id));
+  }, [fronts, items]);
   useEffect(() => {
     if (!focus || focus.stage !== "on") return;
     const iv = setInterval(() => setFastTick((x) => x + 1), 1000);
@@ -3223,12 +3243,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
     const done = items.filter((i) => i.frontId === fid && i.status === "done").length;
     return done >= 15 ? 2 : done >= 5 ? 1 : 0;
   };
-  const frontScore = (fid) => {
-    const o = items.filter((i) => i.frontId === fid && i.status === "open");
-    const t0 = todayStr();
-    return o.filter((i) => i.priority === 1).length * 2 + o.filter((i) => i.due && i.due < t0).length * 3 + o.length;
-  };
-  const fancyIds = new Set([...fronts].sort((a, b) => frontScore(b.id) - frontScore(a.id)).slice(0, 2).map((f) => f.id));
+  // S1: frontScore + fancyIds hoisted to a useMemo above the early-returns (see ~1872).
   const warCreature = warFront ? CREATURES[warFront.creature] : null;
 
   const WizBubble = () => bubble && !clarify ? (
@@ -3298,7 +3313,9 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
     </div>
   );
 
-  const CommandView = () => (
+  // S1: render-HELPER (not a child component) — invoked as {commandView()} so the subtree keeps DOM identity
+  // across 30s tick / 1s fastTick / fx renders instead of full-remounting (which restarted knight idle loops & stole focus).
+  const commandView = () => (
     <>
       <div className="bfm-hero">
         <div>
@@ -3385,7 +3402,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
     </>
   );
 
-  const FrontsView = () => {
+  const frontsView = () => {
     const list = activeFront === "all" ? fronts : fronts.filter((f) => f.id === activeFront);
     // design-r5-2: graceful empty state so a skipped/empty app never shows a blank
     // screen. Steers the user to forge a first front (the safety net for R6 skip).
@@ -3458,7 +3475,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
     });
   };
 
-  const PriorityView = () => {
+  const priorityView = () => {
     const open = sortItems(triageFilter(openTasks.filter((i) => i.type === "task")));
     return (
       <div className="bfm-card">
@@ -3811,9 +3828,9 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
 
         <div className="bfm-main">
           <div className="bfm-viewwrap" key={view + ":" + activeFront}>
-          {view === "command" && <CommandView />}
-          {view === "fronts" && <FrontsView />}
-          {view === "priority" && <PriorityView />}
+          {view === "command" && commandView()}
+          {view === "fronts" && frontsView()}
+          {view === "priority" && priorityView()}
           {view === "calendar" && (
             <>
               <div className="bfm-toggle" style={{ alignSelf: "flex-start" }}>
