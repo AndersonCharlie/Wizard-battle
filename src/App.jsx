@@ -4958,6 +4958,17 @@ const CSS = `
   box-shadow: 0 3px 14px rgba(26,33,41,.12);
   display: flex; align-items: center; justify-content: space-between;
   gap: 16px; flex-wrap: wrap;
+  position: relative; overflow: hidden;
+  /* A3(10) first-move arrival: card glides in on mount, rests at identity. */
+  animation: v26-firstmove-in var(--bfm-dur-beat, .4s) var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) both;
+}
+/* A3(10) one-shot left-border accent sweep — a bright bar wipes top→bottom along
+   the left edge once on arrival, then sits invisible (rests at opacity 0). */
+.bfm-firstmove::before {
+  content: ""; position: absolute; left: 0; top: 0; width: 4px; height: 100%;
+  background: linear-gradient(to bottom, transparent, var(--bfm-accent, ${SIGNAL}), transparent);
+  transform-origin: top; opacity: 0;
+  animation: v26-firstmove-sweep .7s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) both;
 }
 .bfm-firstmove-main { flex: 1; min-width: 220px; }
 .bfm-firstmove-title {
@@ -5498,6 +5509,10 @@ const CSS = `
 /* (14) Cauldron tier label — keyed remount on level-up pops the new tier text. */
 .bfm-cauldlbl { display: inline-block; animation: v26-tier-up var(--bfm-dur-beat, .4s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)) both; }
 @keyframes v26-tier-up { 0% { opacity: 0; transform: scale(.85); } 55% { opacity: 1; transform: scale(1.15); } 100% { opacity: 1; transform: scale(1); } }
+/* (10) First-move card arrival + left-accent sweep. Card rests at identity; the
+   ::before sweep bar rests at opacity 0 (invisible after the one-shot). */
+@keyframes v26-firstmove-in { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes v26-firstmove-sweep { 0% { opacity: 0; transform: translateY(-100%); } 35% { opacity: 1; } 100% { opacity: 0; transform: translateY(100%); } }
 /* (7) Subtask expand cascade — child rows pop in staggered (animationDelay set
    inline by subIndex). Rests at translateY(0)/opacity 1. */
 .bfm-row.sub { animation: v26-subrow-in var(--bfm-dur-quick, .22s) var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) both; }
