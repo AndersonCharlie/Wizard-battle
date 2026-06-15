@@ -789,15 +789,50 @@ function Wizard({ mood, size = 92 }) {
 }
 
 function DragonSprite() {
+  const gid = useMemo(() => "dr" + Math.random().toString(36).slice(2, 7), []);
   return (
-    <svg viewBox="0 0 220 110" width="190" height="95">
-      <g className="dwing"><path d="M95,46 Q70,2 40,14 Q72,28 80,52 Z" fill="#3E7D5A" /></g>
-      <path d="M30,62 Q60,38 110,46 Q160,52 196,40 Q188,62 150,70 Q90,82 48,74 Q34,70 30,62 Z" fill="#4E9C72" />
-      <path d="M186,38 Q206,32 214,42 Q206,52 190,50 Z" fill="#4E9C72" />
-      <circle cx="201" cy="41" r="2.6" fill="#1A2129" />
-      <path d="M30,62 Q10,66 2,78 Q20,76 32,70 Z" fill="#3E7D5A" />
-      <g className="dflame"><circle cx="218" cy="46" r="6" fill="#FF8C2B" /><circle cx="226" cy="47" r="3.6" fill="#FFC65A" /></g>
-      <path d="M70,50 Q90,44 120,50" stroke="#3E7D5A" strokeWidth="4" fill="none" />
+    <svg viewBox="0 0 220 110" width="200" height="100" style={{ overflow: "visible" }}>
+      <defs>
+        <linearGradient id={gid + "b"} x1="0" y1="0" x2="0.25" y2="1">
+          <stop offset="0%" stopColor="#6FBE8E" /><stop offset="48%" stopColor="#4E9C72" /><stop offset="100%" stopColor="#2F6B4C" />
+        </linearGradient>
+        <linearGradient id={gid + "w"} x1="0" y1="0" x2="0.2" y2="1">
+          <stop offset="0%" stopColor="#3E7D5A" /><stop offset="100%" stopColor="#27563D" />
+        </linearGradient>
+        <radialGradient id={gid + "f"} cx="0.25" cy="0.5" r="0.85">
+          <stop offset="0%" stopColor="#FFF6D0" /><stop offset="32%" stopColor="#FFC65A" /><stop offset="68%" stopColor="#FF8C2B" /><stop offset="100%" stopColor="#D64516" />
+        </radialGradient>
+      </defs>
+      {/* far wing (behind body) — slightly darker, lags the front wing */}
+      <g className="dwing dwing-far"><path d="M96,48 Q66,8 30,18 Q44,34 58,40 Q74,44 84,54 Z" fill="#2F6B4C" opacity="0.85" /></g>
+      {/* tail: tapering body + spade tip */}
+      <path d="M40,64 Q18,66 5,80 Q4,72 14,66 Q26,60 40,60 Z" fill={"url(#" + gid + "b)"} />
+      <path d="M9,78 Q-2,80 -6,72 Q2,72 6,68 Q4,76 14,74 Q9,82 9,78 Z" fill="#2F6B4C" />
+      {/* body: layered gradient with a belly highlight */}
+      <path d="M34,62 Q62,40 112,46 Q158,51 192,40 Q186,60 152,68 Q96,80 52,74 Q38,72 34,62 Z" fill={"url(#" + gid + "b)"} />
+      <path d="M52,70 Q96,78 150,66 Q126,74 96,74 Q66,74 52,70 Z" fill="#6FBE8E" opacity="0.5" />
+      {/* back ridge spikes */}
+      <path d="M70,50 l5,-9 5,9 Z M88,47 l6,-10 5,10 Z M108,46 l6,-10 5,10 Z M130,47 l6,-9 5,10 Z M152,49 l5,-9 6,9 Z" fill="#27563D" />
+      {/* neck + head */}
+      <path d="M178,46 Q198,38 210,30 Q220,34 217,44 Q213,54 200,56 Q188,56 178,52 Z" fill={"url(#" + gid + "b)"} />
+      {/* horns */}
+      <path d="M198,30 Q200,18 208,14 Q204,22 206,30 Z" fill="#D9B36A" />
+      <path d="M206,31 Q210,21 218,19 Q212,27 213,33 Z" fill="#D9B36A" />
+      {/* jaw + eye */}
+      <path d="M205,48 Q216,46 222,50 Q216,55 206,54 Z" fill="#2F6B4C" />
+      <circle cx="206" cy="42" r="2.7" fill="#1A2129" /><circle cx="207" cy="41.2" r="0.9" fill="#FFF" opacity="0.85" />
+      {/* near wing (in front) — segmented membrane with veins */}
+      <g className="dwing">
+        <path d="M98,50 Q70,2 30,12 Q40,28 52,34 Q44,40 58,44 Q52,50 70,52 Q66,58 86,58 Z" fill={"url(#" + gid + "w)"} />
+        <path d="M86,56 Q66,30 34,14 M86,56 Q60,32 50,34 M86,56 Q58,42 58,44 M86,56 Q66,50 70,52" stroke="#1F4630" strokeWidth="1.4" fill="none" strokeLinecap="round" opacity="0.7" />
+        <path d="M30,12 Q60,18 98,50" stroke="#27563D" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      </g>
+      {/* layered flame breath (replaces the 2 circles) */}
+      <g className="dflame">
+        <path d="M210,46 Q224,38 234,46 Q224,54 210,52 Q218,49 210,46" fill={"url(#" + gid + "f)"} opacity="0.95" />
+        <path d="M210,46 Q220,42 227,46 Q220,50 210,48 Z" fill="#FFC65A" />
+        <circle cx="214" cy="46.5" r="2.1" fill="#FFF6D0" />
+      </g>
     </svg>
   );
 }
@@ -4047,11 +4082,14 @@ const CSS = `
 @keyframes fxmeteor { 0% { transform: translate(-260px, -560px) scale(.8); opacity: .9; } 90% { opacity: 1; } 100% { transform: translate(0,0) scale(1.05); opacity: 1; } }
 .bfm-conjure { position: absolute; width: 78px; height: 78px; margin: -39px; border-radius: 50%; border: 3px dashed #9B6BE8; animation: fxconjure 1s ease-out forwards; box-shadow: 0 0 18px 4px rgba(155,107,232,.4), inset 0 0 14px rgba(155,107,232,.3); }
 @keyframes fxconjure { 0% { opacity: 0; transform: rotate(0) scale(.4); } 25% { opacity: 1; } 100% { opacity: 0; transform: rotate(220deg) scale(1.3); } }
-.bfm-dragon { position: fixed; left: -220px; animation: fxdragon 3.4s linear forwards; filter: drop-shadow(0 4px 8px rgba(0,0,0,.3)); }
-@keyframes fxdragon { 0% { transform: translateX(0) translateY(0); } 50% { transform: translateX(55vw) translateY(-18px); } 100% { transform: translateX(120vw) translateY(6px); } }
-.bfm-dragon .dwing { animation: dwingflap .4s ease-in-out infinite alternate; transform-origin: 86px 48px; transform-box: view-box; }
-@keyframes dwingflap { from { transform: rotate(-14deg); } to { transform: rotate(16deg); } }
-.bfm-dragon .dflame { animation: fireflick .25s ease-in-out infinite alternate; transform-origin: 218px 46px; transform-box: view-box; }
+/* anim-r3-6: dragon. Flight (v26-dragonfly) is a swooping arc via cubic-bezier on
+   .bfm-dragon; the wing (v26-dwingflap) beats bigger/faster (~±27deg). Keyframes
+   live in the v26 ANIM LAYER fence. transform/opacity/filter ONLY; dragonFly()
+   early-returns under reduced motion and the global rule also blanks these. */
+.bfm-dragon { position: fixed; left: -240px; animation: v26-dragonfly 3.4s cubic-bezier(.37,.01,.4,1) forwards; filter: drop-shadow(0 6px 10px rgba(0,0,0,.32)); }
+.bfm-dragon .dwing { animation: v26-dwingflap .34s cubic-bezier(.45,0,.55,1) infinite alternate; transform-origin: 90px 50px; transform-box: view-box; }
+.bfm-dragon .dwing-far { animation-delay: .07s; transform-origin: 90px 50px; }
+.bfm-dragon .dflame { animation: v26-dflame .22s ease-in-out infinite alternate; transform-origin: 210px 47px; transform-box: view-box; }
 
 /* roaming agent */
 .bfm-agent { position: fixed; z-index: 66; pointer-events: none; transition: left .8s cubic-bezier(.45,.05,.35,1), top .8s cubic-bezier(.45,.05,.35,1); filter: drop-shadow(0 4px 6px rgba(26,33,41,.35)); }
@@ -4990,6 +5028,27 @@ const CSS = `
 }
 .bfm-creature.knightseat { transition: transform .12s ease; }
 .bfm-creature.knightseat:active { transform: scale(.94); }
+
+/* anim-r3-6 (dragon, keyframes): a swooping arc — rise toward an apex then dive
+   past the right edge — with a subtle body tilt (nose-up on the climb, nose-down
+   on the dive) so the flight reads alive rather than flat/linear. The bigger,
+   faster wing beat (~±27deg) and a flame flicker complete it. transform/opacity
+   ONLY; both .bfm-dragon (above) and dragonFly() honor reduced motion. */
+@keyframes v26-dragonfly {
+  0%   { transform: translateX(0) translateY(34px) rotate(7deg); }
+  18%  { transform: translateX(22vw) translateY(0) rotate(-4deg); }
+  46%  { transform: translateX(52vw) translateY(-30px) rotate(-9deg); }
+  74%  { transform: translateX(82vw) translateY(-6px) rotate(2deg); }
+  100% { transform: translateX(128vw) translateY(40px) rotate(11deg); }
+}
+@keyframes v26-dwingflap {
+  from { transform: rotate(-27deg); }
+  to   { transform: rotate(29deg); }
+}
+@keyframes v26-dflame {
+  from { transform: scaleX(.84) scaleY(.92); opacity: .85; }
+  to   { transform: scaleX(1.12) scaleY(1.05); opacity: 1; }
+}
 `;
 
 
