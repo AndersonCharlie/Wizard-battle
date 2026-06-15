@@ -1,0 +1,876 @@
+{
+  "verdicts": [
+    {
+      "change_id": "bug-1",
+      "decision": "approved",
+      "reason": "Adds jsdom+esbuild devDeps only; zero app edits, gates everything."
+    },
+    {
+      "change_id": "bug-2",
+      "decision": "approved",
+      "reason": "bundle/test/gate npm scripts are additive and the one-command runner the constraints require."
+    },
+    {
+      "change_id": "bug-3",
+      "decision": "approved",
+      "reason": "jsdom env + browser-API stubs match verified call sites (matchMedia@1440, getUserMedia@2475, fetch reject)."
+    },
+    {
+      "change_id": "bug-4",
+      "decision": "approved",
+      "reason": "Throwing window.storage + BFM_SYNC stub exactly reproduce the load-bearing contracts loadKey relies on."
+    },
+    {
+      "change_id": "bug-5",
+      "decision": "approved",
+      "reason": "Error gate (window.error+unhandledrejection+console.error => fail) is the zero-errors acceptance signal."
+    },
+    {
+      "change_id": "bug-6",
+      "decision": "approved_with_edits",
+      "reason": "Approve all flows; add an explicit assertion that NO calendar/anthropic fetch fires on a clean returning-user boot (validates cal-4)."
+    },
+    {
+      "change_id": "bug-7",
+      "decision": "approved",
+      "reason": "Selector->line map as in-file comments keeps harness self-documenting; no separate report file."
+    },
+    {
+      "change_id": "bug-8",
+      "decision": "approved",
+      "reason": "Chaining vite build into gate proves a clean production bundle alongside the jsdom run."
+    },
+    {
+      "change_id": "ai-1",
+      "decision": "approved",
+      "reason": "Groq-first router (Groq when groqKey&&!anthropicKey) satisfies 'Groq by default', preserves failover + onGroqEvent + signature."
+    },
+    {
+      "change_id": "ai-2",
+      "decision": "approved",
+      "reason": "Wrapping parseJSON to throw a controlled 'ai-parse' error prevents raw SyntaxError unhandled rejections that fail the gate."
+    },
+    {
+      "change_id": "ai-3",
+      "decision": "approved_with_edits",
+      "reason": "Approve, but the prefs literal at 1232 is edited ONCE merging anthropicKey + prod-8 firstMoveHidden together (see consolidated spec)."
+    },
+    {
+      "change_id": "cal-1",
+      "decision": "approved",
+      "reason": "Removing GCAL_MCP+callClaudeGcal is required; its only two callers are rewritten by cal-2/cal-3, so it must land after them."
+    },
+    {
+      "change_id": "cal-2",
+      "decision": "approved",
+      "reason": "Rewriting gcalSync to GIS googleCalendarConnect with graceful no-client-id path drops MCP and keeps the signature callers use."
+    },
+    {
+      "change_id": "cal-3",
+      "decision": "approved",
+      "reason": "Read-only GIS can't write; graceful local-only gcalPush keeps applyActions@2375 from throwing."
+    },
+    {
+      "change_id": "cal-4",
+      "decision": "approved",
+      "reason": "Removing the 2.5s auto-sync timer and gating interval/visibility on gcalClientId keeps the clean-boot console silent (no stray fetch)."
+    },
+    {
+      "change_id": "mic-1",
+      "decision": "approved",
+      "reason": "Replacing the artifact-sandbox branch with neutral 'permission denied' copy is required and low-risk."
+    },
+    {
+      "change_id": "sync-1",
+      "decision": "approved",
+      "reason": "Standalone src/sync.js reproduces shim semantics (get throws) + exact BFM_SYNC shape; fully try/caught so import never throws."
+    },
+    {
+      "change_id": "sync-2",
+      "decision": "approved",
+      "reason": "main.jsx import swap shim->sync; harness deliberately does not load main.jsx so it's insulated."
+    },
+    {
+      "change_id": "sync-3",
+      "decision": "rejected",
+      "reason": "Sync indicator touches the shared CSS collision zone + top-bar render for marginal value; cut to protect the boot gate and scope."
+    },
+    {
+      "change_id": "ship-1",
+      "decision": "approved",
+      "reason": "PWA manifest+SW+icons with cross-origin bypass for AI/sync/calendar; SW registration swallows errors so jsdom never throws."
+    },
+    {
+      "change_id": "ship-2",
+      "decision": "approved_with_edits",
+      "reason": "Approve Tauri v2 scaffold; CSP must whitelist connect-src for groq/anthropic/supabase(wss)/googleapis/accounts.google. Native build is a flagged user step."
+    },
+    {
+      "change_id": "ship-3",
+      "decision": "approved",
+      "reason": "Adding @supabase/supabase-js dep is required by sync.js; vite.config stays unchanged for the manual public/sw.js path."
+    },
+    {
+      "change_id": "anim-1",
+      "decision": "approved",
+      "reason": "Single contiguous v26 tail block (after .bfm-pad ~3648, before darkCSS) minimizes CSS merge surface."
+    },
+    {
+      "change_id": "anim-2",
+      "decision": "approved",
+      "reason": "Additive wizard SVG groups + v26-prefixed keyframes; resting opacity:0 so reduced-motion is safe."
+    },
+    {
+      "change_id": "anim-3",
+      "decision": "approved_with_edits",
+      "reason": "Approve, but the knight pose-array touch at 280/282 must be coordinated with prod's council logic; additive 'wave' only."
+    },
+    {
+      "change_id": "anim-4",
+      "decision": "approved",
+      "reason": "Council parallax layers are additive siblings, pointer-events none, scoped below .bfm-cs-main; verify legibility on dark themes."
+    },
+    {
+      "change_id": "anim-5",
+      "decision": "approved_with_edits",
+      "reason": "Approve the v26-viewin upgrade; this is one of only two existing-rule CSS edits by animator (.bfm-viewwrap@3332) — flag to Design."
+    },
+    {
+      "change_id": "anim-6",
+      "decision": "approved_with_edits",
+      "reason": "Approve only the pseudo-element ring + .bfm-victory b animation-name override; do NOT touch shared rowburn keyframe."
+    },
+    {
+      "change_id": "anim-7",
+      "decision": "approved",
+      "reason": "GPU-cheap hover/active transforms as net-new tail selectors compose with existing transitions; no shared-rule edits."
+    },
+    {
+      "change_id": "anim-8",
+      "decision": "approved",
+      "reason": "Reduced-motion + transform/opacity/filter-only hardening pass; will-change limited to 3 continuous layers."
+    },
+    {
+      "change_id": "prod-1",
+      "decision": "approved",
+      "reason": "Pure parseDue/stripDuePhrase helper after DEP_RE; no module state, reuses addDaysStr local-midnight convention."
+    },
+    {
+      "change_id": "prod-2",
+      "decision": "approved",
+      "reason": "Additive NL due input keeping native date picker as source of truth; resolves at Save to avoid cursor jumps."
+    },
+    {
+      "change_id": "prod-3",
+      "decision": "approved",
+      "reason": "parseDue/stripDuePhrase in saveItem/quickAddTask guarded by ISO regex so existing values are byte-identical."
+    },
+    {
+      "change_id": "prod-4",
+      "decision": "approved",
+      "reason": "New reschedule/add-with-date branches inserted before final return false; existing zero-mana commands untouched."
+    },
+    {
+      "change_id": "prod-5",
+      "decision": "approved",
+      "reason": "Backward-compatible deps layer (deps/parentId/DEP_RE) with defensive depsOf/isBlocked/blockerOf; no new SKEY."
+    },
+    {
+      "change_id": "prod-6",
+      "decision": "approved_with_edits",
+      "reason": "Approve the leading isBlocked tie-break only; precompute open-id Set in the factory and keep the 4-stage return contract intact (4 callers)."
+    },
+    {
+      "change_id": "prod-7",
+      "decision": "approved",
+      "reason": "Council blocked-count + unblocked 'next' + additive knightCounsel branch sharpen ordering without reflowing existing counsel."
+    },
+    {
+      "change_id": "prod-8",
+      "decision": "approved_with_edits",
+      "reason": "Approve first-move card; firstMoveHidden prefs key merged into the single 1232 edit with ai-3; insert as one self-contained div between hero and OVERDUE."
+    },
+    {
+      "change_id": "prod-9",
+      "decision": "approved",
+      "reason": "Focus annotates/explains blocked picks without filtering; preserves empty-board guard."
+    },
+    {
+      "change_id": "prod-10",
+      "decision": "approved_with_edits",
+      "reason": "Approve ITEMS |blocked marker + Rules bullets ONLY; do NOT touch action-schema lines 2277-2291; land after ai-1 (signature stable)."
+    },
+    {
+      "change_id": "prod-11",
+      "decision": "approved",
+      "reason": "aiResort/warSuggest payload gains blocked/blockedBy; response shapes unchanged, inherits Groq failover via callClaude."
+    },
+    {
+      "change_id": "prod-12",
+      "decision": "approved",
+      "reason": "Optional 'Blocked by' select persists via saveItem spread; lowest priority, inference already makes deps functional."
+    },
+    {
+      "change_id": "prod-13",
+      "decision": "approved_with_edits",
+      "reason": "Approve .bfm-firstmove/.bfm-blocked CSS but append in a single PRODUCTIVITY tail fence + matching darkCSS overrides; coordinate tail ordering."
+    },
+    {
+      "change_id": "usab-1",
+      "decision": "approved",
+      "reason": "Shared focus-trap/a11y hook adds only role/aria/ref attributes to the four modals; Escape already wired."
+    },
+    {
+      "change_id": "usab-2",
+      "decision": "approved",
+      "reason": "Keyboard support for confirmBox/clarify via additive handlers+refs; stopPropagation to avoid double-fire with global keydown."
+    },
+    {
+      "change_id": "usab-3",
+      "decision": "approved",
+      "reason": "Onboarding Cmd/Ctrl+Enter advance + autoFocus primaries; plain Enter preserved in textareas."
+    },
+    {
+      "change_id": "usab-4",
+      "decision": "approved",
+      "reason": "Actionable empty-state CTAs reuse existing handlers (newDraft/setBrainFront/assistRef); depends on usab-8 class."
+    },
+    {
+      "change_id": "usab-5",
+      "decision": "approved",
+      "reason": "Replacing window.alert with inline message removes a dead-end AND a jsdom harness hazard."
+    },
+    {
+      "change_id": "usab-6",
+      "decision": "approved_with_edits",
+      "reason": "Approve coarse-pointer 44px block but it MUST live in the single shared CSS tail fence in the assigned order (after design/anim/prod)."
+    },
+    {
+      "change_id": "usab-7",
+      "decision": "approved_with_edits",
+      "reason": "Approve loading/disabled clarity; the calendar bar disabled gate must match cal-2's final connect path (disabled when !gcalClientId)."
+    },
+    {
+      "change_id": "usab-8",
+      "decision": "approved",
+      "reason": ".bfm-emptycta + .bfm-sr-only are net-new append-only classes; do not duplicate existing focus-visible."
+    },
+    {
+      "change_id": "usab-9",
+      "decision": "approved",
+      "reason": "Calendar day-cell/chip aria-labels + making the header button the keyboard target; additive attributes only."
+    },
+    {
+      "change_id": "design-1",
+      "decision": "approved",
+      "reason": "Adding an unused :root token block at the CSS head cannot change rendering; it's the dependency root for the design system."
+    },
+    {
+      "change_id": "design-2",
+      "decision": "approved",
+      "reason": "Promoting parchment into THEMES with css:\"\" and adding the 12th wiz key is render-neutral; darkCSS is defined before THEMES so safe."
+    },
+    {
+      "change_id": "design-3",
+      "decision": "approved",
+      "reason": "Value-only AA contrast retune of the 3 dark P palettes composes with everything; no structure change."
+    },
+    {
+      "change_id": "design-4",
+      "decision": "approved",
+      "reason": "Re-theming static purple surfaces via --bfm-wiz in darkCSS; must NOT rewrite animator's spawn/levitate keyframes."
+    },
+    {
+      "change_id": "design-5",
+      "decision": "approved_with_edits",
+      "reason": "Approve wiring type-scale vars into the named anchor font-size lines only; var defaults must equal current px so parchment is byte-identical."
+    }
+  ],
+  "consolidated_spec": [
+    {
+      "order": 1,
+      "change_id": "bug-1",
+      "domain": "Bug Finder",
+      "file": "package.json",
+      "target": "devDependencies block",
+      "instruction": "Add devDependencies jsdom ^24 and esbuild ^0.21. Keep react/react-dom at ^18.3.1 (externalized in bundle). Do not change production deps. This block is shared with ship-3/ship-2; merge all package.json edits into one final file.",
+      "conflict_resolution": "package.json is shared by bug-1/bug-2/ship-2/ship-3/bug-8; merge into a single final package.json — bug owns scripts test/gate/bundle, ship owns tauri script + supabase/tauri deps."
+    },
+    {
+      "order": 2,
+      "change_id": "bug-2",
+      "domain": "Bug Finder",
+      "file": "package.json",
+      "target": "scripts block",
+      "instruction": "Add scripts: bundle (esbuild src/App.jsx --bundle --platform=node --format=cjs --jsx=automatic --external:react --external:react-dom --outfile=test/.app.cjs --loader:.js=jsx), test (npm run bundle && node test/harness.mjs), gate (npm run test && npm run build). Leave dev/build/preview untouched.",
+      "conflict_resolution": "Shared package.json — additive scripts; do not collide with ship-2 'tauri' script."
+    },
+    {
+      "order": 3,
+      "change_id": "bug-3",
+      "domain": "Bug Finder",
+      "file": "test/env.mjs",
+      "target": "new module setupEnv()",
+      "instruction": "Create jsdom env with stubs for matchMedia(matches:false + add/removeEventListener+add/removeListener), requestAnimationFrame/cancelAnimationFrame, navigator.mediaDevices.getUserMedia=>reject(DOMException), SpeechRecognition undefined, requestFullscreen/exitFullscreen, window.google undefined, window.scrollTo no-op, and global.fetch=>reject('network-disabled-in-test'). Export {window,document,dom,restore}.",
+      "conflict_resolution": "none — standalone test file."
+    },
+    {
+      "order": 4,
+      "change_id": "bug-4",
+      "domain": "Bug Finder",
+      "file": "test/storage.mjs",
+      "target": "new module makeStorage(seed?) + makeSync(opts?)",
+      "instruction": "Map-backed window.storage whose get THROWS on missing key (mirrors shim.js), set/delete/list; seed() prepopulates exact SKEY strings (bfm-fronts/items/chats/prefs). BFM_SYNC stub {getEmail()=>'' , signIn(email)=>resolve, signOut()=>resolve}. Must be byte-compatible with sync.js's get-throws contract.",
+      "conflict_resolution": "Coordinate contract with sync-1: real sync.js get() MUST also throw on missing keys."
+    },
+    {
+      "order": 5,
+      "change_id": "bug-5",
+      "domain": "Bug Finder",
+      "file": "test/gate.mjs",
+      "target": "new module installErrorGate + DOM helpers",
+      "instruction": "installErrorGate captures window.error + unhandledrejection + monkey-patched console.error into errors[]; assertClean() throws on any. Helpers q/qa/click(real MouseEvent bubbles)/type(input+change+Enter keydown)/flush/waitFor/assert.",
+      "conflict_resolution": "none — standalone test file."
+    },
+    {
+      "order": 6,
+      "change_id": "bug-6",
+      "domain": "Bug Finder",
+      "file": "test/harness.mjs",
+      "target": "new runner with scenarios A-G",
+      "instruction": "Fresh env+storage+sync+gate per scenario; require ./.app.cjs; createRoot mount. Scenarios: A boot/splash/onboarding-forge(catch path), B returning user main shell, C council/knight/march, D task CRUD, E subtasks, F settings CONNECTIONS, G theme switch + fxLevel Minimal. ADDED: in scenario B assert NO fetch to googleapis.com or anthropic.com fires on a clean returning-user boot (validates cal-4 timer removal). Each scenario ends with assertClean.",
+      "conflict_resolution": "Selectors key on class names/data attrs, not line numbers; coordinate if any specialist renames .bfm-onboard/.bfm-row/.bfm-cs-knight/.bfm-cs-march/.bfm-connrow/theme keys."
+    },
+    {
+      "order": 7,
+      "change_id": "bug-7",
+      "domain": "Bug Finder",
+      "file": "test/harness.mjs",
+      "target": "top-of-file comment block",
+      "instruction": "Add inline comment mapping each selector to its App.jsx line anchor. No standalone md file.",
+      "conflict_resolution": "none."
+    },
+    {
+      "order": 8,
+      "change_id": "bug-8",
+      "domain": "Bug Finder",
+      "file": "package.json",
+      "target": "gate script + vite.config.js (verify only)",
+      "instruction": "Ensure gate runs npm run test && npm run build; confirm vite build is offline-safe (fonts loaded at runtime). Capture a baseline green gate.",
+      "conflict_resolution": "Shared package.json — same file as bug-1/bug-2/ship deps."
+    },
+    {
+      "order": 9,
+      "change_id": "sync-1",
+      "domain": "Platform",
+      "file": "src/sync.js",
+      "target": "new module (replaces shim.js import)",
+      "instruction": "createClient(SB_URL,SB_KEY) with hardcoded URL/publishable key. window.storage reproduces shim semantics EXACTLY (get THROWS 'Key not found' on null, set sync-write then debounced upsert, delete, list(prefix)). Cloud upsert only with session, debounce ~800ms, only bfm-* keys. pull() on boot/focus/60s/Realtime; guarded one-time location.reload via window.__bfmReloaded when a bfm-* key changed post-boot. onAuthStateChange SIGNED_IN pushes all bfm-* then pull; SIGNED_OUT clears interval/channel. window.BFM_SYNC={getEmail()=>session?.user?.email||'' (sync), signIn(email)=>signInWithOtp, signOut()}. Everything in try/catch so import never throws.",
+      "conflict_resolution": "none for the file itself; BFM_SYNC shape is consumed at App 1306-1322 — keep getEmail sync, signIn(email), signOut() exact. Harness must NOT import sync.js."
+    },
+    {
+      "order": 10,
+      "change_id": "sync-2",
+      "domain": "Platform",
+      "file": "src/main.jsx",
+      "target": "line 1 import",
+      "instruction": "Change import './shim.js' to import './sync.js' so window.storage+BFM_SYNC exist before App module-eval. Leave React/createRoot lines untouched. Keep shim.js on disk.",
+      "conflict_resolution": "Harness requires App bundle directly and never loads main.jsx, so insulated."
+    },
+    {
+      "order": 11,
+      "change_id": "ship-3",
+      "domain": "Platform/Ship",
+      "file": "package.json",
+      "target": "dependencies",
+      "instruction": "Add @supabase/supabase-js (latest) to dependencies (required by sync.js). No vite.config change for the manual public/sw.js path.",
+      "conflict_resolution": "Shared package.json — merge with bug scripts/devDeps and ship-2 tauri additions."
+    },
+    {
+      "order": 12,
+      "change_id": "ship-1",
+      "domain": "Platform/Ship",
+      "file": "public/manifest.webmanifest, public/sw.js, public/icon-192.png, public/icon-512.png, index.html",
+      "target": "new public/ files + index.html head",
+      "instruction": "manifest (name 'Battle Front Manager', standalone, theme #2A2420, bg #EDE4D3, 192/512 icons). sw.js network-first for navigations+same-origin GET, BYPASS (network-only) api.groq.com/api.anthropic.com/*.supabase.co/accounts.google.com/googleapis.com; versioned cache. index.html: add manifest link, theme-color meta, apple-touch-icon, SW registration script wrapped in try/catch so it never throws. Implementer supplies real PNG icons (flagged binary step).",
+      "conflict_resolution": "index.html also lightly touched by no one else here; standalone otherwise."
+    },
+    {
+      "order": 13,
+      "change_id": "ship-2",
+      "domain": "Platform/Ship",
+      "file": "src-tauri/* , package.json",
+      "target": "new src-tauri scaffold + package.json tauri script/devDep",
+      "instruction": "Tauri v2: tauri.conf.json (window title 'Battle Front Manager', 1280x860, min 380x600, resizable; beforeBuild 'npm run build', frontendDist '../dist', devUrl localhost:5173). CSP MUST allow connect-src api.groq.com, api.anthropic.com, *.supabase.co incl wss, googleapis.com, accounts.google.com + GIS script-src. main.rs/Cargo.toml/build.rs v2 boilerplate. package.json: add @tauri-apps/cli devDep + 'tauri' script. Flag: Rust toolchain + native build is a user/local step.",
+      "conflict_resolution": "Shared package.json merge with bug + ship-3."
+    },
+    {
+      "order": 14,
+      "change_id": "ai-1",
+      "domain": "Platform/AI",
+      "file": "src/App.jsx",
+      "target": "AI layer 119-203",
+      "instruction": "Add `let ANTHROPIC_KEY=''` after 119 and `const setAnthropicKey=(k)=>{ANTHROPIC_KEY=(k||'').trim();}` after setGroqKey (163). Extract the raw Anthropic fetch into `async function callAnthropic(messages,system)` using the body from 180-202 but add auth headers when ANTHROPIC_KEY set (x-api-key, anthropic-version 2023-06-01, anthropic-dangerous-direct-browser-access true); make its error guard THROW (no internal failover). Rewrite callClaude as router: if groqKey&&!anthropicKey -> try callGroq (on throw fire onGroqEvent('fail') and rethrow); if neither -> onGroqEvent('nokey') + throw 'needs-a-brain' message; else try callAnthropic, on isQuotaMsg&&GROQ_KEY failover to callGroq with onGroqEvent('used'/'fail'), else onGroqEvent('nokey') on quota and rethrow. Signature stays (messages,system). Do not remove/alter callGroq.",
+      "conflict_resolution": "Must land BEFORE prod-10/prod-11 prompt edits (they call callClaude). Coordinates with prod on assistSystem ownership."
+    },
+    {
+      "order": 15,
+      "change_id": "ai-2",
+      "domain": "Platform/AI",
+      "file": "src/App.jsx",
+      "target": "parseJSON 214-218",
+      "instruction": "Wrap the JSON.parse in try/catch: keep fence-strip + first-{/last-} slice, then try parse else throw new Error('ai-parse: model returned non-JSON'). Signature unchanged.",
+      "conflict_resolution": "Adjacent to ai-1; same App.jsx serialized batch."
+    },
+    {
+      "order": 16,
+      "change_id": "cal-2",
+      "domain": "Platform/Calendar",
+      "file": "src/App.jsx",
+      "target": "gcalSync 2202-2240",
+      "instruction": "Drop the _retry param (signature becomes ({quiet=false}={})). Keep busy guard, setGcal busy, flashMood. If !GIS_CLIENT_ID: setGcal busy:false; if !quiet say('Add your Google OAuth Client ID in Settings → Connections…'); return. Else try const ev=await googleCalendarConnect(); setGcal({events:ev,syncedAt:Date.now(),busy:false,error:null}); if !quiet say count. catch: special-case e.message 'no-client-id'/'no-token' to soft say; else logBug+setGcal error+friendlyErr. Remove the 503/_retry retry block. Drop endTime/location remap (googleCalendarConnect returns {id,date,time,title,calendar}).",
+      "conflict_resolution": "Must land before cal-1 (removes callClaudeGcal). assistSystem gcalCtx reads e.date/e.time/e.title — unchanged."
+    },
+    {
+      "order": 17,
+      "change_id": "cal-3",
+      "domain": "Platform/Calendar",
+      "file": "src/App.jsx",
+      "target": "gcalPush 2241-2258",
+      "instruction": "Keep the no-due guard. Remove callClaudeGcal write, celebrate fx, gcalId mutation, trailing gcalSync. Replace with graceful say(\"'<title>' stays on the war map — Google Calendar is read-only here, so I can't inscribe it back.\") and return. Keep function defined/callable (applyActions@2375 awaits it).",
+      "conflict_resolution": "Must land before cal-1."
+    },
+    {
+      "order": 18,
+      "change_id": "cal-4",
+      "domain": "Platform/Calendar",
+      "file": "src/App.jsx",
+      "target": "gcal cache effect 1355-1368",
+      "instruction": "Keep load (loadKey SKEY.gcal) + the separate save effect. REMOVE the line-1362 setTimeout gcalSync 2500. GATE the 30-min interval (1363) and the visibilitychange handler (1358) so they only call gcalSync when a Client ID is set — read prefsRef.current.gcalClientId (effect has [] deps). Keep clearInterval + removeEventListener cleanup.",
+      "conflict_resolution": "Depends on cal-2 (gcalSync rewrite). Validated by bug-6 scenario B no-fetch assertion."
+    },
+    {
+      "order": 19,
+      "change_id": "cal-1",
+      "domain": "Platform/Calendar",
+      "file": "src/App.jsx",
+      "target": "lines 204-213",
+      "instruction": "Delete const GCAL_MCP (204) and async function callClaudeGcal (205-213). Grep for callClaudeGcal/GCAL_MCP/calendarmcp to confirm zero remaining references after cal-2/cal-3.",
+      "conflict_resolution": "MUST land after cal-2 and cal-3 (its only two callers)."
+    },
+    {
+      "order": 20,
+      "change_id": "mic-1",
+      "domain": "Platform/Mic",
+      "file": "src/App.jsx",
+      "target": "toggleVoice 2470-2489",
+      "instruction": "Replace the voiceDenied artifact-sandbox branch (2474), the getUserMedia .catch copy (2478), and the rec.onerror not-allowed copy with neutral 'Microphone permission denied — check your browser site settings.' (7000ms). Keep voiceDenied.current=true, logBug, SpeechRecognition detection, rec lifecycle, and the 'I heard nothing' branch.",
+      "conflict_resolution": "Independent App.jsx region."
+    },
+    {
+      "order": 21,
+      "change_id": "prod-1",
+      "domain": "Productivity",
+      "file": "src/App.jsx",
+      "target": "after DEP_RE (line 38)",
+      "instruction": "Add pure const parseDue(raw,base=todayStr())=>ISO|null and const stripDuePhrase(text)=>{text,due}. Match today/eod/tonight, tomorrow/tmrw, next week/month, weekday names+3-letter abbrevs (next strictly-after, 'next X' adds +7), 'in N days'/'Nd', ISO passthrough. Build dates via the [y,m,d] split pattern (no TZ drift). No module state.",
+      "conflict_resolution": "Place immediately after DEP_RE to avoid collision with other helper additions."
+    },
+    {
+      "order": 22,
+      "change_id": "prod-5",
+      "domain": "Productivity",
+      "file": "src/App.jsx",
+      "target": "near smartCmpStatic (1767)",
+      "instruction": "Add depsOf(it)/isBlocked(it)/blockerOf(it) operating on itemsRef.current, sourcing deps in order: item.deps[] -> item.parentId -> DEP_RE notes heuristic (fuzzy-link open task whose title appears in notes). Defensive (never throw on missing items/empty data). No new SKEY.",
+      "conflict_resolution": "Foundation for prod-6/7/8/9/10/11/12/13."
+    },
+    {
+      "order": 23,
+      "change_id": "prod-6",
+      "domain": "Productivity",
+      "file": "src/App.jsx",
+      "target": "smartCmpStatic 1767-1775",
+      "instruction": "Add a LEADING isBlocked tie-break only: if isBlocked(a)!==isBlocked(b) the unblocked ranks first; keep the existing bucket/priority/due/createdAt stages exactly. Precompute the open-id Set inside the factory closure (not per comparison) for O(n log n). Do not change the return contract (4 callers: sortItems/focusCandidates/recoveryPicks/ambient).",
+      "conflict_resolution": "Highest-leverage shared comparator — no other specialist edits smartCmpStatic."
+    },
+    {
+      "order": 24,
+      "change_id": "prod-3",
+      "domain": "Productivity",
+      "file": "src/App.jsx",
+      "target": "saveItem(1946)/newDraft(1958)/quickAddTask(1962)",
+      "instruction": "In saveItem normalize a non-ISO d.due via parseDue, guarded by /^\\d{4}-\\d{2}-\\d{2}$/. In quickAddTask run stripDuePhrase(title) and pass resolved due via extra.due. Keep due:null default so no-deadline tasks are byte-identical.",
+      "conflict_resolution": "Depends on prod-1."
+    },
+    {
+      "order": 25,
+      "change_id": "prod-2",
+      "domain": "Productivity",
+      "file": "src/App.jsx",
+      "target": "ItemModal 815-890",
+      "instruction": "Add an additive NL text input (placeholder 'e.g. fri, tomorrow, next week') next to the native date input (869); on blur/Enter call parseDue and set('due',parsed). In title onKeyDown/onChange run stripDuePhrase but resolve at Save (do not mutate title mid-typing). Keep native date picker as source of truth.",
+      "conflict_resolution": "Depends on prod-1. usab-1 also touches ItemModal (only adds role/aria/ref) — order prod-2 then usab-1 attaches the modal a11y wrapper afterward."
+    },
+    {
+      "order": 26,
+      "change_id": "prod-12",
+      "domain": "Productivity",
+      "file": "src/App.jsx",
+      "target": "ItemModal notes/subtasks 829-879",
+      "instruction": "Optional 'Blocked by' select listing other open tasks on the same front that sets d.deps=[id]; persists via saveItem {...i,...d} spread. Lowest priority; keep DEP_RE inference as primary.",
+      "conflict_resolution": "Same ItemModal region as prod-2/usab-1 — apply prod-2, prod-12, then usab-1 wrapper."
+    },
+    {
+      "order": 27,
+      "change_id": "prod-4",
+      "domain": "Productivity",
+      "file": "src/App.jsx",
+      "target": "tryLocalCommand 2415-2437",
+      "instruction": "Insert two branches BEFORE the final return false: (a) reschedule ('move/reschedule/due <when> <task>', '<task> by fri') -> parseDue + fuzzyTask + existing reschedule path + confirm say; (b) add-with-date ('add/new task <title> <when>') -> stripDuePhrase + quickAddTask(activeFront||first front, cleanTitle,{due}). Only return true when a task resolves/creates; else fall through. Do not alter any existing branch.",
+      "conflict_resolution": "Depends on prod-1; preserves zero-mana command guarantee verified by bug-6."
+    },
+    {
+      "order": 28,
+      "change_id": "prod-7",
+      "domain": "Productivity",
+      "file": "src/App.jsx",
+      "target": "CouncilScene 441-491 + knightCounsel 58-73",
+      "instruction": "Add blocked count to stats; make 'next' prefer first UNBLOCKED open task (fallback first blocker). Nudge score by -(blocked*1). Pass st.blocked + blocker title into knightCounsel and add ONE additive branch near roadblock logic: if top item blocked say 'Hold — \"X\" waits on \"Y\". Clear the blocker first.' Keep all existing counsel branches/order intact.",
+      "conflict_resolution": "anim-3 touches the knight pose-array (280/282) and anim-4 inserts CouncilScene sibling divs (after .bfm-cs-wall) — prod-7 edits stats/counsel logic (441-491/58-73), animator edits render markup; non-overlapping but both in CouncilScene, so serialize prod-7 before anim-4."
+    },
+    {
+      "change_id": "prod-11",
+      "order": 29,
+      "domain": "Productivity",
+      "file": "src/App.jsx",
+      "target": "aiResort 1975-1978 + warSuggest 2112-2114",
+      "instruction": "Add blocked boolean + blockedBy title per task to the aiResort payload and the rule 'A blocked task must rank AFTER the task it depends on'; add front blocked tasks to warSuggest context. Keep response shapes {order,why} and {ideas} identical. Calls inherit Groq failover via callClaude.",
+      "conflict_resolution": "Depends on prod-5 and on ai-1 landing first (callClaude signature stable)."
+    },
+    {
+      "order": 30,
+      "change_id": "prod-10",
+      "domain": "Productivity",
+      "file": "src/App.jsx",
+      "target": "assistSystem 2261-2308",
+      "instruction": "Edit ONLY: (1) ITEMS line 2272 append '|blocked' when isBlocked(i); (2) add Rules bullet on DEPENDENCIES (recommend blocker first, never start a blocked task before prerequisite); (3) add Rules bullet on DATE LANGUAGE (resolve fri/next week/tomorrow/eod/in N days to YYYY-MM-DD); (4) tighten existing first-move guidance to name exactly ONE first move. Do NOT touch action-schema lines 2277-2291. Do not reflow the whole string.",
+      "conflict_resolution": "Productivity OWNS assistSystem. Platform made no edits here (cal-2/cal-3 only change how gcalCtx is populated). Must land after ai-1 (router) and after prod-5 (isBlocked)."
+    },
+    {
+      "order": 31,
+      "change_id": "prod-8",
+      "domain": "Productivity",
+      "file": "src/App.jsx",
+      "target": "CommandView 2576-2607 + prefs literal 1232",
+      "instruction": "Render one self-contained <div className='bfm-card bfm-firstmove'> between bfm-hero (2590) and the OVERDUE card (2591): firstMove=[...openTasks].sort(smartCmpStatic(t))[0]; show eyebrow, title, front dot, P-level, due/est meta, a WHY line (overdue/unblocks/P1/top-of-order), 'Start focus' -> pickFocusTarget(firstMove.id), and dismiss. Only when openTasks>0 and prefs.firstMoveHidden !== today. THE prefs key firstMoveHidden is added in the SINGLE shared prefs edit (see app-jsx prefs note) — do not edit 1232 separately.",
+      "conflict_resolution": "Depends on prod-5/prod-6. The prefs literal at 1232 is edited ONCE combining ai-3's anthropicKey:'' and prod-8's firstMoveHidden:null — that single edit is owned by whichever App.jsx change applies first among ai-3/prod-8 per the serialized order (ai-3 at order 32 applies both keys)."
+    },
+    {
+      "order": 32,
+      "change_id": "ai-3",
+      "domain": "Platform/AI",
+      "file": "src/App.jsx",
+      "target": "prefs literal 1232 + groq effect 1327 + SettingsModal Groq row 1041-1048",
+      "instruction": "SINGLE merged prefs edit: add BOTH anthropicKey:'' AND firstMoveHidden:null to the 1232 object literal (this is the one-and-only edit to that literal). After 1327 add useEffect(()=>{setAnthropicKey(prefs.anthropicKey);},[prefs.anthropicKey]). In SettingsModal CONNECTIONS clone the Groq bfm-connrow block: label '⚡ Anthropic key (optional)', sub copy, type=password bound to prefs.anthropicKey via onBlur setPrefs trim. Reuse existing CSS classes only.",
+      "conflict_resolution": "Owns the single prefs-literal edit for both ai-3 and prod-8. Must run after prod-8 in narrative but since both write 1232, ai-3 performs the merged literal edit; prod-8 only reads prefs.firstMoveHidden."
+    },
+    {
+      "order": 33,
+      "change_id": "usab-5",
+      "domain": "Usability",
+      "file": "src/App.jsx",
+      "target": "FrontsModal remove() 907-910 + row render 927-936",
+      "instruction": "Replace window.alert with local [warn,setWarn] state: on blocked remove setWarn(id)+setTimeout clear 3000; render inline note (bfm-connsub, color SIGNAL) under that row when warn===id. Keep deletion path unchanged.",
+      "conflict_resolution": "Removes a jsdom harness hazard (no alert). Independent region."
+    },
+    {
+      "order": 34,
+      "change_id": "usab-1",
+      "domain": "Usability",
+      "file": "src/App.jsx",
+      "target": "new useModalA11y hook + 4 modals",
+      "instruction": "Add useModalA11y(onClose): store activeElement, focus first focusable on mount, trap Tab/Shift+Tab within modal root, restore focus on unmount; returns modalRef. Attach ref + role='dialog' aria-modal='true' aria-labelledby (id on .bfm-modalhead) to ItemModal/FrontsModal/SettingsModal/Bugs. Do NOT change className/style or backdrop stopPropagation.",
+      "conflict_resolution": "Apply AFTER prod-2/prod-12 (ItemModal content) so the wrapper composes; attributes-only so safe."
+    },
+    {
+      "order": 35,
+      "change_id": "usab-2",
+      "domain": "Usability",
+      "file": "src/App.jsx",
+      "target": "AssistPanels 2528-2548",
+      "instruction": "confirmBox: wrap with onKeyDown Enter->Do it, Escape->Cancel; autofocus Cancel. clarify: autofocus first chip, Arrow Left/Right move focus, Enter selects, Escape cancels. Keep existing onClick handlers; call e.stopPropagation() so global keydown doesn't double-fire.",
+      "conflict_resolution": "Independent region."
+    },
+    {
+      "order": 36,
+      "change_id": "usab-3",
+      "domain": "Usability",
+      "file": "src/App.jsx",
+      "target": "Onboarding 336-435",
+      "instruction": "Textarea steps: onKeyDown Cmd/Ctrl+Enter -> next() (do NOT hijack plain Enter); show '⌘↵ to continue' hint. Groq/calendar inputs: Enter -> next(). autoFocus the welcome 'Begin' and forge 'Forge' buttons. Dots aria-hidden; card role='group' aria-label='Onboarding'. Keep disabled logic.",
+      "conflict_resolution": "Independent region."
+    },
+    {
+      "order": 37,
+      "change_id": "usab-9",
+      "domain": "Usability",
+      "file": "src/App.jsx",
+      "target": "CalendarView 1210-1218 + WeekView 1156-1169",
+      "instruction": "Add aria-label to CalendarView day buttons (date + item count). Make the WeekView day header button the primary keyboard target with aria-label; make chips non-interactive (rely on header button) to reduce risk. Visuals identical.",
+      "conflict_resolution": "usab-7 also touches WeekView/CalendarView gcalbar copy — non-overlapping lines; apply usab-9 then usab-7."
+    },
+    {
+      "order": 38,
+      "change_id": "usab-7",
+      "domain": "Usability",
+      "file": "src/App.jsx",
+      "target": "war suggest 2824/2834 + WeekView 1137 + CalendarView 1192 + Brainstorm 1116",
+      "instruction": "War: show 'No moves came back…' when warIdeas for this front returned empty and not busy. Calendar bars: when !prefs.gcalClientId render inline 'Add a Google Client ID in Settings to connect' and disabled={gcal?.busy || !clientId}; pass calClientId from main render (prefs.gcalClientId). Brainstorm: add '↻ Retry' re-sending last user message.",
+      "conflict_resolution": "The disabled gate MUST match cal-2's connect path (disabled when no clientId). Reads prefs.gcalClientId defensively."
+    },
+    {
+      "order": 39,
+      "change_id": "anim-2",
+      "domain": "Animator",
+      "file": "src/App.jsx",
+      "target": "Wizard SVG 592-682",
+      "instruction": "Add additive <circle className='wiz-charge'> after the orb (628) and <circle className='wiz-castwave'> after the fire group (~659), both default opacity:0 (CSS in the v26 tail block). No JS change; relies on existing flashMood('cast'/'think') mood class toggles.",
+      "conflict_resolution": "Unique class names; SVG render path shared but additive. CSS lives in anim-1 tail block (order 47)."
+    },
+    {
+      "order": 40,
+      "change_id": "anim-3",
+      "domain": "Animator",
+      "file": "src/App.jsx",
+      "target": "KnightSprite 243-271 + pose array 280/282",
+      "instruction": "Add additive <g className='kbanner'> pennant (default opacity:0 via CSS). Add 'wave' to the pick([...]) pose array (280) and to the act-condition (282) if it drives the wrapper class. CSS for .knight.wave .kbanner in the v26 tail block.",
+      "conflict_resolution": "prod-7 edits CouncilScene stats/counsel (different lines); apply prod-7 first, then anim-3 pose-array touch."
+    },
+    {
+      "order": 41,
+      "change_id": "anim-4",
+      "domain": "Animator",
+      "file": "src/App.jsx",
+      "target": "CouncilScene JSX 514-526",
+      "instruction": "Insert two additive siblings after .bfm-cs-wall, before .bfm-cs-vault: <div className='bfm-cs-haze'/> and <div className='bfm-cs-floorglow'/>, pointer-events:none, z below .bfm-cs-main. CSS (drift/breathe, min-width:700px guard) in the v26 tail block. Do not modify existing brazier/torch/dust/banner rules.",
+      "conflict_resolution": "Apply AFTER prod-7 (same CouncilScene component). Clearly-commented additive divs."
+    },
+    {
+      "order": 42,
+      "change_id": "anim-7",
+      "domain": "Animator",
+      "file": "src/App.jsx",
+      "target": "v26 tail CSS block",
+      "instruction": "Add net-new/more-specific selectors: .bfm-row:hover translateX(2px); .bfm-btn:hover/.bfm-ghost:hover translateY(-1px)+stronger shadow; .bfm-chk:active scale(.92). transform/opacity only. No edits to shared rules.",
+      "conflict_resolution": "Lives in the v26 tail block (CSS ordering below)."
+    },
+    {
+      "order": 43,
+      "change_id": "anim-8",
+      "domain": "Animator",
+      "file": "src/App.jsx",
+      "target": "v26 tail block audit",
+      "instruction": "Verify all new animated props are transform/opacity/filter only; will-change:transform ONLY on .bfm-cs-haze/.bfm-cs-floorglow/.wiz-charge; every resting state visible; wrap CPU-heavy infinite anims in @media(min-width:700px). Comment that fxLevel 'Minimal' still shows ambient CSS idle (OS prefers-reduced-motion is the only CSS gate).",
+      "conflict_resolution": "Final animator pass over the v26 block."
+    },
+    {
+      "order": 44,
+      "change_id": "design-2",
+      "domain": "Design",
+      "file": "src/App.jsx",
+      "target": "THEMES 3909-3914",
+      "instruction": "Add a parchment entry to THEMES whose P values equal the current light palette AND keep parchment.css=''. Add a 12th key wiz to ALL FOUR P objects (parchment #5B3FA8; midnight #9B86E0; ember #B98AE0; arcane #B79BF0). Parchment render path unchanged.",
+      "conflict_resolution": "darkCSS is defined before THEMES (verified) so safe. Owns THEMES shape."
+    },
+    {
+      "order": 45,
+      "change_id": "design-3",
+      "domain": "Design",
+      "file": "src/App.jsx",
+      "target": "THEMES midnight/ember/arcane 3911-3913",
+      "instruction": "Value-only AA retune: lighten faint (midnight #8493A3, ember #A38A74, arcane #998CBE); bump arcane accent to #A87CF0. Document chosen contrast ratios in a comment. No structure change.",
+      "conflict_resolution": "Composes with design-2; same THEMES object — apply design-2 then design-3."
+    },
+    {
+      "order": 46,
+      "change_id": "design-1",
+      "domain": "Design",
+      "file": "src/App.jsx",
+      "target": "CSS head after @import (3110), before .bfm (3112)",
+      "instruction": "Prepend a :root{} (and .bfm{} mirror) token block: semantic color tokens referencing existing JS consts via interpolation so parchment defaults are byte-identical (--bfm-accent=SIGNAL, --bfm-wiz=#5B3FA8, etc.), type scale (--bfm-fs-xs..2xl + font vars anchored at 15px base), spacing (--bfm-sp-1..6, 4px base), radius/shadow tokens. Define only; do not yet rewrite consumers. Add a documenting comment.",
+      "conflict_resolution": "FIRST edit inside the CSS template literal. All other CSS additions (anim/prod/usab) append at the TAIL; design-1 prepends at the head — no overlap."
+    },
+    {
+      "order": 47,
+      "change_id": "design-4",
+      "domain": "Design",
+      "file": "src/App.jsx",
+      "target": "darkCSS body 3838-3908",
+      "instruction": "Append rules mapping static purple surfaces onto ${P.wiz}/${P.accent} (e.g. .bfm-creaturebubble border, dock focus ring, msg.ai links). Do NOT rewrite the spawn/levitate keyframe rgba(91,63,168,…) (animator territory). Parchment unchanged.",
+      "conflict_resolution": "darkCSS is appended-to; animator only adds to the v26 tail block, so no keyframe overlap."
+    },
+    {
+      "order": 48,
+      "change_id": "design-5",
+      "domain": "Design",
+      "file": "src/App.jsx",
+      "target": "font-size lines of .bfm/.bfm-title/.bfm-herotitle/.bfm-eyebrow/.bfm-statn/.bfm-rowtitle",
+      "instruction": "Replace ONLY these named anchor font-size px values with the design-1 type-scale vars (defaults equal current px so render is byte-identical at textScale 1). Leave zoom:prefs.textScale intact. Skip any rule under active edit by others.",
+      "conflict_resolution": "Touches a handful of existing base rules; none are in the v26 tail block or the head :root — isolated lines."
+    },
+    {
+      "order": 49,
+      "change_id": "anim-1",
+      "domain": "Animator",
+      "file": "src/App.jsx",
+      "target": "CSS tail: after .bfm-pad (~3648), before darkCSS (3838)",
+      "instruction": "Insert the comment-delimited /* v26 anim layer (designer) */ section hosting ALL new keyframes (v26- prefixed) and .wiz-*/.knight-*/.bfm-cs-haze/.bfm-cs-floorglow/.bfm-victory ring + hover rules from anim-2/3/4/6/7/8. This is the animator's contiguous CSS region.",
+      "conflict_resolution": "CSS TAIL ORDERING (all append between .bfm-pad and darkCSS, in THIS order): (1) anim-1 v26 block, (2) prod-13 /* PRODUCTIVITY */ fence, (3) usab-8 + usab-6 /* USABILITY */ fence. Each specialist appends only inside its own fence; no one edits another's fence."
+    },
+    {
+      "order": 50,
+      "change_id": "anim-5",
+      "domain": "Animator",
+      "file": "src/App.jsx",
+      "target": ".bfm-viewwrap rule line 3332",
+      "instruction": "Change ONLY the animation property of .bfm-viewwrap to 'v26-viewin .42s cubic-bezier(.2,.7,.3,1)' and define v26-viewin in the anim-1 tail block (translateY+slight scale+blur 3px, ends at opacity:1/identity). No JS change.",
+      "conflict_resolution": "One of two existing-rule edits by animator; flagged to Design — design-5 does not touch .bfm-viewwrap, so no conflict."
+    },
+    {
+      "order": 51,
+      "change_id": "anim-6",
+      "domain": "Animator",
+      "file": "src/App.jsx",
+      "target": ".bfm-victory b (3500) + new pseudo in anim-1 block",
+      "instruction": "Add v26-vring + v26-vchk keyframes in the anim-1 block; apply a .bfm-victory b::before ring and override the .bfm-victory b animation-name only. Do NOT edit the shared rowburn keyframe (referenced by focus/war/recovery). Gated by reduced-motion + existing victoryBurst reduced early-return.",
+      "conflict_resolution": "Second existing-rule edit by animator (animation-name on .bfm-victory b); isolated from design/usab/prod."
+    },
+    {
+      "order": 52,
+      "change_id": "prod-9",
+      "domain": "Productivity",
+      "file": "src/App.jsx",
+      "target": "focusCandidates 1990 + focus pick 2919 + pickFocusTarget 2002",
+      "instruction": "Annotate candidates with blocked/blockerTitle (do not filter; ranked last via prod-6). In pick UI add muted 'waits on \"<blocker>\"' note. In pickFocusTarget keep allowing blocked picks but say 'This one waits on \"<blocker>\" — sure you want it first?'. Preserve empty-board guard.",
+      "conflict_resolution": "Depends on prod-5/prod-6. CSS for the blocked note comes from prod-13 fence."
+    },
+    {
+      "order": 53,
+      "change_id": "prod-13",
+      "domain": "Productivity",
+      "file": "src/App.jsx",
+      "target": "CSS /* PRODUCTIVITY */ fence (tail) + darkCSS overrides",
+      "instruction": "Append .bfm-firstmove (accent left border via SIGNAL/var(--bfm-accent), stronger shadow, flex), .bfm-firstmove-why (muted), .bfm-blocked/.bfm-blockernote inside the PRODUCTIVITY fence (after anim-1's v26 block). Add matching darkCSS overrides near the existing .bfm-card dark rule for all 4 themes. transform/opacity only.",
+      "conflict_resolution": "Append inside the PRODUCTIVITY fence (2nd in tail order, after anim-1). darkCSS additions go after design-4's additions."
+    },
+    {
+      "order": 54,
+      "change_id": "usab-8",
+      "domain": "Usability",
+      "file": "src/App.jsx",
+      "target": "CSS /* USABILITY */ fence (tail)",
+      "instruction": "Append .bfm-emptycta (flex/gap/wrap) and .bfm-sr-only visually-hidden utility inside the USABILITY fence. Do not duplicate existing focus-visible. Theme-safe (reuse .bfm-btn/.bfm-ghost).",
+      "conflict_resolution": "3rd in tail order (after anim-1 v26 block and prod-13 fence)."
+    },
+    {
+      "order": 55,
+      "change_id": "usab-6",
+      "domain": "Usability",
+      "file": "src/App.jsx",
+      "target": "CSS /* USABILITY */ fence (tail, coarse-pointer block)",
+      "instruction": "Append @media(pointer:coarse) bumping .bfm-snz/.bfm-optchip(.war)/.bfm-mic/.bfm-ghost/.bfm-chk/.bfm-subcheck/.bfm-creaturepick/.bfm-swatch to min 44px (inline-flex centered) and .bfm-snz opacity:1 !important; .bfm-weekchip/.bfm-grow min 40px. Append-only; do not edit existing selectors.",
+      "conflict_resolution": "Same USABILITY fence as usab-8; apply usab-8 then usab-6. Comes after design-5 anchor font edits (different lines)."
+    },
+    {
+      "order": 56,
+      "change_id": "usab-4",
+      "domain": "Usability",
+      "file": "src/App.jsx",
+      "target": "empty-state usages 2600/2605/2657/2684/3036",
+      "instruction": "Convert dead empties to actionable: CommandView '+ Add a task' (newDraft) + '⚡ Ask the wizard' (focus assistRef); FrontsView '+ Add' (newDraft{frontId}) + '⚡ Brainstorm' (setBrainFront); PriorityView '+ New task'; day panel body '+ Add here' (newDraft{due:dayPanel}). Wrap CTAs in <div className='bfm-emptycta'>. Reuse existing handlers only.",
+      "conflict_resolution": "Depends on usab-8 class. prod-8 inserts the first-move card above the CommandView OVERDUE card — different lines; apply prod-8 then usab-4."
+    },
+    {
+      "order": 57,
+      "change_id": "ai-2-verify",
+      "domain": "Integration",
+      "file": "src/App.jsx",
+      "target": "full file",
+      "instruction": "After all App.jsx edits, run the gate (npm run gate). Confirm zero console errors, boot past splash, no calendar/anthropic fetch on returning-user boot, and that the CSS template literal still parses (no stray backtick/${} from the head :root block or any tail fence).",
+      "conflict_resolution": "Final integration verification gate; not a code change — a checkpoint."
+    }
+  ],
+  "app_jsx_edit_order": [
+    "ai-1",
+    "ai-2",
+    "cal-2",
+    "cal-3",
+    "cal-4",
+    "cal-1",
+    "mic-1",
+    "prod-1",
+    "prod-5",
+    "prod-6",
+    "prod-3",
+    "prod-2",
+    "prod-12",
+    "prod-4",
+    "prod-7",
+    "prod-11",
+    "prod-10",
+    "prod-8",
+    "ai-3",
+    "usab-5",
+    "usab-1",
+    "usab-2",
+    "usab-3",
+    "usab-9",
+    "usab-7",
+    "anim-2",
+    "anim-3",
+    "anim-4",
+    "anim-7",
+    "anim-8",
+    "design-2",
+    "design-3",
+    "design-1",
+    "design-4",
+    "design-5",
+    "anim-1",
+    "anim-5",
+    "anim-6",
+    "prod-9",
+    "prod-13",
+    "usab-8",
+    "usab-6",
+    "usab-4"
+  ],
+  "parallel_safe_files": [
+    "src/sync.js",
+    "src/main.jsx",
+    "public/manifest.webmanifest",
+    "public/sw.js",
+    "public/icon-192.png",
+    "public/icon-512.png",
+    "index.html",
+    "src-tauri/tauri.conf.json",
+    "src-tauri/Cargo.toml",
+    "src-tauri/src/main.rs",
+    "src-tauri/build.rs",
+    "src-tauri/icons/",
+    "package.json",
+    "test/env.mjs",
+    "test/storage.mjs",
+    "test/gate.mjs",
+    "test/harness.mjs"
+  ],
+  "integration_notes": "SEQUENCING: (1) Test harness (bug-1..bug-8) lands FIRST and is fully parallel-safe (new test/ files + package.json scripts) — it gates everything. (2) Platform foundation next: sync.js + main.jsx swap + supabase dep + PWA + Tauri are all standalone files, safe in parallel with the harness. (3) Then the single App.jsx serial chain (see app_jsx_edit_order). (4) Quality (design/anim/usab CSS) last in the chain.\\n\\nSINGLE-FILE DISCIPLINE: src/App.jsx is edited by ai-*, cal-*, mic-1, prod-*, usab-*, anim-*, design-* and CANNOT be parallelized. app_jsx_edit_order is the authoritative serialization.\\n\\nFOUR HOTSPOTS RESOLVED:\\n1) callClaude/AI layer (179-218): ai-1 (router) + ai-2 (parseJSON) land FIRST so every downstream caller (prod-10/prod-11, Brainstorm, prioritize, generateFromOrientation) keeps the identical (messages,system) signature. Router default = Groq when groqKey&&!anthropicKey, satisfying 'Groq by default' without a wasted Claude call.\\n2) prefs literal (1232): edited EXACTLY ONCE. ai-3 performs the merged edit adding BOTH anthropicKey:'' (ai-3) AND firstMoveHidden:null (prod-8). prod-8 only READS prefs.firstMoveHidden; it must NOT edit 1232.\\n3) assistSystem (2261-2308): Productivity OWNS it (prod-10). Platform makes NO edits here — cal-2/cal-3 only change how gcalCtx data is produced, not the prompt text. prod-10 touches only the ITEMS line + Rules bullets, never the action-schema lines 2277-2291.\\n4) CSS template literal (3109-3908): HEAD is owned by design-1 (:root block prepended after @import). TAIL (between .bfm-pad ~3648 and darkCSS 3838) is fenced in strict order: [anim-1 v26 block] -> [prod-13 PRODUCTIVITY fence] -> [usab-8 then usab-6 USABILITY fence]. No specialist edits another's fence. The ONLY existing-rule CSS edits are anim-5 (.bfm-viewwrap animation property, 3332) and anim-6 (.bfm-victory b animation-name, 3500) by the animator, plus design-5's six named font-size lines and design-2/3/4's THEMES+darkCSS — all on disjoint lines.\\n\\nCROSS-DOMAIN: gcalSync signature loses _retry (cal-2) but keeps {quiet} — all callers (1358/1362-removed/1363/2253/2402/2426) still resolve. cal-1 (delete MCP) MUST come after cal-2/cal-3. usab-7's calendar disabled gate must mirror cal-2's no-client-id path. CouncilScene is touched by prod-7 (logic) then anim-4 (markup) then anim-3 (pose array) — serialized. ItemModal is touched by prod-2/prod-12 (content) then usab-1 (a11y wrapper attributes) — serialized.\\n\\nHARNESS COUPLING: the harness must NOT import sync.js (it injects its own throw-on-missing window.storage); sync.js's get() MUST stay byte-compatible (throw on missing) so loadKey keeps swallowing it. Any NEW browser API a specialist introduces requires a matching stub in test/env.mjs or the gate fails (correct behavior).\\n\\nBINARY/TOOLING USER STEPS (read-only planner cannot do these): supply real PNG icons for PWA + run `npm run tauri icon`; `npm install` (no node_modules yet); install Rust toolchain for `npm run tauri build`; GitHub->Vercel auth.",
+  "cut_or_deferred": [
+    "sync-3 (sync status indicator): REJECTED/DEFERRED — touches the shared CSS template collision zone and the top-bar render for marginal value; risks the zero-console-errors boot gate and adds scope. The existing 'saving' indicator + SettingsModal synced state already cover the need. Revisit post-finalization as a pure existing-class (.bfm-conndot) addition if desired.",
+    "ship-2 native Tauri build: scaffold APPROVED but the actual `tauri build` producing a native installer is DEFERRED to a user/local step (requires Rust toolchain the planner cannot install). Config is schema-validated only in the gate.",
+    "ship-1 binary icons: SW/manifest/index.html APPROVED; the real 192/512 PNG (and Tauri .ico/.icns) generation is DEFERRED to the implementer (cannot create binaries in read-only mode).",
+    "prod-12 (explicit 'Blocked by' deps select): kept but flagged LOWEST priority — DEP_RE inference + agent paths already make deps functional; cut first if App.jsx serial chain runs long.",
+    "vite-plugin-pwa: NOT adopted — manual public/sw.js keeps the dependency surface minimal and the network-first/cross-origin-bypass rules explicit; revisit only if manual SW proves insufficient."
+  ]
+}
