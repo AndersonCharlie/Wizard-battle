@@ -989,7 +989,7 @@ function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDel
       <div className="bfm-rowmeta">
         {onDelete && <button className="bfm-snz" title="Delete (undoable)" onClick={() => onDelete(it.id)}>{"\u{1F5D1}"}</button>}
         {onGcal && it.type === "event" && it.due && (it.gcalId
-          ? <span className="bfm-est" style={{ color: "#4285F4", fontWeight: 700 }} title="On Google Calendar">G✓</span>
+          ? <span className="bfm-est bfm-syncok" style={{ color: "#4285F4", fontWeight: 700 }} title="On Google Calendar">G✓</span>
           : <button className="bfm-snz" style={{ opacity: 1, color: "#4285F4", borderColor: "#B8CFF5" }} title="Push to Google Calendar" onClick={() => onGcal(it)}>→G</button>)}
         {it.status === "open" && <button className="bfm-snz" title="Push 1 day" onClick={() => onSnooze(it.id)}>+1d</button>}
         {it.estMin ? <span className="bfm-est">~{fmtMin(it.estMin)}</span> : null}
@@ -5495,6 +5495,14 @@ const CSS = `
 /* (14) Cauldron tier label — keyed remount on level-up pops the new tier text. */
 .bfm-cauldlbl { display: inline-block; animation: v26-tier-up var(--bfm-dur-beat, .4s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)) both; }
 @keyframes v26-tier-up { 0% { opacity: 0; transform: scale(.85); } 55% { opacity: 1; transform: scale(1.15); } 100% { opacity: 1; transform: scale(1); } }
+/* (11) Gcal sync-confirm — the G✓ badge mounts when the push succeeds and pops
+   with a brief green glow. Rests at scale 1, no shadow. */
+.bfm-syncok { display: inline-block; transform-origin: center; animation: v26-sync-confirm var(--bfm-dur-beat, .4s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)) both; }
+@keyframes v26-sync-confirm {
+  0% { opacity: 0; transform: scale(.5); filter: drop-shadow(0 0 0 rgba(80,210,140,0)); }
+  55% { opacity: 1; transform: scale(1.2); filter: drop-shadow(0 0 6px rgba(80,210,140,.85)); }
+  100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 0 rgba(80,210,140,0)); }
+}
 `;
 
 
