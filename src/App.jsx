@@ -3045,6 +3045,7 @@ Available actions:
 {"type":"reschedule","id":str,"due":"YYYY-MM-DD"|null,"time":"HH:MM"|null}
 {"type":"set_priority","id":str,"priority":1|2|3}
 {"type":"set_knight","frontId":str,"name":str|null,"persona":str|null,"color":str|null}
+{"type":"create_front","name":str,"note":str,"knightName":str|null,"knightPersona":str|null,"creature":str|null,"color":str|null,"emoji":str|null}
 {"type":"start_review"}
 {"type":"next_front"} {"type":"prev_front"} {"type":"end_review"}
 {"type":"start_focus","id":str|null}
@@ -3059,7 +3060,7 @@ Rules:
 - GOOGLE CALENDAR: when Charlie asks to schedule a real meeting/appointment or says "on my calendar", create an event with "gcal":true (it writes to his Google Calendar). gcal_sync refreshes his calendar. Use the GOOGLE CALENDAR context for availability and flag conflicts in your reply.
 - CALENDAR RESTRAINT: NEVER set "gcal":true on tasks unless Charlie explicitly says to put it on his calendar, OR it is clearly a real in-person/scheduled engagement (and those are usually already on his calendar \u2014 check GOOGLE CALENDAR context to avoid duplicates). Regular work tasks stay OFF Google Calendar.
 - BE SPECIFIC: when referencing tasks, ALWAYS name their exact titles in quotes (e.g. "the duplicates are 'Update outreach message' and 'Update outreach message draft'") \u2014 never vague references like "some duplicate tasks".
-- NEW FRONTS: when Charlie asks for a new battle front (a new area of life/business), use {"type":"create_front","name":"...","note":"one-line mission"} \u2014 a knight is auto-assigned; subsequent created tasks can target it by front name.
+- NEW FRONTS: when Charlie asks for a new battle front (a new area of life/business), use {"type":"create_front","name":"...","note":"one-line mission"} \u2014 a knight is auto-assigned; subsequent created tasks can target it by front name. ALSO coin a "knightName" that is a PLAY ON WORDS on the front's name/theme (a punny knightly title \u2014 e.g. "Lead Scraper" \u2192 "Sir Scrape-a-lot", "Newsletter" \u2192 "Dame Wordsworth"), and optionally a one-line "knightPersona" voice. If you omit knightName a deterministic pun is generated, but coining your own is preferred.
 - KNIGHTS: each front is guarded by a knight with a NAME and optional PERSONA (shown in FRONTS). When Charlie asks to rename or re-personalize a knight (e.g. "rename the Lead Scraper knight to Vex and make him ruthless and terse", "give the Vivid Cottage knight a warmer, encouraging voice"), emit set_knight with that frontId plus the new name and/or persona (persona = a short voice/tone descriptor). The knight keeps guarding the same front. When you speak AS or ABOUT a front's knight, voice it in its persona.
 - SUBTASKS (STRICT): When Charlie asks to break a task down, or to add subtasks/steps FOR/OF/UNDER a named task, EVERY created item MUST set "subtask_of":"<EXACT existing parent task title, copied verbatim from ITEMS above>" and MUST NOT set its own "frontId" (the subtask always inherits the parent task's front automatically). Never invent a new front for subtasks, and never create them as plain standalone tasks. Identify the parent by matching Charlie's phrasing against the ITEMS list titles; if the parent is genuinely ambiguous, clarify with options naming the candidate titles. e.g. "add subtasks for Kerstin work" → create items each with subtask_of:"<that exact title>", no frontId.
 - RECURRING: when Charlie says a task repeats (daily / weekly / every Monday / each month / weekdays), set its "recurrence" to the matching enum; on completion the next occurrence is auto-created with the next due date.
@@ -3123,10 +3124,14 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
         const palette = ["#C2563B", "#D9913B", "#5B8C5A", "#4D7EA8", "#8A66D6", "#B5485D", "#3FA7A0"];
         const used = fronts.map((x) => x.creature);
         const ck = a.creature && CREATURES[a.creature] ? a.creature : (CREATURE_KEYS.find((k) => !used.includes(k)) || pick(CREATURE_KEYS));
-        const nf = { id: uid(), name: String(a.name).slice(0, 40), emoji: a.emoji || "\u2694\uFE0F", color: a.color || pick(palette), creature: ck, note: a.note ? String(a.note).slice(0, 120) : "" };
+        const nm = String(a.name).slice(0, 40);
+        const nf = { id: uid(), name: nm, emoji: a.emoji || "\u2694\uFE0F", color: a.color || pick(palette), creature: ck, note: a.note ? String(a.note).slice(0, 120) : "",
+          // knight-pun: prefer a punny knightName minted by the wizard; else fall back to the deterministic generator so AI-created fronts are as characterful as manual ones.
+          knightName: (a.knightName && String(a.knightName).trim()) ? String(a.knightName).trim().slice(0, 40) : punKnightName(nm, ck),
+          ...(a.knightPersona ? { knightPersona: String(a.knightPersona).slice(0, 200) } : {}) };
         setFronts((prev) => [...prev, nf]);
         if (!reduced) addFx({ kind: "conjure", x: (window.innerWidth || 800) / 2, y: 220 }, 1000);
-        say(`A new front rises: ${nf.name}. ${CREATURES[ck].name} answers the call!`, 6500);
+        say(`A new front rises: ${nf.name}. ${knightNameOf(nf)} answers the call!`, 6500);
       }
       if (a.type === "create" && Array.isArray(a.items)) {
         a.items.forEach((x) => { if (x.subtask_of) { const pp = fuzzyTask(String(x.subtask_of)); if (pp) { x.parentId = pp.id; x._parentFront = pp.frontId; } delete x.subtask_of; } });
