@@ -3919,7 +3919,7 @@ const CSS = `
 
 /* v25 victory */
 .bfm-victory { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); width: 0; height: 0; }
-.bfm-victory b { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle, #6FE3A8, #2FA567); color: #fff; font: 800 14px/22px Barlow, sans-serif; text-align: center; box-shadow: 0 0 14px rgba(80,210,140,.8); animation: vchk .6s cubic-bezier(.2,.9,.3,1.4); }
+.bfm-victory b { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle, #6FE3A8, #2FA567); color: #fff; font: 800 14px/22px Barlow, sans-serif; text-align: center; box-shadow: 0 0 14px rgba(80,210,140,.8); animation: v26-vchk .6s cubic-bezier(.2,.9,.3,1.4); }
 @keyframes vchk { 0% { transform: scale(0) rotate(-30deg); opacity: 0; } 50% { transform: scale(1.25) rotate(6deg); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
 .bfm-victory i { position: absolute; left: 0; top: 0; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: radial-gradient(circle, #FFE9A8, #FFC23C); box-shadow: 0 0 6px rgba(255,200,80,.9); animation: vspark .85s ease-out forwards; transform: rotate(var(--a)) translateX(0); opacity: 0; }
 @keyframes vspark { 0% { opacity: 1; transform: rotate(var(--a)) translateX(2px) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(40px) scale(.3); } }
@@ -4402,6 +4402,28 @@ const CSS = `
 @keyframes v26-viewin {
   from { opacity: 0; transform: translateY(16px) scale(.985); filter: blur(3px); }
   to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+/* anim-6: victory ring + check. The .bfm-victory burst is a transient fx node
+   (mounted then unmounted by victoryBurst, which early-returns under reduced fx),
+   so this never loops. v26-vchk replaces the old vchk on .bfm-victory b (name-only
+   override above); v26-vring is a one-shot expanding halo on a new ::before pseudo.
+   transform/opacity only. The shared rowburn keyframe is left untouched. */
+.bfm-victory b::before {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px;
+  margin: -11px 0 0 -11px; border-radius: 50%;
+  border: 2px solid rgba(111,227,168,.9); opacity: 0;
+  transform-box: border-box; transform: scale(.5);
+  animation: v26-vring .6s ease-out;
+}
+@keyframes v26-vchk {
+  0% { transform: scale(0) rotate(-30deg); opacity: 0; }
+  50% { transform: scale(1.25) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes v26-vring {
+  0% { opacity: .9; transform: scale(.5); }
+  100% { opacity: 0; transform: scale(2.4); }
 }
 `;
 
