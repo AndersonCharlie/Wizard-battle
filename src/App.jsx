@@ -3946,7 +3946,7 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
   const dayItems = dayPanel ? sortItems(items.filter((i) => i.due === dayPanel)) : [];
 
   return (
-    <div className={`bfm ${shaking ? "shaking" : ""}`} style={{ zoom: prefs.textScale || 1 }}>
+    <div className={`bfm ${shaking ? "shaking" : ""} ${shaking && shakeLvl ? "s" + shakeLvl : ""}`} style={{ zoom: prefs.textScale || 1 }}>
       <style>{CSS + (THEMES[prefs.theme] ? THEMES[prefs.theme].css : "")}</style>
 
       <div className="bfm-fxlayer">
@@ -3966,6 +3966,11 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
           if (f.kind === "victory") return <span key={f.id} className="bfm-victory" style={{ left: f.x, top: f.y }}>{Array.from({ length: 8 }).map((_, k) => <i key={k} style={{ "--a": `${k * 45}deg` }} />)}<b>{"\u2713"}</b></span>;
           if (f.kind === "dragon") return <div key={f.id} className="bfm-dragon" style={{ top: f.y }}><DragonSprite /></div>;
           if (f.kind === "flare") return <span key={f.id} className="bfm-cauldflare" style={{ left: f.x, top: f.y }}><i /><i className="r2" /></span>;
+          if (f.kind === "impact") return <div key={f.id} className={`bfm-impact ${f.big ? "big" : ""} ${f.arc ? "arc" : ""}`} style={{ left: f.x, top: f.y }}><i className="bfm-impact-flash" /><i className="bfm-impact-ring" /><i className="bfm-impact-bloom" /></div>;
+          if (f.kind === "hitspark") return <i key={f.id} className={`bfm-hitspark ${f.cool ? "cool" : ""}`} style={{ left: f.x, top: f.y, "--sa": (f.a || 0) + "deg", "--sd": (f.d || 30) + "px" }} />;
+          if (f.kind === "emberdust") return <i key={f.id} className={`bfm-emberdust ${f.ash ? "ash" : ""}`} style={{ left: f.x, top: f.y, "--dx": (f.dx || 0) + "px", "--dy": (f.dy || -28) + "px" }} />;
+          if (f.kind === "ripple") return <span key={f.id} className="bfm-ripple" style={{ left: f.x, top: f.y }}><i /></span>;
+          if (f.kind === "comboflare") return <span key={f.id} className="bfm-comboflare" style={{ left: f.x, top: f.y, "--ct": f.ct || 1 }}><i /><i className="r2" />{(f.ct || 1) >= 2 ? <i className="r3" /> : null}</span>;
           return null;
         })}
       </div>
