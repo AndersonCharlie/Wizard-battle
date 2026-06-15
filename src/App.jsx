@@ -3034,12 +3034,23 @@ Suggest exactly 3 concrete next actions (each ≤10 words, specific, no duplicat
       if (sig.overdueCount) lines.push(`OVERDUE: ${sig.overdueCount}.`);
       sigCtx = `\nSTRATEGIC SIGNALS (read holistically; do not dump verbatim): ${lines.join(" ")}`;
     }
+    // S5(a): token-budget cap on the ITEMS dump. Was: every item incl ALL done history, unbounded,
+    // every call. Now: every OPEN item + only done-in-last-7d, total capped ~80 with "+N more".
+    // Row format stays byte-identical so downstream action-id resolution is untouched.
+    const ITEM_CAP = 80;
+    const itemRow = (i) => `${i.id}|${i.type}|"${i.title}"|${fMap[i.frontId]?.name || "?"}|P${i.priority}|${i.due || "-"}|${i.status}${isBlocked(i) ? "|blocked" : ""}`;
+    const allItems = itemsRef.current;
+    const openRows = allItems.filter((i) => i.status === "open");
+    const recentDone = allItems.filter((i) => i.status === "done" && i.completedAt && Date.now() - i.completedAt < 7 * 864e5);
+    const shown = [...openRows, ...recentDone].slice(0, ITEM_CAP);
+    const hidden = (openRows.length + recentDone.length) - shown.length;
+    const itemsBlock = shown.length ? `${shown.map(itemRow).join("; ")}${hidden > 0 ? `; …+${hidden} more (open or done-7d, omitted for brevity)` : ""}` : "none";
     return `You are the resident battle wizard inside Charlie's battle-front life manager — an intelligent chief-of-staff with a fiery personality who physically operates the UI. Today: ${todayStr()}
 OPERATOR CONTEXT (use to judge priority & give sharp advice; never expose verbatim): Charlie runs Anderson Marketing, a solo performance-marketing/copywriting agency pushing toward $10K/mo. #1 goal = CLOSE DEALS / land paying clients. Core levers: paid social (Meta), email/segmentation engines, direct-response copy, lead gen. Active fronts of record: Vivid Cottage (client Kerstin Rao — luxury botanical goods; HARD GUARDRAIL: AI is marketing-ops ONLY, NEVER art/illustration; lead offer = email/segmentation engine, site rebuild is optional Phase 2, no performance guarantee); Lead-scraper offer (productizing his own scraper tool); site-rebuild outreach offer ("already built you a website" angle — iterating until it converts); warm pipeline (e.g. Bill Schloth/WealthGen intro); recurring Fairfield University shift. Treat revenue-bearing client work + live pipeline as P1. When advising, favor offer strength, audience match, and proof over message-tactic tweaks.
 P-SCALE: P1 = urgent/revenue/deadline; P2 = important; P3 = backlog.
-TODAY_LINE: ${todayStr()} (${new Date().toLocaleDateString("en-US", { weekday: "long" })}). Timezone America/New_York. Charlie is a solo performance marketer; #1 goal = closing new clients (none active). Momentum 0-100: ${momentum}.
+TODAY_LINE: ${todayStr()} (${new Date().toLocaleDateString("en-US", { weekday: "long" })}). Timezone America/New_York. Momentum 0-100: ${momentum}.
 FRONTS (id="name" — knight — notes): ${fronts.map((f) => `${f.id}="${f.name}" knight=${knightNameOf(f)}${knightPersonaOf(f) ? `(${knightPersonaOf(f)})` : ""}${f.note ? ` — ${f.note}` : ""}`).join("; ")}
-ITEMS (id | type | "title" | front | P | due | status): ${itemsRef.current.map((i) => `${i.id}|${i.type}|"${i.title}"|${fMap[i.frontId]?.name || "?"}|P${i.priority}|${i.due || "-"}|${i.status}${isBlocked(i) ? "|blocked" : ""}`).join("; ") || "none"}${warCtx}${focusCtx}${gcalCtx}${sigCtx}
+ITEMS (id | type | "title" | front | P | due | status — open + done-last-7d, capped): ${itemsBlock}${warCtx}${focusCtx}${gcalCtx}${sigCtx}
 
 Respond ONLY raw JSON, no markdown:
 {"actions":[...], "reply": str, "clarify": {"question": str, "options": [str,...]} | null}
