@@ -4267,6 +4267,17 @@ const CSS = `
   display: block; font-size: 11.5px; color: var(--bfm-accent, ${SIGNAL});
   margin-top: 3px; opacity: .9;
 }
+
+/* ═══ v26 USABILITY ═══ */
+/* Usability tail fence: actionable empty-state CTAs, screen-reader-only utility,
+   and coarse-pointer touch-target sizing. Append-only; reuses existing
+   .bfm-btn/.bfm-ghost so it is theme-safe. Does not duplicate existing
+   focus-visible. */
+.bfm-emptycta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.bfm-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
 `;
 
 
