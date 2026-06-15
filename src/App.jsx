@@ -1029,6 +1029,7 @@ function ItemModal({ draft, fronts, onSave, onDelete, onClose, onFocus, subs = [
 
 function FrontsModal({ fronts, onChange, onClose, itemsByFront }) {
   const [name, setName] = useState("");
+  const [warn, setWarn] = useState(null);
   const rename = (id, v) => onChange(fronts.map((f) => (f.id === id ? { ...f, name: v } : f)));
   const recolor = (id) => onChange(fronts.map((f) => {
     if (f.id !== id) return f;
@@ -1041,7 +1042,7 @@ function FrontsModal({ fronts, onChange, onClose, itemsByFront }) {
     return { ...f, creature: CREATURE_KEYS[(i + 1) % CREATURE_KEYS.length] };
   }));
   const remove = (id) => {
-    if ((itemsByFront[id] || 0) > 0) { alert("Move or delete this front's items first."); return; }
+    if ((itemsByFront[id] || 0) > 0) { setWarn(id); setTimeout(() => setWarn((w) => (w === id ? null : w)), 3000); return; }
     onChange(fronts.filter((f) => f.id !== id));
   };
   const add = () => {
@@ -1061,14 +1062,17 @@ function FrontsModal({ fronts, onChange, onClose, itemsByFront }) {
         <div className="bfm-modalhead">Battle fronts</div>
         <div className="bfm-empty" style={{ paddingTop: 0 }}>Tap the creature to change a front's sidekick; tap the swatch to recolor.</div>
         {fronts.map((f) => (
-          <div key={f.id} className="bfm-frontedit">
-            <button className="bfm-creaturepick" onClick={() => recreature(f.id)} title={CREATURES[f.creature]?.name || "Assign knight"}><KnightSprite color={f.color} size={18} detail="low" /></button>
-            <button className="bfm-swatch" style={{ background: f.color }} onClick={() => recolor(f.id)} title="Cycle color" />
-            <input className="bfm-input" value={f.name} onChange={(e) => rename(f.id, e.target.value)} />
-            <button className="bfm-ghost" onClick={() => move(f.id, -1)}>↑</button>
-            <button className="bfm-ghost" onClick={() => move(f.id, 1)}>↓</button>
-            <button className="bfm-ghost danger" onClick={() => remove(f.id)}>✕</button>
-          </div>
+          <React.Fragment key={f.id}>
+            <div className="bfm-frontedit">
+              <button className="bfm-creaturepick" onClick={() => recreature(f.id)} title={CREATURES[f.creature]?.name || "Assign knight"}><KnightSprite color={f.color} size={18} detail="low" /></button>
+              <button className="bfm-swatch" style={{ background: f.color }} onClick={() => recolor(f.id)} title="Cycle color" />
+              <input className="bfm-input" value={f.name} onChange={(e) => rename(f.id, e.target.value)} />
+              <button className="bfm-ghost" onClick={() => move(f.id, -1)}>↑</button>
+              <button className="bfm-ghost" onClick={() => move(f.id, 1)}>↓</button>
+              <button className="bfm-ghost danger" onClick={() => remove(f.id)}>✕</button>
+            </div>
+            {warn === f.id && <div className="bfm-connsub" style={{ color: SIGNAL, marginTop: -4 }}>Move or delete this front's items first.</div>}
+          </React.Fragment>
         ))}
         <div className="bfm-frontedit">
           <input className="bfm-input" placeholder="New front name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
