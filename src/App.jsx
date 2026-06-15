@@ -3156,7 +3156,7 @@ const CSS = `
   --bfm-shadow-2: 0 10px 22px rgba(91,63,168,.3);
 }
 
-.bfm { min-height: 100vh; background: ${FIELD}; color: ${INK}; font-family: Barlow, -apple-system, sans-serif; font-size: 15px; padding-bottom: 150px; }
+.bfm { min-height: 100vh; background: ${FIELD}; color: ${INK}; font-family: Barlow, -apple-system, sans-serif; font-size: var(--bfm-fs-base, 15px); padding-bottom: 150px; }
 .bfm * { box-sizing: border-box; }
 .bfm button { cursor: pointer; font-family: inherit; }
 .bfm button:focus-visible, .bfm input:focus-visible, .bfm select:focus-visible, .bfm textarea:focus-visible { outline: 2px solid ${SIGNAL}; outline-offset: 1px; }
@@ -3166,7 +3166,7 @@ const CSS = `
 
 .bfm-top { display: flex; align-items: center; gap: 14px; padding: 13px 20px; border-bottom: 1px solid ${LINE}; background: #fff; flex-wrap: wrap; position: sticky; top: 0; z-index: 20; }
 .bfm-brand { display: flex; flex-direction: column; line-height: 1.05; }
-.bfm-title { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 26px; letter-spacing: 0.06em; }
+.bfm-title { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: var(--bfm-fs-lg, 26px); letter-spacing: 0.06em; }
 .bfm-date { font-family: ui-monospace, monospace; font-size: 11px; color: #6B7470; letter-spacing: 0.12em; }
 .bfm-tabs { display: flex; gap: 2px; background: ${FIELD}; padding: 3px; border-radius: 9px; }
 .bfm-tab { border: none; background: transparent; padding: 8px 16px; border-radius: 7px; font-weight: 600; font-size: 14px; color: #5C6660; }
@@ -3186,15 +3186,15 @@ const CSS = `
 
 .bfm-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 15px; }
 .bfm-card { background: #fff; border: 1px solid ${LINE}; border-radius: 12px; padding: 16px 18px; box-shadow: 0 1px 3px rgba(26,33,41,.05); }
-.bfm-eyebrow { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 15px; letter-spacing: 0.15em; color: #4A534E; margin-bottom: 9px; }
+.bfm-eyebrow { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: var(--bfm-fs-eyebrow, 15px); letter-spacing: 0.15em; color: #4A534E; margin-bottom: 9px; }
 .bfm-empty { color: #8B948E; font-size: 14px; padding: 9px 2px; }
 
 .bfm-hero { background: linear-gradient(120deg, ${INK} 0%, #2A3742 100%); color: #fff; border-radius: 14px; padding: 18px 22px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.bfm-herotitle { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 30px; letter-spacing: 0.1em; line-height: 1; }
+.bfm-herotitle { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: var(--bfm-fs-xl, 30px); letter-spacing: 0.1em; line-height: 1; }
 .bfm-herodate { font-size: 13.5px; color: #ADB8B2; margin-top: 3px; }
 .bfm-stats { display: flex; gap: 22px; flex-wrap: wrap; }
 .bfm-stat { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
-.bfm-statn { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 26px; }
+.bfm-statn { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: var(--bfm-fs-lg, 26px); }
 .bfm-statl { font-size: 11px; color: #ADB8B2; letter-spacing: 0.08em; text-transform: uppercase; }
 
 .bfm-row { display: flex; align-items: flex-start; gap: 11px; padding: 9px 4px; border-bottom: 1px solid #EFF2EE; border-radius: 6px; transition: transform .3s ease, box-shadow .3s ease; }
@@ -3211,7 +3211,7 @@ const CSS = `
 .bfm-chk { width: 20px; height: 20px; border: 2px solid; border-radius: 6px; background: transparent; flex-shrink: 0; margin-top: 1px; color: #fff; font-size: 12px; line-height: 1; padding: 0; transition: transform .12s; }
 .bfm-chk:hover { transform: scale(1.12); }
 .bfm-rowmain { flex: 1; min-width: 0; cursor: pointer; }
-.bfm-rowtitle { font-weight: 500; font-size: 15.5px; }
+.bfm-rowtitle { font-weight: 500; font-size: var(--bfm-fs-md, 15.5px); }
 .bfm-rownote { font-size: 13px; color: #79827C; margin-top: 1px; }
 .bfm-rowmeta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
 .bfm-due { font-family: ui-monospace, monospace; font-size: 12px; }
