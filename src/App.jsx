@@ -654,11 +654,13 @@ function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, o
               <rect x="2" y="2" width="96" height="76" rx="3" fill="#D9C49A" stroke="#8A6B3A" strokeWidth="1.5" />
               <path d="M8,58 Q28,40 50,52 T94,28" stroke="#7FA8C9" strokeWidth="2" fill="none" opacity="0.65" />
               <path d="M8,22 L30,13 L54,24 L78,15" stroke="#8A6B3A" strokeWidth="1" fill="none" opacity="0.5" strokeDasharray="2 2" />
-              {stats.map((x, i) => { const mp = mpos(i); return (
+              {stats.map((x, i) => { const mp = mpos(i); const mom = done7(x.f.id); return (
                 <g key={x.f.id} className="bfm-cs-marker" onClick={(e) => { e.stopPropagation(); const c = cns(x); setPinged({ who: x.f.id, t: c.t, doctrine: c.d, fid: x.f.id }); }}>
                   <line x1={mp.x} y1={mp.y} x2={mp.x} y2={mp.y - 8} stroke="#5C4326" strokeWidth="1.2" />
                   <path d={`M${mp.x},${mp.y - 8} l7,2.2 l-7,2.2 z`} fill={x.f.color} />
                   <circle cx={mp.x} cy={mp.y} r={Math.min(4.6, 1.6 + x.n * 0.5)} fill={x.f.color} opacity="0.85" className={x.od ? "od" : ""} />
+                  {/* war-council-viz: momentum tint — a small green pip above advancing fronts (done7>0) */}
+                  {mom > 0 && <circle cx={mp.x + 4} cy={mp.y - 4} r="1.4" fill="#5FD68C" opacity="0.95" />}
                   <text x={mp.x} y={mp.y + 1.3} fontSize="3.6" fill="#2A2014" fontWeight="700" textAnchor="middle">{x.n}</text>
                 </g>
               ); })}
@@ -677,14 +679,34 @@ function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, o
 
         <div className="bfm-cs-side" onClick={(e) => e.stopPropagation()}>
           <div className="bfm-cs-sidetitle">{"\u2694\uFE0F"} ORDER OF MARCH</div>
-          {ranked.slice(0, 5).map((x, i) => (
-            <div key={x.f.id} className="bfm-cs-rank">
-              <span className="bfm-cs-ranknum">{i + 1}</span>
-              <KnightSprite color={x.f.color} size={17} detail="low" tier={gearOf(x.f.id)} fancy={fancyIds.has(x.f.id)} />
-              <span className="bfm-cs-rankname">{x.f.name}</span>
+          {/* war-council-viz: a one-line realm readout (totals + heaviest-front share)
+              turns the council into an at-a-glance command dashboard. All derived from
+              already-computed totals \u2014 no storage/protocol change. */}
+          {ranked.length > 0 && (
+            <div className="bfm-cs-realm">{totalOpen} open {"\u00b7"} <span className={totalOd ? "hot" : ""}>{totalOd} overdue</span> {"\u00b7"} top front carries {heavyShare}%</div>
+          )}
+          {ranked.slice(0, 5).map((x, i) => {
+            const d7 = done7(x.f.id);
+            const loadPct = ranked[0] && ranked[0].n ? Math.round((x.n / ranked[0].n) * 100) : 0;
+            const odPct = x.n ? Math.round((x.od / x.n) * 100) : 0;
+            const isStalled = x.n >= 2 && d7 === 0;
+            return (
+            <div key={x.f.id} className="bfm-cs-rank" style={{ "--rk": i }}>
+              <div className="bfm-cs-rankhead">
+                <span className="bfm-cs-ranknum">{i + 1}</span>
+                <KnightSprite color={x.f.color} size={17} detail="low" tier={gearOf(x.f.id)} fancy={fancyIds.has(x.f.id)} />
+                <span className="bfm-cs-rankname">{x.f.name}</span>
+                {d7 > 0 ? <span className="bfm-cs-mom up" title={`${d7} struck down in the last 7 days`}>{"\u25B2"}{d7}</span>
+                  : isStalled ? <span className="bfm-cs-mom stalled" title="No orders struck down in 7 days">{"\u00b7"}stalled</span> : null}
+              </div>
+              {/* load bar: width \u221D this front's open load vs the heaviest; the inner red
+                  segment is the overdue share, so heaviest+latest fronts read instantly. */}
+              <div className="bfm-cs-loadbar" style={{ "--w": loadPct + "%" }} aria-hidden="true">
+                <i className="fill" style={{ background: x.f.color }}>{odPct > 0 && <b className="od" style={{ width: odPct + "%" }} />}</i>
+              </div>
               <span className="bfm-cs-rankmeta">{x.p1 ? `${x.p1} P1 \u00b7 ` : ""}{x.od ? `${x.od} late \u00b7 ` : ""}{x.n} open</span>
             </div>
-          ))}
+          ); })}
           {!ranked.length && <div className="bfm-cs-rankmeta" style={{ padding: "6px 2px" }}>All fields clear.</div>}
           {strike && <div className="bfm-cs-strike">FIRST STRIKE: {short(strike.title, 44)}</div>}
         </div>
@@ -4618,9 +4640,21 @@ const CSS = `
 .bfm-cs-knight:hover .bfm-cs-kname, .bfm-cs-knight.talking .bfm-cs-kname { opacity: 1; }
 .bfm-cs-side { width: 256px; background: rgba(14,11,6,.93); border: 1.5px solid #8A6B3A; border-radius: 12px; padding: 10px 12px; cursor: default; max-height: 42vh; overflow: auto; }
 .bfm-cs-sidetitle { font: 700 11px 'JetBrains Mono', monospace; letter-spacing: 2px; color: #D9B36A; margin-bottom: 7px; }
-.bfm-cs-rank { display: flex; align-items: center; gap: 7px; padding: 5px 0; border-bottom: 1px dashed rgba(217,179,106,.2); color: #F2E8D5; font-size: 13px; }
-.bfm-cs-ranknum { font: 800 13px 'JetBrains Mono', monospace; color: #D9B36A; width: 14px; }
+/* war-council-viz: each rank is now a small dashboard cell — header row (num/sprite/
+   name/momentum chip), a load bar (open load vs heaviest, with an overdue sub-segment),
+   and the accessible meta line. The realm summary sits above the rows. */
+.bfm-cs-realm { font: 600 10.5px 'JetBrains Mono', monospace; color: #B5A98E; letter-spacing: .3px; margin: 0 0 7px; padding-bottom: 6px; border-bottom: 1px solid rgba(217,179,106,.25); }
+.bfm-cs-realm .hot { color: #FF8C5A; font-weight: 700; }
+.bfm-cs-rank { display: flex; flex-direction: column; gap: 3px; padding: 6px 0; border-bottom: 1px dashed rgba(217,179,106,.2); color: #F2E8D5; font-size: 13px; }
+.bfm-cs-rankhead { display: flex; align-items: center; gap: 7px; }
+.bfm-cs-ranknum { font: 800 13px 'JetBrains Mono', monospace; color: #D9B36A; width: 14px; flex: none; }
 .bfm-cs-rankname { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bfm-cs-mom { font: 700 10px 'JetBrains Mono', monospace; flex: none; padding: 1px 5px; border-radius: 10px; }
+.bfm-cs-mom.up { color: #1A2A18; background: #5FD68C; }
+.bfm-cs-mom.stalled { color: #9A8B68; }
+.bfm-cs-loadbar { position: relative; height: 6px; border-radius: 3px; background: rgba(217,179,106,.12); overflow: hidden; }
+.bfm-cs-loadbar .fill { position: absolute; left: 0; top: 0; bottom: 0; width: var(--w, 0%); border-radius: 3px; transform-origin: left center; animation: v26-warbarfill .5s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) both; }
+.bfm-cs-loadbar .fill .od { position: absolute; right: 0; top: 0; bottom: 0; background: ${SIGNAL}; border-radius: 0 3px 3px 0; }
 .bfm-cs-rankmeta { color: #9A8B68; font-size: 11px; white-space: nowrap; }
 .bfm-cs-strike { margin-top: 9px; font: 700 11px 'JetBrains Mono', monospace; color: #FFD978; background: rgba(255,217,120,.08); border: 1px dashed #8A6B3A; border-radius: 8px; padding: 7px 9px; }
 .bfm-cs-dialog { position: relative; width: min(840px, 92vw); background: rgba(12,10,6,.95); border: 1.5px solid #D9B36A; border-radius: 12px; padding: 13px 17px; color: #F2E8D5; font-size: 15px; line-height: 1.55; animation: bubblein .3s ease; min-height: 50px; z-index: 3; }
@@ -5357,6 +5391,11 @@ const CSS = `
 @keyframes v26-fxtail { 0% { transform: rotate(28deg) scaleX(.35); opacity: .4; } 35% { transform: rotate(28deg) scaleX(1.1); opacity: 1; } 100% { transform: rotate(28deg) scaleX(.8); opacity: .85; } }
 @keyframes v26-fxstar { 0% { transform: translateY(0) rotate(0) scale(.4); opacity: 0; } 12% { opacity: 1; transform: translateY(calc(var(--dy) * .08)) rotate(24deg) scale(1.2); } 22% { transform: translateY(calc(var(--dy) * .16)) rotate(48deg) scale(1); } 100% { transform: translateY(var(--dy)) rotate(300deg) scale(1.05); opacity: 0; } }
 @keyframes v26-fxpop { 0% { transform: translate(0,0) scale(0); opacity: 1; } 22% { transform: translate(calc(var(--dx) * .2), calc(var(--dy) * .2)) scale(1.2) rotate(26deg); } 38% { transform: translate(calc(var(--dx) * .35), calc(var(--dy) * .35)) scale(1) rotate(44deg); } 100% { transform: translate(var(--dx), var(--dy)) scale(1.1) rotate(120deg); opacity: 0; } }
+
+/* war-council-viz: load bars 'charge up' on panel mount via scaleX (compositor-
+   friendly, no layout). Rest state is full width (scaleX 1) so reduced-motion users
+   see the final bar. The .fill's own width:var(--w) sets the target extent. */
+@keyframes v26-warbarfill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 `;
 
 
