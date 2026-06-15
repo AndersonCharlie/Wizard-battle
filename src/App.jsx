@@ -2231,6 +2231,7 @@ export default function BattleFrontManager() {
   /* poke → battle */
   const voiceOK = useRef(false);
   const voiceDenied = useRef(false);
+  const voiceStarting = useRef(false);
   const clearChatter = () => { setBubble(null); setCreatureTalk(null); setClarify(null); };
   const blastDelete = (id, after) => {
     const r = itemRect(id);
@@ -2942,21 +2943,29 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
     if (listening) { recRef.current?.stop(); setListening(false); return; }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { say("No voice magic in this realm. TYPE, mortal.", 5000); return; }
-    if (voiceDenied.current) { say("Microphone permission denied — check your browser's site settings to allow the mic, then try again.", 8000); return; }
-    if (!voiceOK.current && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    if (voiceDenied.current) { say("Microphone permission denied. Click the mic/site icon in your browser address bar and Allow, then try again.", 8000); return; }
+    // R7: secure-context guard — getUserMedia/SpeechRecognition only work over https / localhost / file:
+    const secure = (typeof window !== "undefined" && window.isSecureContext) ||
+      (typeof location !== "undefined" && (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) || location.protocol === "file:"));
+    if (!secure) { say("Voice needs a secure connection (https). This page is http — the mic is blocked by the browser.", 9000); logBug("voice", "insecure-context"); return; }
+    // R7: explicit microphone-API absence check (jsdom/Node has no mediaDevices — stays graceful, no throw)
+    if (!voiceOK.current) {
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { say("Your browser exposes no microphone API here. Type instead.", 7000); logBug("voice", "no-mediaDevices"); return; }
+      if (voiceStarting.current) return;
+      voiceStarting.current = true;
       navigator.mediaDevices.getUserMedia({ audio: true })
-        .then((st) => { voiceOK.current = true; try { st.getTracks().forEach((t) => t.stop()); } catch (e2) {} toggleVoice(); })
-        .catch((err) => { voiceDenied.current = true; logBug("voice-perm", (err && err.name) || "denied"); say("Microphone permission denied — check your browser's site settings.", 8000); });
+        .then((st) => { voiceOK.current = true; try { st.getTracks().forEach((t) => t.stop()); } catch (e2) {} voiceStarting.current = false; toggleVoice(); })
+        .catch((err) => { voiceStarting.current = false; const nm = (err && err.name) || "denied"; logBug("voice-perm", nm); if (nm === "NotAllowedError" || nm === "SecurityError") { voiceDenied.current = true; say("Microphone permission denied. Click the mic/site icon in your browser address bar and Allow, then try again.", 9000); } else if (nm === "NotFoundError" || nm === "DevicesNotFoundError") { say("No microphone found on this device.", 7000); } else if (nm === "NotReadableError" || nm === "TrackStartError") { say("Your mic is in use by another app. Close it and retry.", 7000); } else if (nm === "OverconstrainedError") { say("No mic matched the request.", 6000); } else { say("Microphone unavailable: " + nm, 7000); } });
       return;
     }
     try {
       const rec = new SR();
       rec.lang = "en-US"; rec.interimResults = false; rec.maxAlternatives = 1;
       rec.onresult = (e) => { const said = e.results[0][0].transcript; if (assistRef.current) assistRef.current.value = said; setListening(false); sendAssist(said); };
-      rec.onerror = (ev) => { setListening(false); logBug("voice", (ev && ev.error) || "speech error"); say(ev && (ev.error === "not-allowed" || ev.error === "service-not-allowed") ? "Microphone permission denied — check your browser's site settings." : "I heard nothing. Speak up or type.", 7500); };
-      rec.onend = () => setListening(false);
+      rec.onerror = (ev) => { setListening(false); voiceStarting.current = false; const er = (ev && ev.error) || "speech error"; logBug("voice", er); if (er === "not-allowed" || er === "service-not-allowed") { voiceDenied.current = true; say("Microphone permission denied. Click the mic/site icon in your browser address bar and Allow, then try again.", 9000); } else if (er === "no-speech") { say("I heard nothing — speak right after the mic turns red.", 7000); } else if (er === "audio-capture") { say("No microphone detected.", 6500); } else if (er === "network") { say("Speech service is unreachable (network). Type for now.", 7000); } else if (er === "aborted") { /* silent */ } else { say("Voice error: " + er, 6500); } };
+      rec.onend = () => { setListening(false); voiceStarting.current = false; };
       recRef.current = rec; rec.start(); setListening(true);
-    } catch (e) { say("Voice blocked here. Typing it is.", 4500); setListening(false); }
+    } catch (e) { voiceStarting.current = false; say("Voice blocked here. Typing it is.", 4500); setListening(false); }
   };
 
   if (!loaded) return <div style={{ fontFamily: "Barlow, sans-serif", padding: 40, color: "#6B7470", fontSize: 16 }}>Summoning the war room…</div>;
