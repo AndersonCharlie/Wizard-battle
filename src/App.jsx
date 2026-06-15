@@ -2600,6 +2600,47 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       const it = fuzzyTask(m.replace(/^(delete|remove)\s+/, ""));
       if (it) { pushUndo(`delete '${short(it.title, 24)}'`); blastDelete(it.id, () => setItems((p) => p.filter((x) => x.id !== it.id))); say(`'${short(it.title, 28)}' incinerated. Say "undo" to resurrect it.`, 6000); return true; }
     }
+    // prod-4: reschedule — "move/reschedule/due <when> <task>" or "<task> by <when>"
+    if (m.startsWith("move ") || m.startsWith("reschedule ") || m.startsWith("due ") || / \bby\b /.test(` ${m} `)) {
+      let task = null, due = null;
+      const byM = raw.match(/^(.+?)\s+by\s+(.+?)\s*$/i);
+      if (byM) { due = parseDue(byM[2]); task = fuzzyTask(byM[1]); }
+      if (!due) {
+        const leadM = raw.match(/^(?:move|reschedule|due)\s+(.+?)\s*$/i);
+        if (leadM) {
+          // try: <when> first then task, else <task> then when
+          const words = leadM[1].trim();
+          // greedy: peel a leading when phrase
+          const wp = words.match(/^((?:in\s+\d+\s*days?|\d+\s*d|next\s+\w+|today|eod|tonight|tomorrow|tmrw|tmw|\d{4}-\d{2}-\d{2}|sun\w*|mon\w*|tue\w*|wed\w*|thu\w*|fri\w*|sat\w*))\s+(.+)$/i);
+          if (wp && parseDue(wp[1])) { due = parseDue(wp[1]); task = fuzzyTask(wp[2]); }
+          else {
+            // peel a trailing when phrase
+            const wt = words.match(/^(.+?)\s+((?:in\s+\d+\s*days?|\d+\s*d|next\s+\w+|today|eod|tonight|tomorrow|tmrw|tmw|\d{4}-\d{2}-\d{2}|sun\w*|mon\w*|tue\w*|wed\w*|thu\w*|fri\w*|sat\w*))$/i);
+            if (wt && parseDue(wt[2])) { due = parseDue(wt[2]); task = fuzzyTask(wt[1]); }
+          }
+        }
+      }
+      if (task && due) {
+        pushUndo(`reschedule '${short(task.title, 24)}'`);
+        setItems((p) => p.map((it) => (it.id === task.id ? { ...it, due } : it)));
+        say(`'${short(task.title, 28)}' moved to ${fmtDate(due)}.`, 5000);
+        return true;
+      }
+    }
+    // prod-4: add-with-date — "add/new task <title> <when>"
+    if (m.startsWith("add task ") || m.startsWith("new task ") || m.startsWith("add ") || m.startsWith("new ")) {
+      const body = raw.replace(/^(?:add|new)(?:\s+task)?\s+/i, "").trim();
+      if (body) {
+        const { text: cleanTitle, due } = stripDuePhrase(body);
+        const title = (cleanTitle || body).trim();
+        const frontId = (activeFront && activeFront !== "all") ? activeFront : fronts[0]?.id;
+        if (title && frontId) {
+          quickAddTask(frontId, title, { due });
+          say(`Added '${short(title, 28)}'${due ? ` due ${fmtDate(due)}` : ""}.`, 5000);
+          return true;
+        }
+      }
+    }
     return false;
   };
 
