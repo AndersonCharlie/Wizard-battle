@@ -4331,9 +4331,12 @@ const CSS = `
    Resting state: opacity:0 (no glint at rest). transform-box:fill-box so SVG
    transforms scale about the element center, not the viewport origin. */
 .wiz .wiz-charge, .wiz .wiz-castwave { transform-box: fill-box; transform-origin: center; }
-/* charge: rings up while the wizard is 'thinking' (gathering mana). Continuous
-   ambient pulse — one of the three will-change:transform layers (anim-8). */
-.wiz.think .wiz-charge { will-change: transform; animation: v26-charge 1.1s ease-in-out infinite; }
+/* charge: rings up while the wizard is 'thinking' (gathering mana). Infinite pulse,
+   so it is gated to >=700px per the perf budget (anim-8). It is one of the three
+   will-change:transform layers; the hint is applied on the animated declaration. */
+@media (min-width: 700px) {
+  .wiz.think .wiz-charge { will-change: transform; animation: v26-charge 1.1s ease-in-out infinite; }
+}
 @keyframes v26-charge {
   0% { opacity: 0; transform: scale(.7); }
   45% { opacity: .85; transform: scale(1.08); }
