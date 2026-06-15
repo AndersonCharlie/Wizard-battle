@@ -5374,6 +5374,10 @@ const CSS = `
    .bfm-btn/.bfm-ghost so it is theme-safe. Does not duplicate existing
    focus-visible. */
 .bfm-emptycta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+/* (9) Empty-state CTA — a finite attention nudge on the primary action so a clear board points the operator
+   at the next move. Two gentle scale pops then rests at scale 1; transform/opacity only, NOT infinite. */
+.bfm-emptycta .bfm-btn { animation: v26-cta-nudge 2.4s var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)) both; transform-origin: center; }
+@keyframes v26-cta-nudge { 0%, 38%, 100% { transform: scale(1); } 14%, 52% { transform: scale(1.045); } 26%, 64% { transform: scale(1); } }
 
 /* S5(b) wizard memory ledger — editable in Settings; empty-state always rendered. */
 .bfm-memledger { margin-top: 4px; }
