@@ -4278,6 +4278,17 @@ const CSS = `
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
+/* Touch targets: on coarse pointers bump interactive controls to >=44px (WCAG 2.5.5).
+   Append-only; existing fine-pointer visuals are untouched. */
+@media (pointer: coarse) {
+  .bfm-snz, .bfm-optchip, .bfm-optchip.war, .bfm-mic, .bfm-ghost,
+  .bfm-chk, .bfm-subcheck, .bfm-creaturepick, .bfm-swatch {
+    min-width: 44px; min-height: 44px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .bfm-snz { opacity: 1 !important; }
+  .bfm-weekchip, .bfm-grow { min-height: 40px; }
+}
 `;
 
 
