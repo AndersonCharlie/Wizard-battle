@@ -4640,6 +4640,29 @@ const CSS = `
   0%, 100% { filter: drop-shadow(0 0 0 rgba(255,210,120,0)); }
   50% { filter: drop-shadow(0 1px 4px rgba(255,210,120,.35)); }
 }
+
+/* anim-r4-4: wizard idle/cast polish. A slow staff-orb shimmer gives the resting
+   wizard a touch of arcane life; on a 'cast' the orb gives a single sparkle pop.
+   filter/transform ONLY. New v26-wiz-* keyframe names so we never touch the v10
+   wizfloat/wizcast/orbpulse/worbitspin. The shimmer is infinite, so it is GATED
+   behind @media(min-width:700px) per the perf budget; the orb rests fully drawn.
+   Targets both the v13 .worb wrapper class and the live SVG .orb element so the
+   shimmer lands regardless of which wizard render is mounted. The roaming-wizard
+   movement (agent/setAgent/dragonFly) is JS-driven and untouched. */
+@media (min-width: 700px) {
+  .wiz .worb, .wiz .orb { animation: v26-wiz-shimmer 3.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+}
+@keyframes v26-wiz-shimmer {
+  0%, 100% { filter: drop-shadow(0 0 1px rgba(159,216,255,.45)); }
+  50% { filter: drop-shadow(0 0 6px rgba(159,216,255,.95)); }
+}
+/* one-shot sparkle pop on cast — finite, rests at identity */
+.wiz.cast .orb, .wiz.cast .worb { animation: v26-wiz-castpop .5s cubic-bezier(.3,1.5,.5,1); transform-box: fill-box; transform-origin: center; }
+@keyframes v26-wiz-castpop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}
 `;
 
 
