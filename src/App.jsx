@@ -3900,7 +3900,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
         </div>
         <div className="bfm-tabs">
           {[["command", "Command"], ["fronts", "Fronts"], ["priority", "Priority"], ["calendar", "Calendar"]].map(([k, l]) => (
-            <button key={k} className={`bfm-tab ${view === k ? "active" : ""}`} onClick={(e) => switchView(k, e)}>{l}</button>
+            <button key={k} className={`bfm-tab ${view === k ? "active" : ""}`} onClick={(e) => switchView(k, e)}><span>{l}</span></button>
           ))}
         </div>
         <div className="bfm-topright">
@@ -4124,8 +4124,12 @@ const CSS = `
 .bfm-title { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: var(--bfm-fs-lg, 26px); letter-spacing: 0.06em; }
 .bfm-date { font-family: ui-monospace, monospace; font-size: 11px; color: #6B7470; letter-spacing: 0.12em; }
 .bfm-tabs { display: flex; gap: 2px; background: ${FIELD}; padding: 3px; border-radius: 9px; }
-.bfm-tab { border: none; background: transparent; padding: 8px 16px; border-radius: 7px; font-weight: 600; font-size: 14px; color: #5C6660; }
+.bfm-tab { border: none; background: transparent; padding: 8px 16px; border-radius: 7px; font-weight: 600; font-size: 14px; color: #5C6660; position: relative; overflow: hidden; }
 .bfm-tab.active { background: ${INK}; color: #fff; }
+/* A3(3) tab fill-in: the INK pill scales in horizontally when the tab activates.
+   Sits BEHIND the label (z-index) and rests at scaleX(1) full fill. */
+.bfm-tab.active::before { content: ""; position: absolute; inset: 0; background: ${INK}; border-radius: 7px; transform-origin: left center; z-index: 0; animation: v26-tab-fill var(--bfm-dur-quick, .22s) var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) both; }
+.bfm-tab > * { position: relative; z-index: 1; }
 .bfm-topright { margin-left: auto; display: flex; align-items: center; gap: 7px; }
 .bfm-saving { font-size: 11px; color: #9AA39D; font-family: ui-monospace, monospace; }
 .bfm-triagebar { background: #E7EDF3; border-bottom: 1px solid #C9D6E2; padding: 8px 20px; font-size: 13.5px; font-weight: 500; color: #3D5A80; display: flex; align-items: center; }
@@ -4134,7 +4138,11 @@ const CSS = `
 .bfm-rail { width: 226px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 82px; }
 .bfm-frontbtn { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: none; background: transparent; border-radius: 8px; text-align: left; font-size: 14.5px; font-weight: 500; color: ${INK}; width: 100%; }
 .bfm-frontbtn:hover { background: #E8EBE7; }
+.bfm-frontbtn { position: relative; transition: background var(--bfm-dur-quick, .22s) var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)); }
 .bfm-frontbtn.active { background: #fff; box-shadow: 0 1px 3px rgba(26,33,41,.1); font-weight: 600; }
+/* A3(6) front-rail select: a left accent bar grows in (scaleY 0→1) when the front
+   activates. Rests fully drawn. Uses currentColor-neutral INK accent. */
+.bfm-frontbtn.active::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: ${INK}; transform-origin: center top; animation: v26-railbar-in var(--bfm-dur-quick, .22s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)) both; }
 .bfm-frontdot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
 .bfm-frontname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bfm-frontload { font-family: ui-monospace, monospace; font-size: 12px; color: #8B948E; }
@@ -5477,6 +5485,9 @@ const CSS = `
    (used by row .bfm-chk + modal .bfm-subcheck). Rests at scale 1 / opacity 1. */
 .bfm-chkglyph { display: inline-block; transform-origin: center; animation: v26-chk-pop var(--bfm-dur-quick, .22s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)) both; }
 @keyframes v26-chk-pop { 0% { opacity: 0; transform: scale(.6); } 55% { opacity: 1; transform: scale(1.18); } 100% { opacity: 1; transform: scale(1); } }
+/* (3) Tab fill swap — INK pill wipes in horizontally. (6) Front-rail accent bar. */
+@keyframes v26-tab-fill { from { transform: scaleX(.6); opacity: .4; } to { transform: scaleX(1); opacity: 1; } }
+@keyframes v26-railbar-in { from { transform: scaleY(0); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
 `;
 
 
@@ -5488,6 +5499,7 @@ const darkCSS = (P) => `
 .bfm-tabs { background: ${P.soft}; }
 .bfm-tab { color: ${P.sub}; }
 .bfm-tab.active { background: ${P.btn}; color: ${P.btnInk}; }
+.bfm-tab.active::before { background: ${P.btn}; }
 .bfm-triagebar { background: ${P.panel2}; border-color: ${P.line}; color: ${P.accent}; }
 .bfm-card { background: ${P.panel}; border-color: ${P.line}; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .bfm-eyebrow { color: ${P.sub}; }
@@ -5498,6 +5510,7 @@ const darkCSS = (P) => `
 .bfm-frontbtn { color: ${P.ink}; }
 .bfm-frontbtn:hover { background: ${P.soft}; }
 .bfm-frontbtn.active { background: ${P.panel}; box-shadow: 0 1px 3px rgba(0,0,0,.45); }
+.bfm-frontbtn.active::before { background: ${P.accent}; }
 .bfm-frontload { color: ${P.faint}; }
 .bfm-btn { background: ${P.btn}; color: ${P.btnInk}; }
 .bfm-ghost { border-color: ${P.line}; color: ${P.sub}; }
