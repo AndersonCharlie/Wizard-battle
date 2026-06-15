@@ -99,6 +99,13 @@ const text = () => (global.document.getElementById("root").textContent || "");
 const q = (sel) => [...global.document.querySelectorAll(sel)];
 const byText = (sel, re) => q(sel).find((el) => re.test(el.textContent || ""));
 async function click(el) { if (!el) return false; el.dispatchEvent(new global.window.MouseEvent("click", { bubbles: true, cancelable: true })); await sleep(120); return true; }
+function typeInto(el, val) {
+  if (!el) return false;
+  const proto = el.tagName === "TEXTAREA" ? global.window.HTMLTextAreaElement.prototype : global.window.HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, "value").set.call(el, val);
+  el.dispatchEvent(new global.window.Event("input", { bubbles: true }));
+  return true;
+}
 
 /* node-level unhandled rejections route to the active scenario's error list */
 let CUR_ERRS = null;
@@ -197,17 +204,37 @@ async function run() {
     assert(true, "theme switches did not error");
     await click(byText("button", /^Done$/));
 
-    // war room council
+    // war room council — open, assert the r3 ✕/Skip controls, close via ✕
     await click(byText("button", /War Room/));
-    await sleep(200);
+    await sleep(220);
     assert(/ORDER OF MARCH|council|Archmage/i.test(text()), "war room council opened");
-    // click a knight marker / rank then exit via Escape
-    global.document.dispatchEvent(new global.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    await sleep(150);
+    assert(!!q(".bfm-cs-close")[0], "war room ✕ close control present");
+    assert(!!byText("button", /Skip/), "war room Skip control present");
+    await click(q(".bfm-cs-close")[0]);
+    await sleep(160);
+    assert(!/ORDER OF MARCH/.test(text()), "war room ✕ closed the council");
 
-    // complete first task
-    const chk = q(".bfm-chk")[0];
-    await click(chk);
+    // add a battlefront via the stable modal (r3 fix for the broken button)
+    await click(byText("button", /\+ Add battlefront/));
+    await sleep(120);
+    assert(/New battlefront/.test(text()), "add-front modal opened");
+    typeInto(q(".bfm-modal .bfm-input")[0], "Harness Front");
+    await sleep(60);
+    await click(byText("button", /^Create$/));
+    await sleep(160);
+    assert(/Harness Front/i.test(text()), "new battlefront created via the modal");
+
+    // delete-front: open the move-then-delete modal from the front's trash control, then cancel
+    await click(q('[aria-label="Delete front"]')[0]);
+    await sleep(120);
+    assert(/Delete /.test(text()), "delete-front modal opened");
+    await click(byText("button", /^Cancel$/));
+    await sleep(80);
+
+    // complete a task (Priority view lists all open tasks)
+    await click(byText(".bfm-tab", /Priority/));
+    await sleep(120);
+    await click(q(".bfm-chk")[0]);
     assert(true, "task complete did not error");
 
     // add task via "+ New"

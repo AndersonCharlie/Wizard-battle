@@ -497,7 +497,7 @@ function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) 
   );
 }
 
-function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, gearOf = () => 0, fancyIds = new Set(), onSpeak, onMarchFront }) {
+function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, onClose, gearOf = () => 0, fancyIds = new Set(), onSpeak, onMarchFront }) {
   const t0 = todayStr();
   const kname = (f) => (CREATURES[f.creature] || {}).name || "Knight";
   // prod-7: local dependency awareness scoped to this scene's items prop.
@@ -594,23 +594,24 @@ function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, g
   // r3(#4): advance past the current council line without answering it (mirrors the scene click,
   // but also dismisses a pinged marker bubble first). Stops at the last line.
   const skip = () => { if (pinged) { setPinged(null); return; } setStep((x) => Math.min(x + 1, lines.length - 1)); };
-  // r3(#4): Escape on the council root closes the war room (onAdjourn → closeWarRoom). When focus is
-  // in the address input we follow the app convention (blur first) and stopPropagation so the global
-  // Esc handler doesn't ALSO fire a (conflicting "pause") close on the same keystroke.
+  // r3.1: Escape closes the war room CONSISTENTLY with the global Esc handler and the ✕ button —
+  // closeWarRoom(false) (pause / resumable). Only the explicit "Adjourn" button finishes (true).
+  // In an input we follow the app convention (blur first) and stopPropagation so the global Esc
+  // handler doesn't ALSO fire on the same keystroke.
   const onRootKey = (e) => {
     if (e.key !== "Escape") return;
     e.stopPropagation();
     const tag = (e.target.tagName || "").toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select") { e.target.blur(); return; }
     e.preventDefault();
-    if (onAdjourn) onAdjourn();
+    if (onClose) onClose();
   };
   const mpos = (i) => ({ x: 15 + ((i * 37) % 68), y: 24 + ((i * 53) % 46) });
   return (
     <div className="bfm-councilscene" tabIndex={-1} onKeyDown={onRootKey} onClick={() => { if (pinged) { setPinged(null); return; } setStep((x) => Math.min(x + 1, lines.length - 1)); }}>
-      {/* r3(#4): always-visible close — exits the war room (onAdjourn → closeWarRoom) from any phase. */}
+      {/* r3.1: always-visible close — pauses & exits the war room (onClose → closeWarRoom(false), resumable). */}
       <button className="bfm-cs-close" title="Close war room (Esc)" aria-label="Close war room"
-        onClick={(e) => { e.stopPropagation(); if (onAdjourn) onAdjourn(); }}>{"✕"}</button>
+        onClick={(e) => { e.stopPropagation(); if (onClose) onClose(); }}>{"✕"}</button>
       <div className="bfm-cs-wall" />
       {/* v26 anim: ambient council haze + floor glow (pointer-events none, below .bfm-cs-main) */}
       <div className="bfm-cs-haze" />
@@ -1236,7 +1237,7 @@ function DeleteFrontModal({ front, fronts, count, onMoveAndDelete, onDeleteWithT
   const onlyFront = others.length === 0;
   return (
     <div className="bfm-backdrop" onClick={onClose}>
-      <div className="bfm-modal" onClick={(e) => e.stopPropagation()} ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="bfm-delfrontmodal-head">
+      <div className="bfm-modal" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); } }} ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="bfm-delfrontmodal-head">
         <div className="bfm-modalhead" id="bfm-delfrontmodal-head">Delete {front.name}</div>
         {!nonEmpty && (
           <div className="bfm-empty" style={{ paddingTop: 0 }}>This front is clear. Remove it?</div>
@@ -1584,10 +1585,8 @@ export default function BattleFrontManager() {
   const [activeFront, setActiveFront] = useState("all");
   const [modal, setModal] = useState(null);
   const [frontsModal, setFrontsModal] = useState(false);
-  const [editingFront, setEditingFront] = useState(null); // design-r2-1: inline front rename
-  const [frontNameDraft, setFrontNameDraft] = useState("");
-  const [addingFront, setAddingFront] = useState(false); // design-r5-1: inline add-front in rail
-  const [newFrontName, setNewFrontName] = useState("");
+  // r3.1: removed dead inline-front state (editingFront/addingFront/etc.) — add/rename now flow
+  // through the stable top-level FrontNameModal.
   // r3(#2): drives the STABLE FrontNameModal for create/rename — replaces the focus-fragile
   // inline inputs. Shape: null | { mode:"create"|"rename", frontId } (frontId only for rename).
   const [frontModal, setFrontModal] = useState(null);
@@ -2485,8 +2484,6 @@ export default function BattleFrontManager() {
     setFronts((p) => [...p, { id: nid, name: nm, color: FRONT_COLORS[p.length % FRONT_COLORS.length], creature: CREATURE_KEYS[p.length % CREATURE_KEYS.length], note: "", order: p.length }]);
     setActiveFront(nid);
     setView("fronts");
-    setAddingFront(false);
-    setNewFrontName("");
   };
   // r3(#2): rename a front by id (used by the stable FrontNameModal in rename mode).
   const renameFront = (frontId, name) => {
@@ -3491,7 +3488,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
               gcalToday={((gcal && gcal.events) || []).filter((e) => e.date === todayStr()).length}
               gearOf={knightGear} fancyIds={fancyIds} onSpeak={(t) => sendAssist(t)}
               onMarchFront={(fid) => { setWarPhase("fronts"); switchFront(fid); }}
-              onProceed={() => setWarPhase("fronts")} onAdjourn={() => closeWarRoom(true)} />
+              onProceed={() => setWarPhase("fronts")} onAdjourn={() => closeWarRoom(true)} onClose={() => closeWarRoom(false)} />
           )}
 
           <div className="bfm-warpanel" key={warFront.id}>
@@ -4638,14 +4635,7 @@ const CSS = `
   font-weight: 700; font-size: var(--bfm-fs-eyebrow, 15px); letter-spacing: 0.15em;
   display: inline-flex; align-items: center; gap: var(--bfm-sp-2, 8px); line-height: 1.1;
 }
-.bfm-frontnameedit {
-  font-family: var(--bfm-font-display, 'Barlow Condensed', sans-serif);
-  font-weight: 700; font-size: var(--bfm-fs-eyebrow, 15px); letter-spacing: 0.12em;
-  color: var(--bfm-ink, ${INK}); background: var(--bfm-surface, #fff);
-  border: 1px solid var(--bfm-line, ${LINE}); border-radius: var(--bfm-radius-sm, 6px);
-  padding: 2px 8px; max-width: 100%; text-transform: uppercase;
-}
-.bfm-frontnameedit:focus-visible { outline: 2px solid var(--bfm-accent, ${SIGNAL}); outline-offset: 1px; }
+/* r3.1: removed orphaned .bfm-frontnameedit (inline rename → FrontNameModal, which uses .bfm-input) */
 
 /* design-r3-2 / design-r13-2: subtask hierarchy. A child row is indented with a
    left guide-rail so it reads as belonging to the parent above; title is slightly
@@ -4756,7 +4746,6 @@ const CSS = `
   opacity: .85; transition: opacity .15s ease, background .15s ease;
 }
 .bfm-addfront:hover { opacity: 1; background: var(--bfm-field, ${FIELD}); }
-.bfm-addfront-input { width: 100%; margin-top: var(--bfm-sp-1, 4px); text-transform: none; letter-spacing: .02em; }
 
 /* design-r3-1 / design-r13-2: hover-revealed '+ subtask' affordance under a task
    row. Rests at opacity 0 on fine pointers, fades in on .bfm-row:hover; always
@@ -5157,7 +5146,6 @@ const darkCSS = (P) => `
 /* design-r13-2: dark overrides for the new R2/R3/R5 usability surfaces so themes
    stay consistent (the parchment defaults bake #fff/light line via fallbacks that
    are wrong on dark cards). Parameterized once for all dark themes. */
-.bfm-frontnameedit { background: ${P.bg}; border-color: ${P.line}; color: ${P.ink}; }
 .bfm-frontrename { color: ${P.sub}; }
 .bfm-addfront { border-color: ${P.line}; color: ${P.wiz}; }
 .bfm-addfront:hover { background: ${P.soft}; }
