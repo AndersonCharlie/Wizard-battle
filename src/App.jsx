@@ -1850,7 +1850,24 @@ export default function BattleFrontManager() {
     const r = el?.getBoundingClientRect();
     return r && r.width && r.bottom > 0 && r.top < window.innerHeight ? r : null;
   };
-  const setStatusDone = (id) => { pushUndo(`complete '${short(itemsRef.current.find((x) => x.id === id)?.title || "task", 24)}'`); setItems((p) => p.map((i) => (i.id === id ? { ...i, status: "done", completedAt: Date.now() } : i))); };
+  const setStatusDone = (id) => {
+    pushUndo(`complete '${short(itemsRef.current.find((x) => x.id === id)?.title || "task", 24)}'`);
+    // R9: recurring task -> auto-spawn next occurrence (recurring SUBtask respawns TOP-LEVEL: drop parentId)
+    const it = itemsRef.current.find((x) => x.id === id);
+    let clone = null;
+    if (it && it.recurrence && it.recurrence !== "none") {
+      const base = it.due && it.due >= todayStr() ? it.due : todayStr();
+      const next = nextRecurDue(base, it.recurrence);
+      if (next) {
+        clone = { ...it, id: uid(), status: "open", completedAt: null, due: next, createdAt: Date.now(), aiRank: null, aiNote: null, reschedules: 0, parentId: null };
+      }
+    }
+    setItems((p) => {
+      const flipped = p.map((i) => (i.id === id ? { ...i, status: "done", completedAt: Date.now() } : i));
+      return clone ? [...flipped, clone] : flipped;
+    });
+    if (clone) markSpawned([clone.id]);
+  };
 
   const victoryBurst = (id) => {
     if (reduced) return;
