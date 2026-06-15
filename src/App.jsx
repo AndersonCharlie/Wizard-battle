@@ -910,13 +910,17 @@ function FrontChip({ front, onClick }) {
 
 /* ═══════════════ task row ═══════════════ */
 
-function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDelete, showFront = true, aiNote, burning, spawned, scorched, levitating, subCount = 0, subTotal = 0 }) {
+function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDelete, showFront = true, aiNote, burning, spawned, scorched, levitating, subCount = 0, subTotal = 0, isSub = false, expanded = false, onToggleExpand, onAddSub }) {
   const t = todayStr();
   const overdue = it.status === "open" && it.due && it.due < t;
   const dueToday = it.status === "open" && it.due === t;
   const dep = it.status === "open" && DEP_RE.test(it.notes || "");
+  const [addingSub, setAddingSub] = useState(false); // design-r3-1: inline +subtask input
+  const [subText, setSubText] = useState("");
+  const commitSub = () => { const v = subText.trim(); if (v && onAddSub) onAddSub(it.id, v); setSubText(""); setAddingSub(false); };
+  const canAddSub = onAddSub && it.type === "task" && !it.parentId;
   return (
-    <div className={`bfm-row ${it.status === "done" ? "done" : ""} ${burning ? "burning" : ""} ${spawned ? "spawn" : ""} ${scorched ? "scorch" : ""} ${levitating ? "levitate" : ""}`} data-iid={it.id}>
+    <div className={`bfm-row ${isSub ? "sub" : ""} ${it.status === "done" ? "done" : ""} ${burning ? "burning" : ""} ${spawned ? "spawn" : ""} ${scorched ? "scorch" : ""} ${levitating ? "levitate" : ""}`} data-iid={it.id}>
       <button className="bfm-chk" aria-label={it.status === "done" ? "Mark open" : "Mark done"} onClick={() => onToggle(it.id)}
         style={{ borderColor: front?.color || INK, background: it.status === "done" ? (front?.color || INK) : "transparent" }}>
         {it.status === "done" ? "✓" : ""}
@@ -937,7 +941,9 @@ function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDel
         {it.status === "open" && <button className="bfm-snz" title="Push 1 day" onClick={() => onSnooze(it.id)}>+1d</button>}
         {it.estMin ? <span className="bfm-est">~{fmtMin(it.estMin)}</span> : null}
         {it.recurrence && it.recurrence !== "none" ? <span className="bfm-est" title={`Repeats ${it.recurrence}`}>{"↻"} {it.recurrence}</span> : null}
-        {subTotal ? <span className="bfm-est" title={`Subtasks: ${subTotal - subCount}/${subTotal} done — click the task to manage`}>{"\u25b8"} {subTotal - subCount}/{subTotal}</span> : null}
+        {subTotal ? (onToggleExpand
+          ? <button className={`bfm-est bfm-subchip ${expanded ? "open" : ""}`} title={`Subtasks: ${subTotal - subCount}/${subTotal} done — click to ${expanded ? "collapse" : "expand"}`} onClick={(e) => { e.stopPropagation(); onToggleExpand(it.id); }}>{expanded ? "\u25be" : "\u25b8"} {subTotal - subCount}/{subTotal}</button>
+          : <span className="bfm-est" title={`Subtasks: ${subTotal - subCount}/${subTotal} done — click the task to manage`}>{"\u25b8"} {subTotal - subCount}/{subTotal}</span>) : null}
         {showFront && <FrontChip front={front} onClick={() => onFront && onFront(front.id)} />}
         {it.due && (
           <span className="bfm-due" style={{ color: overdue ? SIGNAL : dueToday ? INK : "#6B7470", fontWeight: overdue || dueToday ? 700 : 500 }}>
@@ -1504,6 +1510,8 @@ export default function BattleFrontManager() {
   const [frontNameDraft, setFrontNameDraft] = useState("");
   const [addingFront, setAddingFront] = useState(false); // design-r5-1: inline add-front in rail
   const [newFrontName, setNewFrontName] = useState("");
+  const [expandedSubs, setExpandedSubs] = useState(() => new Set()); // design-r3-2: inline-expanded parents
+  const toggleSubExpand = (id) => setExpandedSubs((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const [brainFront, setBrainFront] = useState(null);
   const [sortMode, setSortMode] = useState("smart");
   const [aiBusy, setAiBusy] = useState(false);
@@ -3008,6 +3016,20 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
   const pressures = fronts.map((f) => ({ f, p: frontPressure(f.id, items) })).sort((a, b) => b.p.w - a.p.w);
   const rowProps = { onToggle: toggle, onEdit: (it) => setModal({ ...it }), onSnooze: snooze, onGcal: (it) => gcalPush(it), onDelete: (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "task", 24)}'`); blastDelete(id, () => setItems((p) => p.filter((x) => x.id !== id))); say(`Incinerated. Say "undo" to bring it back.`, 4500); }, onFront: (fid) => { setView("fronts"); setActiveFront(fid); } };
   const rowExtras = (it) => ({ burning: burning.has(it.id), spawned: spawned.has(it.id), scorched: scorched.has(it.id), levitating: levitating.has(it.id), subCount: items.filter((x) => x.parentId === it.id && x.status === "open").length, subTotal: items.filter((x) => x.parentId === it.id).length });
+  // design-r3-2: render a parent row, and when expanded, its child subtasks
+  // indented beneath it (TaskRow isSub). The subTotal chip caret toggles expand.
+  // Children only render here (lists feeding this go through sortItems which already
+  // filters !parentId, so no double-render). Open children sort before done.
+  const renderWithSubs = (it, front, showFront) => {
+    const kids = items.filter((x) => x.parentId === it.id).sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0));
+    const open = expandedSubs.has(it.id) && kids.length > 0;
+    return (
+      <React.Fragment key={it.id}>
+        <TaskRow it={it} front={front} showFront={showFront} expanded={open} onToggleExpand={toggleSubExpand} {...rowProps} {...rowExtras(it)} />
+        {open && kids.map((k) => <TaskRow key={k.id} it={k} front={front || fMap[k.frontId]} showFront={false} isSub {...rowProps} {...rowExtras(k)} />)}
+      </React.Fragment>
+    );
+  };
   const focusTask = focus?.id ? items.find((i) => i.id === focus.id) : null;
   const mLevel = momentumLevel(momentum);
   const overlayOn = !!(focus || warRoom || recovery);
@@ -3146,12 +3168,12 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       {overdue.length > 0 && (
         <div className="bfm-card" style={{ borderLeft: `4px solid ${SIGNAL}` }}>
           <div className="bfm-eyebrow" style={{ color: SIGNAL }}>OVERDUE</div>
-          {sortItems(overdue).map((it) => <TaskRow key={it.id} it={it} front={fMap[it.frontId]} {...rowProps} {...rowExtras(it)} />)}
+          {sortItems(overdue).map((it) => renderWithSubs(it, fMap[it.frontId], true))}
         </div>
       )}
       <div className="bfm-card">
         <div className="bfm-eyebrow">DUE TODAY</div>
-        {dueToday.length ? sortItems(dueToday).map((it) => <TaskRow key={it.id} it={it} front={fMap[it.frontId]} {...rowProps} {...rowExtras(it)} />)
+        {dueToday.length ? sortItems(dueToday).map((it) => renderWithSubs(it, fMap[it.frontId], true))
           : <div className="bfm-empty">Nothing due today. Pull from P1s below or tell the wizard what's next.
               <div className="bfm-emptycta">
                 <button className="bfm-btn" onClick={() => newDraft()}>+ Add a task</button>
@@ -3161,7 +3183,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       </div>
       <div className="bfm-card">
         <div className="bfm-eyebrow">P1 — OPEN</div>
-        {triageFilter(p1s).length ? sortItems(triageFilter(p1s)).map((it) => <TaskRow key={it.id} it={it} front={fMap[it.frontId]} {...rowProps} {...rowExtras(it)} />)
+        {triageFilter(p1s).length ? sortItems(triageFilter(p1s)).map((it) => renderWithSubs(it, fMap[it.frontId], true))
           : <div className="bfm-empty">No open P1s.</div>}
       </div>
       <div className="bfm-card">
@@ -3206,7 +3228,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
     return list.map((f) => {
       const fItems = items.filter((i) => i.frontId === f.id);
       const open = sortItems(triageFilter(fItems.filter((i) => i.status === "open")));
-      const done = fItems.filter((i) => i.status === "done");
+      const done = fItems.filter((i) => i.status === "done" && !i.parentId); // design-r3-2: top-level only; done subtasks show nested under their parent
       const c = CREATURES[f.creature];
       return (
         <div key={f.id} className="bfm-card" style={{ borderLeft: `4px solid ${f.color}`, position: "relative" }}>
@@ -3248,7 +3270,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
           {creatureTalk?.frontId === f.id && (
             <div className="bfm-creaturebubble"><KnightSprite color={f.color} size={15} detail="low" /> <b>{c?.name}:</b> {creatureTalk.text}</div>
           )}
-          {open.length ? open.map((it) => <TaskRow key={it.id} it={it} front={f} showFront={false} {...rowProps} {...rowExtras(it)} />)
+          {open.length ? open.map((it) => renderWithSubs(it, f, false))
             : <div className="bfm-empty">Front is clear. Add the next move or brainstorm one.
                 <div className="bfm-emptycta">
                   <button className="bfm-btn" onClick={() => newDraft({ frontId: f.id })}>+ Add</button>
@@ -3279,9 +3301,16 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
           <button className="bfm-btn" onClick={aiResort} disabled={aiBusy}>{aiBusy ? "Thinking…" : "↯ AI re-sort"}</button>
         </div>
         {aiErr && <div className="bfm-empty" style={{ color: SIGNAL }}>{aiErr}</div>}
-        {open.length ? open.map((it) => (
-          <TaskRow key={it.id} it={it} front={fMap[it.frontId]} aiNote={sortMode === "ai" ? it.aiNote : null} {...rowProps} {...rowExtras(it)} />
-        )) : <div className="bfm-empty">No open tasks anywhere. Either you're winning or the board's stale.
+        {open.length ? open.map((it) => {
+          const kids = items.filter((x) => x.parentId === it.id).sort((a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0));
+          const ex = expandedSubs.has(it.id) && kids.length > 0;
+          return (
+            <React.Fragment key={it.id}>
+              <TaskRow it={it} front={fMap[it.frontId]} aiNote={sortMode === "ai" ? it.aiNote : null} expanded={ex} onToggleExpand={toggleSubExpand} {...rowProps} {...rowExtras(it)} />
+              {ex && kids.map((k) => <TaskRow key={k.id} it={k} front={fMap[k.frontId]} showFront={false} isSub {...rowProps} {...rowExtras(k)} />)}
+            </React.Fragment>
+          );
+        }) : <div className="bfm-empty">No open tasks anywhere. Either you're winning or the board's stale.
               <div className="bfm-emptycta"><button className="bfm-btn" onClick={() => newDraft()}>+ New task</button></div>
             </div>}
       </div>
@@ -4507,6 +4536,22 @@ const CSS = `
   padding: 2px 8px; max-width: 100%; text-transform: uppercase;
 }
 .bfm-frontnameedit:focus-visible { outline: 2px solid var(--bfm-accent, ${SIGNAL}); outline-offset: 1px; }
+
+/* design-r3-2 / design-r13-2: subtask hierarchy. A child row is indented with a
+   left guide-rail so it reads as belonging to the parent above; title is slightly
+   smaller + de-emphasized. Layout only (no animation). Visible at rest. */
+.bfm-row.sub {
+  margin-left: var(--bfm-sp-5, 24px);
+  padding-left: var(--bfm-sp-3, 12px);
+  border-left: 2px solid var(--bfm-line, ${LINE});
+  border-bottom-color: transparent;
+}
+.bfm-row.sub .bfm-rowtitle { font-size: var(--bfm-fs-sm, 13.5px); color: var(--bfm-sub, #6B7470); }
+.bfm-row.sub .bfm-chk { width: 18px; height: 18px; }
+/* design-r3-2: the subtask-count chip becomes a real toggle button. */
+.bfm-subchip { border: none; cursor: pointer; font-weight: 600; transition: transform .12s ease; }
+.bfm-subchip:hover { transform: scale(1.05); color: var(--bfm-wiz, ${WIZ}); }
+.bfm-subchip.open { color: var(--bfm-wiz, ${WIZ}); }
 
 /* ═══ v26 PRODUCTIVITY ═══ */
 /* Productivity tail fence: first-move card, dependency/blocked markers.
