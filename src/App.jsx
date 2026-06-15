@@ -503,7 +503,7 @@ function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) 
         <div className="bfm-ob-dots" aria-hidden="true">{STEPS.map((_, i) => <span key={i} className={i === step ? "on" : i < step ? "done" : ""} />)}</div>
 
         {cur.key === "welcome" && (
-          <div className="bfm-ob-body">
+          <div className="bfm-ob-body" key={cur.key}>
             <h2>Welcome to the War Room.</h2>
             <p>I'm your war-room wizard. In about a minute, we'll map your world into <b>battle fronts</b> \u2014 each guarded by a knight \u2014 and line up your first orders. Ready to build your map?</p>
             <div className="bfm-ob-actions"><button className="bfm-ghost" onClick={() => setPrefs((p) => ({ ...p, onboarded: true }))}>Skip orientation</button><button className="bfm-btn big" onClick={next} autoFocus>{"\u2694\uFE0F"} Begin orientation {"\u2192"}</button></div>
@@ -511,7 +511,7 @@ function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) 
         )}
 
         {cur.key === "groq" && (
-          <div className="bfm-ob-body">
+          <div className="bfm-ob-body" key={cur.key}>
             <h2>First \u2014 give me a brain.</h2>
             <p>The wizard runs on a <b>free</b> AI key from Groq (no credit card). Grab one at <b>console.groq.com</b> {"\u2192"} API Keys, and paste it here. You can skip and add it later in Settings, but I'll be far smarter with it.</p>
             <input className="bfm-cs-input" type="password" placeholder="gsk_\u2026 paste your free Groq key" value={prefs.groqKey || ""} onChange={(e) => setPrefs((p) => ({ ...p, groqKey: e.target.value }))} onBlur={(e) => setPrefs((p) => ({ ...p, groqKey: e.target.value.trim() }))} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setPrefs((p) => ({ ...p, groqKey: (p.groqKey || "").trim() })); next(); } }} style={{ width: "100%" }} />
@@ -520,7 +520,7 @@ function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) 
         )}
 
         {cur.key === "calendar" && (
-          <div className="bfm-ob-body">
+          <div className="bfm-ob-body" key={cur.key}>
             <h2>Bring in your calendar? <span className="bfm-ob-opt">optional</span></h2>
             <p>Connect Google Calendar so your real events sit on the war map. {calClientId ? "Tap connect and approve read-only access." : "This activates once your app's Google Client ID is set in Settings (one-time setup) \u2014 you can do it later."}</p>
             {calClientId
@@ -532,7 +532,7 @@ function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) 
         )}
 
         {["goals", "fronts", "urgent", "blockers"].includes(cur.key) && (
-          <div className="bfm-ob-body">
+          <div className="bfm-ob-body" key={cur.key}>
             <h2>{cur.q}</h2>
             <textarea className="bfm-ob-text" placeholder={cur.ph} value={ans[cur.field]} onChange={set(cur.field)} autoFocus rows={4}
               onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); if (cur.key === "blockers" || ans[cur.field].trim()) next(); } }} />
@@ -547,7 +547,7 @@ function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) 
         )}
 
         {cur.key === "forge" && (
-          <div className="bfm-ob-body">
+          <div className="bfm-ob-body" key={cur.key}>
             {busy ? (
               <div className="bfm-ob-forging">
                 <div className="bfm-ob-rune" />
@@ -1014,7 +1014,7 @@ function FrontChip({ front, onClick }) {
 
 /* ═══════════════ task row ═══════════════ */
 
-function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDelete, showFront = true, aiNote, burning, spawned, scorched, levitating, subCount = 0, subTotal = 0, isSub = false, subIndex = 0, expanded = false, onToggleExpand, onAddSub, onObjection }) {
+function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDelete, showFront = true, aiNote, burning, culling, spawned, scorched, levitating, subCount = 0, subTotal = 0, isSub = false, subIndex = 0, expanded = false, onToggleExpand, onAddSub, onObjection }) {
   const t = todayStr();
   const overdue = it.status === "open" && it.due && it.due < t;
   const dueToday = it.status === "open" && it.due === t;
@@ -1024,7 +1024,7 @@ function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDel
   const commitSub = () => { const v = subText.trim(); if (v && onAddSub) onAddSub(it.id, v); setSubText(""); setAddingSub(false); };
   const canAddSub = onAddSub && it.type === "task" && !it.parentId;
   return (
-    <div className={`bfm-row ${isSub ? "sub" : ""} ${it.status === "done" ? "done" : ""} ${burning ? "burning" : ""} ${spawned ? "spawn" : ""} ${scorched ? "scorch" : ""} ${levitating ? "levitate" : ""}`} data-iid={it.id} style={isSub ? { animationDelay: `${Math.min(subIndex, 8) * 0.04}s` } : undefined}>
+    <div className={`bfm-row ${isSub ? "sub" : ""} ${it.status === "done" ? "done" : ""} ${burning ? "burning" : ""} ${culling ? "culling" : ""} ${spawned ? "spawn" : ""} ${scorched ? "scorch" : ""} ${levitating ? "levitate" : ""}`} data-iid={it.id} style={isSub ? { animationDelay: `${Math.min(subIndex, 8) * 0.04}s` } : undefined}>
       <button className={`bfm-chk ${it.status === "done" ? "done" : ""}`} aria-label={it.status === "done" ? "Mark open" : "Mark done"} onClick={() => onToggle(it.id)}
         style={{ borderColor: front?.color || INK, background: it.status === "done" ? (front?.color || INK) : "transparent" }}>
         {it.status === "done" ? <span className="bfm-chkglyph">✓</span> : ""}
@@ -1953,6 +1953,7 @@ export default function BattleFrontManager() {
   const fxId = useRef(0);
   const fxTimers = useRef(new Set()); // S6-A: live fx-expiry timer ids, cleared on unmount (no setState after teardown)
   const [burning, setBurning] = useState(() => new Set());
+  const [culling, setCulling] = useState(() => new Set()); // S12: cold-cull rows (delete), parallel to warm 'burning' (completion); in-memory only, never serialized
   const [spawned, setSpawned] = useState(() => new Set());
   const [scorched, setScorched] = useState(() => new Set());
   const [levitating, setLevitating] = useState(() => new Set());
@@ -2166,6 +2167,31 @@ export default function BattleFrontManager() {
       fn();
       setBurning((p) => { const n = new Set(p); ids.forEach((id) => n.delete(id)); return n; });
     }, 480 + ids.length * stagger);
+  };
+  // S12: feature-detected, gated, try/caught haptic. Node's navigator has no .vibrate — an unguarded call
+  // would red the zero-error gate, so the guard is load-bearing. Default-off (prefs.haptics undefined).
+  const buzz = (pattern) => {
+    if (reduced || !prefsRef.current.haptics) return;
+    try { if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(pattern); } catch { /* noop */ }
+  };
+  // S12: the SINGLE cold-cull seam — distinct from the warm burnThen. Routine deletion is housekeeping, not
+  // a victory: rows desaturate + tilt + slide-left + collapse (the .culling class). `fn` is S6's removeItem/
+  // removeItems (the data seam) so this never re-edits blastDelete. 620ms settle (slightly longer than burn's
+  // 480 so the cold collapse reads). REUSE point: if all delete paths fold into one removeItem later, they keep
+  // calling cullThen for the visual. Cold boomdark fx (underused) instead of the warm throwBall/burst.
+  const cullThen = (ids, fn, stagger = 0) => {
+    ids.forEach((id, i) => setTimeout(() => setCulling((p) => new Set(p).add(id)), i * stagger));
+    buzz(18);
+    setTimeout(() => {
+      fn();
+      setCulling((p) => { const n = new Set(p); ids.forEach((id) => n.delete(id)); return n; });
+    }, 620 + ids.length * stagger);
+  };
+  // S12: cold single-cull replacing the warm blastDelete for routine deletion. A short cold boomdark sweep
+  // at the row, then the collapse. Reuses removeItem via the caller-supplied `after`. Reduced-motion → instant.
+  const cullDelete = (id, after) => {
+    if (!reduced) { const r = itemRect(id); if (r) addFx({ kind: "boomdark", x: r.left + Math.min(120, r.width / 2), y: r.top + r.height / 2 }, 600); }
+    cullThen([id], after);
   };
   const markSpawned = (ids) => {
     setSpawned((p) => { const n = new Set(p); ids.forEach((id) => n.add(id)); return n; });
@@ -2791,7 +2817,7 @@ export default function BattleFrontManager() {
   // Undo is child-safe — pushUndo snapshots the full items array. Future cull motion routes through here.
   const removeItem = (id) => setItems((p) => p.filter((i) => i.id !== id && i.parentId !== id));
   const removeItems = (ids) => { const set = new Set(ids); setItems((p) => p.filter((i) => !set.has(i.id) && !set.has(i.parentId))); };
-  const deleteItem = (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "item", 24)}'`); setModal(null); blastDelete(id, () => removeItem(id)); say(`Burned to ash. Say "undo" to bring it back.`, 4500); };
+  const deleteItem = (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "item", 24)}'`); setModal(null); cullDelete(id, () => removeItem(id)); say(`Culled. Say "undo" to bring it back.`, 4500); }; // S12: cold cull, not warm burn
   const newDraft = (over = {}) => {
     // design-r5-2: with zero fronts a task would get frontId:undefined. Steer the
     // user to forge a front first instead of opening a broken modal.
@@ -3301,8 +3327,9 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       }
       if (a.type === "reopen" && a.ids?.length) setItems((p) => p.map((it) => (a.ids.includes(it.id) ? { ...it, status: "open", completedAt: null } : it)));
       if (a.type === "delete" && a.ids?.length) {
-        for (const id of a.ids) { throwAtItem(id, () => {}); await sleep(220); }
-        burnThen(a.ids, () => removeItems(a.ids), 80);
+        // S12: cold multi-cull (was warm throwAtItem + burnThen). Per-id boomdark sweep, then the collapse.
+        for (const id of a.ids) { if (!reduced) { const r = itemRect(id); if (r) addFx({ kind: "boomdark", x: r.left + Math.min(120, r.width / 2), y: r.top + r.height / 2 }, 600); } await sleep(110); }
+        cullThen(a.ids, () => removeItems(a.ids), 80);
         await sleep(500);
       }
       if (a.type === "clear_tasks") {
@@ -3393,7 +3420,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
     }
     if (m.startsWith("delete ") || m.startsWith("remove ")) {
       const it = fuzzyTask(m.replace(/^(delete|remove)\s+/, ""));
-      if (it) { pushUndo(`delete '${short(it.title, 24)}'`); blastDelete(it.id, () => removeItem(it.id)); say(`'${short(it.title, 28)}' incinerated. Say "undo" to resurrect it.`, 6000); return true; }
+      if (it) { pushUndo(`delete '${short(it.title, 24)}'`); cullDelete(it.id, () => removeItem(it.id)); say(`'${short(it.title, 28)}' culled. Say "undo" to bring it back.`, 6000); return true; } // S12: cold cull
     }
     // prod-4: reschedule — "move/reschedule/due <when> <task>" or "<task> by <when>"
     if (m.startsWith("move ") || m.startsWith("reschedule ") || m.startsWith("due ") || / \bby\b /.test(` ${m} `)) {
@@ -3590,8 +3617,8 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
     setObjDraft(null);
     say(`Draft saved into '${short(od.title, 28)}' notes. Send it and close.`, 6000);
   };
-  const rowProps = { onToggle: toggle, onEdit: (it) => setModal({ ...it }), onSnooze: snooze, onGcal: (it) => gcalPush(it), onAddSub: addSubInline, onDelete: (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "task", 24)}'`); blastDelete(id, () => removeItem(id)); say(`Incinerated. Say "undo" to bring it back.`, 4500); }, onFront: (fid) => { setView("fronts"); setActiveFront(fid); } };
-  const rowExtras = (it) => ({ burning: burning.has(it.id), spawned: spawned.has(it.id), scorched: scorched.has(it.id), levitating: levitating.has(it.id), subCount: items.filter((x) => x.parentId === it.id && x.status === "open").length, subTotal: items.filter((x) => x.parentId === it.id).length, onObjection: (it.type === "task" && it.status === "open" && isMoneyFront(fMap[it.frontId])) ? handleObjection : undefined });
+  const rowProps = { onToggle: toggle, onEdit: (it) => setModal({ ...it }), onSnooze: snooze, onGcal: (it) => gcalPush(it), onAddSub: addSubInline, onDelete: (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "task", 24)}'`); cullDelete(id, () => removeItem(id)); say(`Culled. Say "undo" to bring it back.`, 4500); }, onFront: (fid) => { setView("fronts"); setActiveFront(fid); } }; // S12: cold cull
+  const rowExtras = (it) => ({ burning: burning.has(it.id), culling: culling.has(it.id), spawned: spawned.has(it.id), scorched: scorched.has(it.id), levitating: levitating.has(it.id), subCount: items.filter((x) => x.parentId === it.id && x.status === "open").length, subTotal: items.filter((x) => x.parentId === it.id).length, onObjection: (it.type === "task" && it.status === "open" && isMoneyFront(fMap[it.frontId])) ? handleObjection : undefined });
   // design-r3-2: render a parent row, and when expanded, its child subtasks
   // indented beneath it (TaskRow isSub). The subTotal chip caret toggles expand.
   // Children only render here (lists feeding this go through sortItems which already
@@ -4009,14 +4036,14 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
             <div className="bfm-warlbl" style={{ marginTop: 14 }}>OPEN ORDERS ({warBrief.open.length})</div>
             <div className="bfm-warlist">
               {warBrief.open.slice(0, 6).map((it) => (
-                <div key={it.id} className={`bfm-warrow ${burning.has(it.id) ? "burning" : ""}`} data-iid={it.id}>
+                <div key={it.id} className={`bfm-warrow ${burning.has(it.id) ? "burning" : ""} ${culling.has(it.id) ? "culling" : ""}`} data-iid={it.id}>
                   <span className="bfm-warrowtitle">{DEP_RE.test(it.notes || "") && <span className="bfm-deptag">⛓ </span>}{it.title}</span>
                   <span className="bfm-warrowmeta">{it.due ? (it.due < t ? "OVERDUE" : fmtDate(it.due)) : ""}{it.estMin ? ` · ~${fmtMin(it.estMin)}` : ""}</span>
                   <span className="bfm-warchips" style={{ marginTop: 0 }}>
                     <button className="bfm-optchip war" onClick={() => warComplete(it.id)}>✓</button>
                     <button className="bfm-optchip war" onClick={() => warCyclePriority(it.id)}>P{it.priority}</button>
                     <button className="bfm-optchip war" onClick={() => snooze(it.id)}>→1d</button>
-                    <button className="bfm-optchip war danger" onClick={() => { burnThen([it.id], () => removeItem(it.id)); }}>🗑</button>
+                    <button className="bfm-optchip war danger" onClick={() => { cullDelete(it.id, () => removeItem(it.id)); }}>🗑</button>
                   </span>
                 </div>
               ))}
@@ -4086,7 +4113,7 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
                   <div key={id} className="bfm-reccard done"><span className="bfm-recwhy">✓ SLAIN</span><span className="bfm-rectitle" style={{ textDecoration: "line-through", opacity: 0.6 }}>{it?.title || "—"}</span></div>
                 );
                 return (
-                  <div key={id} className={`bfm-reccard ${burning.has(id) ? "burning" : ""}`} data-iid={id}>
+                  <div key={id} className={`bfm-reccard ${burning.has(id) ? "burning" : ""} ${culling.has(id) ? "culling" : ""}`} data-iid={id}>
                     <span className="bfm-recwhy">{why}</span>
                     <span className="bfm-rectitle">{it.title}</span>
                     <span className="bfm-recmeta">{fMap[it.frontId]?.name} · P{it.priority}{it.estMin ? ` · ~${fmtMin(it.estMin)}` : ""}{it.due ? ` · ${it.due < t ? "OVERDUE" : fmtDate(it.due)}` : ""}</span>
@@ -4149,7 +4176,7 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
               <div className="bfm-focuseyebrow" style={{ color: fMap[focusTask.frontId]?.color || "#B79CE8" }}>
                 {fMap[focusTask.frontId]?.name?.toUpperCase()} · P{focusTask.priority}{focusTask.estMin ? ` · ~${fmtMin(focusTask.estMin)}` : ""}{focusTask.due ? ` · DUE ${fmtDate(focusTask.due)}` : ""}
               </div>
-              <div className={`bfm-focustitle ${burning.has(focusTask.id) ? "burning" : ""}`} data-iid={focusTask.id}>{focusTask.title}</div>
+              <div className={`bfm-focustitle ${burning.has(focusTask.id) ? "burning" : ""} ${culling.has(focusTask.id) ? "culling" : ""}`} data-iid={focusTask.id}>{focusTask.title}</div>
               {focusTask.notes && <div className="bfm-focusnotes">{focusTask.notes}</div>}
               <div className="bfm-focusbtns">
                 <button className="bfm-btn focusslay" onClick={completeFocusTask}>✓ SLAIN</button>
@@ -4397,6 +4424,20 @@ const CSS = `
 .bfm.shaking { animation: bfmshake .3s ease; }
 @keyframes bfmshake { 0%,100% { transform: translate(0,0); } 25% { transform: translate(-3px,1px); } 50% { transform: translate(3px,-1px); } 75% { transform: translate(-2px,-1px); } }
 @media (prefers-reduced-motion: reduce) { .bfm *, .bfm *::before, .bfm *::after { animation: none !important; transition: none !important; } }
+/* S12 anim-18: ESSENCE tier. The blanket animation:none above erases every new MEANING for reduced-motion
+   /Minimal users. Restore the meaning as STATIC end-states (real property rules, not 1ms-duration hacks) so
+   complete-vs-cull, promotion and tier-up still communicate. These ride the SAME state classes the JS already
+   toggles, so the brief on-screen window before the row is removed reads correctly. transform/opacity/filter
+   only — held, not animated. */
+@media (prefers-reduced-motion: reduce) {
+  /* completion = warm victory held: dim + line-through already exists; hold the burning row faded out. */
+  .bfm-row.burning, .bfm-warrow.burning, .bfm-reccard.burning, .bfm-focustitle.burning { opacity: .15; }
+  /* cull = cold dismissal held: desaturated + collapsed away, visibly DIFFERENT from completion. */
+  .bfm-row.culling, .bfm-warrow.culling, .bfm-reccard.culling, .bfm-focustitle.culling { filter: grayscale(1); opacity: .1; transform: translateX(-24px) scaleY(.55); transform-origin: top center; }
+  /* completion check held green-popped; cull ring suppressed (no radiate, just the static collapse). */
+  .bfm-chkglyph { opacity: 1; transform: scale(1); }
+  .bfm-chk.done::after { display: none; }
+}
 
 .bfm-top { display: flex; align-items: center; gap: 14px; padding: 13px 20px; border-bottom: 1px solid ${LINE}; background: #fff; flex-wrap: wrap; position: sticky; top: 0; z-index: 20; }
 .bfm-brand { display: flex; flex-direction: column; line-height: 1.05; }
@@ -4445,13 +4486,31 @@ const CSS = `
 .bfm-row.done .bfm-rowtitle { text-decoration: line-through; }
 .bfm-row.burning { animation: rowburn .55s ease forwards; }
 @keyframes rowburn { 0% { background: #FFE9DA; } 40% { background: #FFD2AE; transform: scale(.985); } 100% { background: transparent; opacity: .15; } }
+/* S12 anim-10: cold 'cull' — routine deletion is housekeeping, not a victory. The row desaturates,
+   tilts, slides left and collapses (scaleY->0, origin top): a cold dismissive sweep, the opposite of
+   the warm rowburn. transform/opacity/FILTER only — never background-paint (rowburn's off-budget pattern).
+   transform-origin top so the collapse pulls the row up out of the list. */
+.bfm-row.culling, .bfm-warrow.culling, .bfm-reccard.culling, .bfm-focustitle.culling { animation: v26-cull .6s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) forwards; transform-origin: top center; }
+@keyframes v26-cull {
+  0% { filter: grayscale(0); transform: translateX(0) rotate(0) scaleY(1); opacity: 1; }
+  35% { filter: grayscale(.9); transform: translateX(-10px) rotate(-1.5deg) scaleY(1); opacity: .8; }
+  100% { filter: grayscale(1); transform: translateX(-32px) rotate(-1.5deg) scaleY(0); opacity: 0; }
+}
 .bfm-row.spawn { animation: rowspawn .8s ease; }
 @keyframes rowspawn { 0% { opacity: 0; transform: translateY(10px) scale(.97); box-shadow: 0 0 0 3px rgba(91,63,168,.4); } 60% { box-shadow: 0 0 16px 5px rgba(91,63,168,.28); } 100% { opacity: 1; box-shadow: none; } }
 .bfm-row.scorch { animation: rowscorch .8s ease; }
 @keyframes rowscorch { 0% { background: #FFE0C2; box-shadow: 0 0 14px 3px rgba(255,140,43,.45); } 100% { background: transparent; box-shadow: none; } }
 .bfm-row.levitate { transform: translateY(-7px) rotate(-.5deg); box-shadow: 0 10px 22px rgba(91,63,168,.3), 0 0 0 1.5px rgba(91,63,168,.4); background: #FBFAFE; z-index: 2; position: relative; }
-.bfm-chk { width: 20px; height: 20px; border: 2px solid; border-radius: 6px; background: transparent; flex-shrink: 0; margin-top: 1px; color: #fff; font-size: 12px; line-height: 1; padding: 0; transition: transform .12s; }
+.bfm-chk { position: relative; width: 20px; height: 20px; border: 2px solid; border-radius: 6px; background: transparent; flex-shrink: 0; margin-top: 1px; color: #fff; font-size: 12px; line-height: 1; padding: 0; transition: transform .12s; }
 .bfm-chk:hover { transform: scale(1.12); }
+/* S12 juice-9: real press feel on the highest-frequency control. On toggle-to-done the box springs back
+   (.9 -> overshoot -> rest) and a one-shot ::after ring radiates out. Keyed on the .done class so it plays
+   once per completion and reverts cleanly on reopen; transform/opacity only, rests fully drawn. The border
+   color is the front color so the ring inherits it via currentColor-ish (uses border-color), legible on any theme. */
+.bfm-chk.done { animation: v26-chk-spring var(--bfm-dur-quick, .22s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)); }
+@keyframes v26-chk-spring { 0% { transform: scale(.9); } 55% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.bfm-chk.done::after { content: ""; position: absolute; inset: -3px; border-radius: 9px; border: 2px solid; border-color: inherit; pointer-events: none; animation: v26-chk-ring .42s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) forwards; }
+@keyframes v26-chk-ring { 0% { opacity: .7; transform: scale(.7); } 100% { opacity: 0; transform: scale(1.7); } }
 .bfm-rowmain { flex: 1; min-width: 0; cursor: pointer; }
 .bfm-rowtitle { font-weight: 500; font-size: var(--bfm-fs-md, 15.5px); }
 .bfm-rownote { font-size: 13px; color: #79827C; margin-top: 1px; }
@@ -4883,7 +4942,10 @@ const CSS = `
 .bfm-ob-dots span { width: 7px; height: 7px; border-radius: 50%; background: #DDD3BE; transition: all .3s; }
 .bfm-ob-dots span.on { background: #C2563B; transform: scale(1.35); }
 .bfm-ob-dots span.done { background: #5B8C5A; }
-.bfm-ob-body { text-align: center; animation: obfade .35s ease; }
+/* (16) Onboarding step body — keyed on cur.key so each step REMOUNTS and slides in from the right
+   ("the next step arrives"), instead of the old hard-cut. obfade kept as a back-compat alias. S7 glide. */
+.bfm-ob-body { text-align: center; animation: v26-ob-step var(--bfm-dur-beat, .4s) var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) both; }
+@keyframes v26-ob-step { from { opacity: 0; transform: translateX(22px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes obfade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 .bfm-ob-body h2 { font-size: 23px; margin: 0 0 8px; color: #2A2218; line-height: 1.25; }
 .bfm-ob-body p { font-size: 14.5px; color: #6A6152; line-height: 1.55; margin: 0 0 16px; }
