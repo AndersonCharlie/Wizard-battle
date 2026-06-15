@@ -929,6 +929,9 @@ function DragonSprite() {
         <radialGradient id={gid + "f"} cx="0.25" cy="0.5" r="0.85">
           <stop offset="0%" stopColor="#FFF6D0" /><stop offset="32%" stopColor="#FFC65A" /><stop offset="68%" stopColor="#FF8C2B" /><stop offset="100%" stopColor="#D64516" />
         </radialGradient>
+        <linearGradient id={gid + "wm"} x1="0" y1="0" x2="0.65" y2="0.9">
+          <stop offset="0%" stopColor="#A7E6C0" stopOpacity="0.92" /><stop offset="40%" stopColor="#4E9C72" /><stop offset="100%" stopColor="#1F4630" />
+        </linearGradient>
       </defs>
       {/* far wing (behind body) — slightly darker, lags the front wing */}
       <g className="dwing dwing-far"><path d="M96,48 Q66,8 30,18 Q44,34 58,40 Q74,44 84,54 Z" fill="#2F6B4C" opacity="0.85" /></g>
@@ -950,11 +953,15 @@ function DragonSprite() {
       <circle cx="206" cy="42" r="2.7" fill="#1A2129" /><circle cx="207" cy="41.2" r="0.9" fill="#FFF" opacity="0.85" />
       {/* near wing (in front) — segmented membrane with veins */}
       <g className="dwing">
-        <path d="M98,50 Q70,2 30,12 Q40,28 52,34 Q44,40 58,44 Q52,50 70,52 Q66,58 86,58 Z" fill={"url(#" + gid + "w)"} />
+        <path d="M98,50 Q70,2 30,12 Q40,28 52,34 Q44,40 58,44 Q52,50 70,52 Q66,58 86,58 Z" fill={"url(#" + gid + "wm)"} />
+        <path d="M92,50 Q70,16 40,18 Q56,30 64,38 Q58,46 74,50 Z" fill="#BFF0D2" opacity="0.22" />
         <path d="M86,56 Q66,30 34,14 M86,56 Q60,32 50,34 M86,56 Q58,42 58,44 M86,56 Q66,50 70,52" stroke="#1F4630" strokeWidth="1.4" fill="none" strokeLinecap="round" opacity="0.7" />
         <path d="M30,12 Q60,18 98,50" stroke="#27563D" strokeWidth="2.2" fill="none" strokeLinecap="round" />
       </g>
-      {/* layered flame breath (replaces the 2 circles) */}
+      {/* layered flame breath — outer slow tongue + inner fast core */}
+      <g className="dflame-out">
+        <path d="M208,46 Q230,34 246,46 Q230,58 208,53 Q222,49 208,46" fill={"url(#" + gid + "f)"} opacity="0.5" />
+      </g>
       <g className="dflame">
         <path d="M210,46 Q224,38 234,46 Q224,54 210,52 Q218,49 210,46" fill={"url(#" + gid + "f)"} opacity="0.95" />
         <path d="M210,46 Q220,42 227,46 Q220,50 210,48 Z" fill="#FFC65A" />
@@ -3981,7 +3988,7 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
           if (f.kind === "slash") return <div key={f.id} className={`bfm-slash ${f.big ? "big" : ""}`} style={{ left: f.x, top: f.y, transform: `rotate(${f.a || 0}deg)` }} />;
         if (f.kind === "conjure") return <div key={f.id} className={`bfm-conjure ${f.tw ? "tw" : ""}`} style={{ left: f.x, top: f.y }}><i className="bfm-conjure-ring r1" /><i className="bfm-conjure-ring r2" /><i className="bfm-conjure-core" />{["✦", "✧", "✦", "✧"].map((g, k) => <b key={k} className="bfm-conjure-rune" style={{ "--ri": k }}>{g}</b>)}</div>;
           if (f.kind === "victory") return <span key={f.id} className="bfm-victory" style={{ left: f.x, top: f.y }}>{Array.from({ length: 8 }).map((_, k) => <i key={k} style={{ "--a": `${k * 45}deg` }} />)}<b>{"\u2713"}</b></span>;
-          if (f.kind === "dragon") return <div key={f.id} className="bfm-dragon" style={{ top: f.y }}><DragonSprite /></div>;
+          if (f.kind === "dragon") return <div key={f.id} className="bfm-dragon" style={{ top: f.y }}><div className="bfm-dragon-inner"><DragonSprite /></div></div>;
           if (f.kind === "flare") return <span key={f.id} className="bfm-cauldflare" style={{ left: f.x, top: f.y }}><i /><i className="r2" /></span>;
           if (f.kind === "impact") return <div key={f.id} className={`bfm-impact ${f.big ? "big" : ""} ${f.arc ? "arc" : ""}`} style={{ left: f.x, top: f.y }}><i className="bfm-impact-flash" /><i className="bfm-impact-ring" /><i className="bfm-impact-bloom" /></div>;
           if (f.kind === "hitspark") return <i key={f.id} className={`bfm-hitspark ${f.cool ? "cool" : ""}`} style={{ left: f.x, top: f.y, "--sa": (f.a || 0) + "deg", "--sd": (f.d || 30) + "px" }} />;
@@ -4730,6 +4737,12 @@ const CSS = `
 .bfm-dragon .dwing { animation: v26-dwingflap .34s cubic-bezier(.45,0,.55,1) infinite alternate; transform-origin: 90px 50px; transform-box: view-box; }
 .bfm-dragon .dwing-far { animation-delay: .07s; transform-origin: 90px 50px; }
 .bfm-dragon .dflame { animation: v26-dflame .22s ease-in-out infinite alternate; transform-origin: 210px 47px; transform-box: view-box; }
+.bfm-dragon .dflame-out { transform-origin: 210px 47px; transform-box: view-box; }
+.bfm-dragon-inner { display: inline-block; transform-origin: center; }
+@media (min-width: 700px) {
+  .bfm-dragon .dflame-out { animation: v26-dflame-out .31s ease-in-out infinite alternate; }
+  .bfm-dragon-inner { animation: v26-dbob .68s ease-in-out infinite alternate; }
+}
 
 /* roaming agent */
 .bfm-agent { position: fixed; z-index: 66; pointer-events: none; transition: left .8s cubic-bezier(.45,.05,.35,1), top .8s cubic-bezier(.45,.05,.35,1); filter: drop-shadow(0 4px 6px rgba(26,33,41,.35)); }
@@ -5789,6 +5802,14 @@ const CSS = `
 @keyframes v26-dflame {
   from { transform: scaleX(.84) scaleY(.92); opacity: .85; }
   to   { transform: scaleX(1.12) scaleY(1.05); opacity: 1; }
+}
+@keyframes v26-dflame-out {
+  from { transform: scaleX(.78) scaleY(.88); opacity: .4; }
+  to   { transform: scaleX(1.2) scaleY(1.08); opacity: .62; }
+}
+@keyframes v26-dbob {
+  from { transform: translateY(-2px) rotate(-.6deg); }
+  to   { transform: translateY(2px) rotate(.6deg); }
 }
 
 /* anim-r3-7: roaming agent wizard scale-in. The .bfm-agent wrapper mounts fresh
