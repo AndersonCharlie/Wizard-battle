@@ -1288,8 +1288,8 @@ function FrontsModal({ fronts, onChange, onClose, itemsByFront, onDeleteFront })
         {fronts.map((f) => (
           <div key={f.id} style={{ marginBottom: 8 }}>
             <div className="bfm-frontedit">
-              <button className="bfm-creaturepick" onClick={() => recreature(f.id)} title={CREATURES[f.creature]?.name || "Assign knight"}><KnightSprite color={f.color} size={18} detail="low" /></button>
-              <button className="bfm-swatch" style={{ background: f.color }} onClick={() => recolor(f.id)} title="Cycle color" />
+              <button className="bfm-creaturepick" key={f.creature} onClick={() => recreature(f.id)} title={CREATURES[f.creature]?.name || "Assign knight"}><KnightSprite color={f.color} size={18} detail="low" /></button>
+              <button className="bfm-swatch" key={f.color} style={{ background: f.color }} onClick={() => recolor(f.id)} title="Cycle color" />
               <input className="bfm-input" value={f.name} onChange={(e) => rename(f.id, e.target.value)} />
               <button className="bfm-ghost" onClick={() => move(f.id, -1)}>↑</button>
               <button className="bfm-ghost" onClick={() => move(f.id, 1)}>↓</button>
@@ -4580,8 +4580,13 @@ const CSS = `
 .bfm-lbl { font-size: 13px; color: #79827C; font-weight: 600; }
 .bfm-modalfoot { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
 .bfm-frontedit { display: flex; align-items: center; gap: 6px; }
-.bfm-swatch { width: 26px; height: 26px; border-radius: 7px; border: none; flex-shrink: 0; }
-.bfm-creaturepick { width: 32px; height: 32px; border: 1px solid ${LINE}; background: ${FIELD}; border-radius: 8px; font-size: 18px; flex-shrink: 0; padding: 0; }
+/* (15) Color/creature swatch cycle — keyed on f.color/f.creature so the chip REMOUNTS and flips on the
+   Y axis when the value changes (reads as "the new pick lands"); :active gives an instant press squash.
+   transform/opacity only, rests fully drawn. S7 snap ease for the flip settle. */
+.bfm-swatch { width: 26px; height: 26px; border-radius: 7px; border: none; flex-shrink: 0; transition: transform .1s; animation: v26-swatch-flip var(--bfm-dur-quick, .22s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)) both; transform-origin: center; }
+.bfm-creaturepick { width: 32px; height: 32px; border: 1px solid ${LINE}; background: ${FIELD}; border-radius: 8px; font-size: 18px; flex-shrink: 0; padding: 0; transition: transform .1s; animation: v26-swatch-flip var(--bfm-dur-quick, .22s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)) both; transform-origin: center; }
+.bfm-swatch:active, .bfm-creaturepick:active { transform: scale(.88); }
+@keyframes v26-swatch-flip { 0% { transform: rotateY(82deg) scale(.85); opacity: .4; } 60% { transform: rotateY(-8deg) scale(1.06); opacity: 1; } 100% { transform: rotateY(0) scale(1); opacity: 1; } }
 
 .bfm-drawer { width: 340px; flex-shrink: 0; background: #fff; border: 1px solid ${LINE}; border-radius: 12px; display: flex; flex-direction: column; position: sticky; top: 82px; max-height: calc(100vh - 250px); box-shadow: 0 2px 8px rgba(26,33,41,.08); }
 .bfm-drawerhead { display: flex; align-items: center; justify-content: space-between; padding: 13px 15px; border-bottom: 1px solid #EFF2EE; }
