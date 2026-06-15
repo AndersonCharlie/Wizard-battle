@@ -2097,6 +2097,11 @@ export default function BattleFrontManager() {
   }));
   const saveItem = (d) => {
     if (!d.title.trim()) return;
+    // prod-3: normalize a non-ISO due via parseDue; null stays null (no-deadline byte-identical).
+    if (d.due && !/^\d{4}-\d{2}-\d{2}$/.test(d.due)) {
+      const resolved = parseDue(d.due);
+      d = { ...d, due: resolved || null };
+    }
     if (d.id) setItems((p) => p.map((i) => (i.id === d.id ? { ...i, ...d } : i)));
     else {
       const nid = uid();
@@ -2113,7 +2118,11 @@ export default function BattleFrontManager() {
   });
   const quickAddTask = (frontId, title, extra = {}) => {
     const nid = uid();
-    setItems((p) => [...p, { id: nid, frontId, type: "task", title, notes: extra.notes || "", priority: extra.priority || 2, due: extra.due || null, time: null, estMin: extra.estMin || null, status: "open", createdAt: Date.now(), aiRank: null, aiNote: null }]);
+    // prod-3: pull a trailing/inline due phrase out of the title; explicit extra.due wins.
+    const { text: cleanTitle, due: phraseDue } = stripDuePhrase(title);
+    const finalTitle = (cleanTitle || title).trim() || title;
+    const due = extra.due || phraseDue || null;
+    setItems((p) => [...p, { id: nid, frontId, type: "task", title: finalTitle, notes: extra.notes || "", priority: extra.priority || 2, due, time: null, estMin: extra.estMin || null, status: "open", createdAt: Date.now(), aiRank: null, aiNote: null }]);
     markSpawned([nid]);
   };
 
