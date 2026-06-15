@@ -3751,7 +3751,7 @@ const CSS = `
 .bfm-bubblex:hover { color: #fff; }
 .bfm-bubble::after { content: ''; position: absolute; top: 100%; left: 26px; border: 7px solid transparent; border-top-color: ${INK}; }
 @keyframes bubblein { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-.bfm-viewwrap { display: flex; flex-direction: column; gap: 15px; animation: viewin .45s cubic-bezier(.2,.7,.3,1); }
+.bfm-viewwrap { display: flex; flex-direction: column; gap: 15px; animation: v26-viewin .42s cubic-bezier(.2,.7,.3,1); }
 @keyframes viewin { from { opacity: 0; transform: translateY(14px); filter: blur(4px); } to { opacity: 1; transform: translateY(0); filter: blur(0); } }
 .bfm-focuspanels { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); width: min(560px, 92vw); z-index: 48; display: flex; flex-direction: column; gap: 7px; }
 
@@ -4393,6 +4393,15 @@ const CSS = `
 @keyframes v26-floor-breathe {
   from { transform: scaleY(1); opacity: .85; }
   to { transform: scaleY(1.1); opacity: 1; }
+}
+
+/* anim-5: richer view-in transition for .bfm-viewwrap (animation property changed
+   on the existing rule above). Resting state is the END frame (opacity:1, identity
+   transform, no blur) so the view is fully visible once settled / under
+   reduced-motion. transform/opacity/filter only. */
+@keyframes v26-viewin {
+  from { opacity: 0; transform: translateY(16px) scale(.985); filter: blur(3px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
 }
 `;
 
