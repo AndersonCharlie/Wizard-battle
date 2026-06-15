@@ -3622,10 +3622,6 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
         </div>
       )}
 
-      {patrol && (
-        <div className="bfm-patrol" key={patrol.key}><KnightIdle color={patrol.color} size={42} /></div>
-      )}
-
       {showBugs && (
         <BugsModal bugLog={bugLog} onClear={() => { bugLog.current = []; saveKey("bfm-buglog", []); setShowBugs(false); }} onClose={() => setShowBugs(false)} />
       )}
