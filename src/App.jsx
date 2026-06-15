@@ -2280,13 +2280,14 @@ export default function BattleFrontManager() {
   const ceremonyBasic = (id, { quiet = false } = {}) => {
     victoryBurst(id);
     throwAtItem(id, () => burnThen([id], () => setStatusDone(id)));
-    flashMood("celebrate", 1300);
+    // S11: loud celebrate only on the showcase completion; quiet batch wins land as a calm 'pleased' nod.
     if (!quiet) {
+      flashMood("celebrate", 1300);
       setTimeout(luckShower, 560);
       setTimeout(() => potionToCauldron(), 760);
       const next = Math.min(100, momentum + 9);
       say(`${quip("celebrate")} Momentum ${next} — ${momentumLevel(next)[1]}.`, 5500);
-    }
+    } else flashMood("pleased", 800);
   };
 
   const ceremony = async (id, { quiet = false } = {}) => {
@@ -2319,7 +2320,7 @@ export default function BattleFrontManager() {
       const next = Math.min(100, momentum + 9);
       say(`${quip("celebrate")} Momentum ${next} — ${momentumLevel(next)[1]}.`, 5500);
       if (it?.priority === 1 && Math.random() < 0.45) setTimeout(dragonFly, 900);
-    }
+    } else flashMood("pleased", 800); // S11: calm nod for the silent batch members
   };
 
   const telekinesis = async (id, apply) => {
@@ -2600,7 +2601,7 @@ export default function BattleFrontManager() {
 
   useEffect(() => {
     if (!loaded) return;
-    setWizMood((m) => (["celebrate", "think", "cast", "dance", "guard"].includes(m) ? m : overdue.length ? "angry" : "idle"));
+    setWizMood((m) => (["celebrate", "think", "cast", "dance", "guard", "pleased", "concern"].includes(m) ? m : overdue.length ? "angry" : "idle"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, loaded]);
 
@@ -2619,6 +2620,7 @@ export default function BattleFrontManager() {
       if (r < 0.28) {
         const stuck = strategicSignals.stuck;
         if (stuck.length && Math.random() < 0.15) {
+          flashMood("concern", 900); // S11: a face to the honest-coach stall signal (was text-only)
           sayAmbient(`"${short(stuck[0].title, 28)}" has stalled (${stuck[0].reason}). Do it, shrink it, or kill it.`, 6000);
         } else if (top) sayAmbient(quip("idle", { t: short(top.title) }));
       } else if (r < 0.5) {
@@ -2636,7 +2638,7 @@ export default function BattleFrontManager() {
         const c = CREATURES[f.creature];
         if (c) {
           creatureSpeak(f.id, pick(c.lines));
-          if (Math.random() < 0.5) setTimeout(() => { flashMood("cast", 600); sayAmbient(`${knightNameOf(f)} reports from ${f.name}. ${pick(WIZ_RETORTS)}`, 5000); }, 1600);
+          if (Math.random() < 0.5) setTimeout(() => { flashMood("pleased", 700); sayAmbient(`${knightNameOf(f)} reports from ${f.name}. ${pick(WIZ_RETORTS)}`, 5000); }, 1600); // S11: a pleased nod fits a good knight-report better than a cast
         }
       } else dragonFly();
     }, 140000);
@@ -4801,6 +4803,20 @@ const CSS = `
 @keyframes wizjump { 0% { transform: translateY(0); } 30% { transform: translateY(-16px) rotate(-5deg); } 55% { transform: translateY(0) rotate(2deg); } 75% { transform: translateY(-6px); } 100% { transform: translateY(0); } }
 .wiz.celebrate .burst { animation: burst .8s ease-out; }
 @keyframes burst { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(2.6); } }
+/* S11: low-amplitude micro-moods — 'pleased' (calm single nod + orb brighten) for quiet wins/knight-reports;
+   'concern' (small backward lean + inner brow-raise + staff-orb dip) for the stall/stale honest-coach line.
+   Both transform/opacity/filter only, finite (flashed via flashMood), resting at the visible end-frame so
+   reduced-motion + harness see only the static wizard. Consume the S7 'snap' pop ease for the settle. */
+.wiz.pleased { animation: v26-wiz-pleased .7s var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)); }
+@keyframes v26-wiz-pleased { 0% { transform: translateY(0) rotate(0); } 40% { transform: translateY(3px) rotate(1deg); } 70% { transform: translateY(-1px) rotate(-.5deg); } 100% { transform: translateY(0) rotate(0); } }
+.wiz.pleased .orb { animation: v26-wiz-orb .7s ease-out; transform-box: fill-box; transform-origin: center; }
+@keyframes v26-wiz-orb { 0% { filter: none; transform: scale(1); } 45% { filter: drop-shadow(0 0 7px rgba(159,216,255,.95)); transform: scale(1.18); } 100% { filter: none; transform: scale(1); } }
+.wiz.concern { animation: v26-wiz-concern .9s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)); }
+@keyframes v26-wiz-concern { 0% { transform: translateX(0) rotate(0); } 35% { transform: translateX(-3px) rotate(-2.5deg); } 70% { transform: translateX(-2px) rotate(-1.5deg); } 100% { transform: translateX(0) rotate(0); } }
+.wiz.concern .brow.bl { transform: rotate(-9deg) translateY(-2px); }
+.wiz.concern .brow.br { transform: rotate(9deg) translateY(-2px); }
+.wiz.concern .orb { animation: v26-wiz-dip .9s ease-in-out; transform-box: fill-box; transform-origin: center; }
+@keyframes v26-wiz-dip { 0% { transform: translateY(0); opacity: 1; } 50% { transform: translateY(3px); opacity: .7; } 100% { transform: translateY(0); opacity: 1; } }
 
 .bfm-logbtn { position: absolute; top: -4px; right: -10px; border: 1px solid ${LINE}; background: #fff; border-radius: 50%; width: 27px; height: 27px; font-size: 13px; padding: 0; box-shadow: 0 1px 3px rgba(26,33,41,.15); z-index: 6; }
 .bfm-logbtn:hover { background: ${FIELD}; }
@@ -5400,6 +5416,17 @@ const CSS = `
   45% { opacity: .85; transform: scale(1.08); }
   100% { opacity: 0; transform: scale(1.5); }
 }
+/* S11 anim-12: while mood='think' (the most-watched Groq-latency moment) the rune glyphs detach from
+   their rise and ORBIT the orb — the archmage actively divining. The .wrunes group rotates around the
+   orb center (view-box 20.5,35); each .wr holds a steady glow instead of fading. Transform/opacity only,
+   INFINITE so GATED >=700px (matches the anim-8 think-charge budget); on the dock wizard the body runs
+   castloop, which never touches these rune children, so the orbit is orthogonal. Reverts to .wr's wrune
+   rise the instant 'think' leaves (no JS teardown). Below 700px the runes keep their default rise. */
+@media (min-width: 700px) {
+  .wiz.think .wrunes { animation: v26-wiz-divine 3.6s linear infinite; transform-origin: 20.5px 35px; transform-box: view-box; }
+  .wiz.think .wr { opacity: .85; animation: none; transform: none; }
+}
+@keyframes v26-wiz-divine { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 /* cast-wave: a single shockwave ring on each 'cast'. Transient, not infinite. */
 .wiz.cast .wiz-castwave { animation: v26-castwave .55s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)); }
 @keyframes v26-castwave {
