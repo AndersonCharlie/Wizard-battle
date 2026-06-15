@@ -26,8 +26,12 @@ const addDaysStr = (s, n) => {
   const dt = new Date(y, m - 1, d + n);
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
 };
-/* next due date for a recurring task; null for none/unknown. Monthly CLAMPs to last valid day. */
-const nextRecurDue = (fromStr, recurrence) => {
+/* next due date for a recurring task; null for none/unknown. Monthly CLAMPs to last valid day.
+   S2: optional anchorDay preserves the original day-of-month so a short month (Feb) does NOT
+   permanently shrink the recurrence (Jan31 -> Feb28 -> Mar31 -> Apr30 ...). Falls back to
+   fromStr's own day when no anchor is given (backward compatible). Result is always strictly
+   after fromStr. */
+const nextRecurDue = (fromStr, recurrence, anchorDay) => {
   if (!fromStr) return null;
   if (recurrence === "daily") return addDaysStr(fromStr, 1);
   if (recurrence === "weekly") return addDaysStr(fromStr, 7);
@@ -42,9 +46,18 @@ const nextRecurDue = (fromStr, recurrence) => {
   }
   if (recurrence === "monthly") {
     const [y, m, d] = fromStr.split("-").map(Number);
-    const lastDay = new Date(y, m + 1, 0).getDate(); // last day of target (next) month
-    const dt = new Date(y, m, Math.min(d, lastDay));
-    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+    const anchor = anchorDay && anchorDay >= 1 && anchorDay <= 31 ? anchorDay : d;
+    const fmt = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+    // Clamp the ANCHOR day (not the prior month's clamped day) into the next month.
+    const stepMonth = (yy, mm) => {
+      const lastDay = new Date(yy, mm + 1, 0).getDate(); // last day of the target month (mm is 0-based)
+      return new Date(yy, mm, Math.min(anchor, lastDay));
+    };
+    let dt = stepMonth(y, m); // m here is 0-based-next (fromStr month is m-1, so +1 month is index m)
+    // Strictly-future guard: keep advancing whole months until past fromStr.
+    let guard = 0;
+    while (fmt(dt) <= fromStr && guard++ < 24) dt = stepMonth(dt.getFullYear(), dt.getMonth() + 1);
+    return fmt(dt);
   }
   return null;
 };
@@ -2004,18 +2017,28 @@ export default function BattleFrontManager() {
     // R9: recurring task -> auto-spawn next occurrence (recurring SUBtask respawns TOP-LEVEL: drop parentId)
     const it = itemsRef.current.find((x) => x.id === id);
     let clone = null;
+    let kidClones = [];
     if (it && it.recurrence && it.recurrence !== "none") {
       const base = it.due && it.due >= todayStr() ? it.due : todayStr();
-      const next = nextRecurDue(base, it.recurrence);
+      // S2: derive a stable monthly anchor (preferred field, else the original due's day) so the
+      // recurrence does not permanently drift after a short month.
+      const anchorDay = it.anchorDay || (it.due ? Number(it.due.split("-")[2]) : undefined);
+      const next = nextRecurDue(base, it.recurrence, anchorDay);
       if (next) {
-        clone = { ...it, id: uid(), status: "open", completedAt: null, due: next, createdAt: Date.now(), aiRank: null, aiNote: null, reschedules: 0, parentId: null };
+        const newId = uid();
+        clone = { ...it, id: newId, status: "open", completedAt: null, due: next, createdAt: Date.now(), aiRank: null, aiNote: null, reschedules: 0, parentId: null, anchorDay: anchorDay || it.anchorDay };
+        // S2: re-spawn this task's OPEN child subtasks under the new clone (previously lost,
+        // since the parent re-spawned with parentId:null and children kept the old/done parent).
+        kidClones = itemsRef.current
+          .filter((k) => k.parentId === id && k.status === "open")
+          .map((k) => ({ ...k, id: uid(), parentId: newId, status: "open", completedAt: null, createdAt: Date.now(), aiRank: null, aiNote: null }));
       }
     }
     setItems((p) => {
       const flipped = p.map((i) => (i.id === id ? { ...i, status: "done", completedAt: Date.now() } : i));
-      return clone ? [...flipped, clone] : flipped;
+      return clone ? [...flipped, clone, ...kidClones] : flipped;
     });
-    if (clone) markSpawned([clone.id]);
+    if (clone) markSpawned([clone.id, ...kidClones.map((k) => k.id)]);
   };
 
   const victoryBurst = (id) => {
