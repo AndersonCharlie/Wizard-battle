@@ -2558,15 +2558,8 @@ Suggest exactly 3 concrete next actions (each ≤10 words, specific, no duplicat
     const iv = setInterval(() => {
       if (prefsRef.current.mute || prefsRef.current.fxLevel === "min" || overlayActive() || Math.random() > 0.35 || !fronts.length) return;
       const f = pick(fronts); const c = CREATURES[f.creature]; if (!c) return;
-      if (Math.random() < 0.5) {
-        setPatrol({ color: f.color, key: Date.now() });
-        const t0 = itemsRef.current.find((i) => i.status === "open" && i.type === "task" && i.frontId === f.id);
-        setTimeout(() => say(`${c.name} patrols the field: "${t0 ? `'${short(t0.title, 30)}' still stands? See to it, Commander.` : "Quiet field. Keep it that way."}"`, 6500), 3400);
-        setTimeout(() => setPatrol(null), 10000);
-      } else {
-        say(`${c.name}: "${pick(c.lines)}"`, 7000);
-        setTimeout(() => { flashMood("cast", 700); say(pick(["Well said, Sir Knight. Charlie — you heard the armor.", "The knight speaks true. BACK TO WORK.", "Even the knights nag now. I trained them well.", "What the knight said. Plus fire."]), 6000); }, 7400);
-      }
+      say(`${c.name}: "${pick(c.lines)}"`, 7000);
+      setTimeout(() => { flashMood("cast", 700); say(pick(["Well said, Sir Knight. Charlie — you heard the armor.", "The knight speaks true. BACK TO WORK.", "Even the knights nag now. I trained them well.", "What the knight said. Plus fire."]), 6000); }, 7400);
     }, 150000);
     return () => clearInterval(iv);
     // eslint-disable-next-line react-hooks/exhaustive-deps
