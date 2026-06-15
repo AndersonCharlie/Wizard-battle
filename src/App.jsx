@@ -591,9 +591,26 @@ function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, g
     setLog((p) => [...p.slice(-3), { who: "you", t: v }]);
     if (onSpeak) onSpeak(v);
   };
+  // r3(#4): advance past the current council line without answering it (mirrors the scene click,
+  // but also dismisses a pinged marker bubble first). Stops at the last line.
+  const skip = () => { if (pinged) { setPinged(null); return; } setStep((x) => Math.min(x + 1, lines.length - 1)); };
+  // r3(#4): Escape on the council root closes the war room (onAdjourn → closeWarRoom). When focus is
+  // in the address input we follow the app convention (blur first) and stopPropagation so the global
+  // Esc handler doesn't ALSO fire a (conflicting "pause") close on the same keystroke.
+  const onRootKey = (e) => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    const tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") { e.target.blur(); return; }
+    e.preventDefault();
+    if (onAdjourn) onAdjourn();
+  };
   const mpos = (i) => ({ x: 15 + ((i * 37) % 68), y: 24 + ((i * 53) % 46) });
   return (
-    <div className="bfm-councilscene" onClick={() => { if (pinged) { setPinged(null); return; } setStep((x) => Math.min(x + 1, lines.length - 1)); }}>
+    <div className="bfm-councilscene" tabIndex={-1} onKeyDown={onRootKey} onClick={() => { if (pinged) { setPinged(null); return; } setStep((x) => Math.min(x + 1, lines.length - 1)); }}>
+      {/* r3(#4): always-visible close — exits the war room (onAdjourn → closeWarRoom) from any phase. */}
+      <button className="bfm-cs-close" title="Close war room (Esc)" aria-label="Close war room"
+        onClick={(e) => { e.stopPropagation(); if (onAdjourn) onAdjourn(); }}>{"✕"}</button>
       <div className="bfm-cs-wall" />
       {/* v26 anim: ambient council haze + floor glow (pointer-events none, below .bfm-cs-main) */}
       <div className="bfm-cs-haze" />
@@ -665,6 +682,8 @@ function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, g
         <input ref={inRef} className="bfm-cs-input" placeholder="Address the council \u2014 context, priorities, decrees\u2026"
           onKeyDown={(e) => { if (e.key === "Enter") speak(); }} />
         <button className="bfm-ghost" onClick={speak}>Speak</button>
+        {/* r3(#4): skip past the current line without answering (disabled once we're on the last line and nothing is pinged). */}
+        <button className="bfm-ghost" onClick={skip} disabled={!pinged && step >= lines.length - 1} title="Skip this line">Skip {"\u00BB"}</button>
         {phase === "council"
           ? <button className="bfm-btn" onClick={onProceed}>{"\u2694\uFE0F"} Begin the rounds {"\u2192"}</button>
           : <button className="bfm-btn" onClick={onAdjourn}>{"\u{1F3F0}"} Adjourn</button>}
@@ -4677,6 +4696,18 @@ const CSS = `
 /* r3(#3): destructive primary button (Delete-front modal) + hover for the danger ghosts. */
 .bfm-btn.danger { background: var(--bfm-accent, ${SIGNAL}); color: #fff; }
 .bfm-ghost.danger:hover { background: var(--bfm-accent, ${SIGNAL}); border-color: var(--bfm-accent, ${SIGNAL}); color: #fff; }
+
+/* r3(#4): always-visible war-room close. Sits top-right above the cinematic bars (the scene is
+   z-index 80; this rides at 9 within it). transform/opacity only on hover. */
+.bfm-cs-close {
+  position: absolute; top: 14px; right: 16px; z-index: 9; cursor: pointer;
+  width: 38px; height: 38px; border-radius: 50%; line-height: 1; font-size: 18px;
+  color: #F2E8D5; background: rgba(20,16,10,.72); border: 1.5px solid #8A6B3A;
+  display: flex; align-items: center; justify-content: center;
+  transition: transform .12s ease, opacity .15s ease, background .15s ease;
+}
+.bfm-cs-close:hover { background: rgba(40,30,18,.95); transform: scale(1.08); }
+@media (max-width: 700px) { .bfm-cs-close { top: 8px; right: 8px; width: 34px; height: 34px; font-size: 16px; } }
 
 /* design-r5-1 / design-r13-2: dashed ghost '+ Add battlefront' at the rail bottom,
    plus the inline name input it swaps to. Reuses .bfm-frontbtn metrics; dashed
