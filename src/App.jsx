@@ -4620,6 +4620,26 @@ const CSS = `
   55% { transform: translateX(-3px) rotate(-3deg); }
   100% { transform: translateX(0) rotate(0); }
 }
+
+/* anim-r4-2: subtle continuous presence for the PROMINENT knights only — the
+   per-front seat knight (knightseat, from anim-r11-3) and the war-room knight.
+   A small breathe + a slow aura sheen make them read as alive/anchored without
+   touching the dozens of tiny low-detail KnightSprite chips elsewhere. Both anims
+   are infinite, so they are GATED behind @media(min-width:700px) per the CPU
+   budget — on phones the knight simply rests (still fully drawn). transform &
+   filter ONLY. Amplitudes are tiny so they compose with the v10 .knight kbob bob
+   as one motion rather than fighting it; no will-change (no jank observed). */
+@media (min-width: 700px) {
+  .bfm-creature.knightseat .knight, .bfm-creature.war .knight { animation: v26-kidle-breathe 4.6s ease-in-out infinite, v26-kidle-aura 6.5s ease-in-out infinite; }
+}
+@keyframes v26-kidle-breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-1.5px) scale(1.012); }
+}
+@keyframes v26-kidle-aura {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(255,210,120,0)); }
+  50% { filter: drop-shadow(0 1px 4px rgba(255,210,120,.35)); }
+}
 `;
 
 
