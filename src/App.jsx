@@ -2263,7 +2263,7 @@ export default function BattleFrontManager() {
   const snooze = (id) => setItems((p) => p.map((i) => {
     if (i.id !== id) return i;
     const base = i.due && i.due > t ? i.due : t;
-    return { ...i, due: addDaysStr(base, 1) };
+    return { ...i, due: addDaysStr(base, 1), reschedules: (i.reschedules || 0) + 1 };
   }));
   const saveItem = (d) => {
     if (!d.title.trim()) return;
@@ -2272,7 +2272,7 @@ export default function BattleFrontManager() {
       const resolved = parseDue(d.due);
       d = { ...d, due: resolved || null };
     }
-    if (d.id) setItems((p) => p.map((i) => (i.id === d.id ? { ...i, ...d } : i)));
+    if (d.id) setItems((p) => p.map((i) => (i.id === d.id ? { ...i, ...d, reschedules: i.due && d.due && d.due !== i.due ? (i.reschedules || 0) + 1 : i.reschedules || 0 } : i)));
     else {
       const nid = uid();
       setItems((p) => [...p, { ...d, id: nid, status: "open", createdAt: Date.now(), aiRank: null, aiNote: null }]);
@@ -2698,7 +2698,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
         const ids = itemsRef.current.filter((i) => i.type === "task" && (a.frontId === "all" || i.frontId === a.frontId) && (a.which === "all" || i.status === (a.which === "done" ? "done" : "open"))).map((i) => i.id);
         await meteorClear(ids);
       }
-      if (a.type === "reschedule" && a.id) await telekinesis(a.id, () => setItems((p) => p.map((it) => (it.id === a.id ? { ...it, due: a.due ?? it.due, time: a.time ?? it.time } : it))));
+      if (a.type === "reschedule" && a.id) await telekinesis(a.id, () => setItems((p) => p.map((it) => (it.id === a.id ? { ...it, due: a.due ?? it.due, time: a.time ?? it.time, reschedules: a.due && a.due !== it.due ? (it.reschedules || 0) + 1 : it.reschedules || 0 } : it))));
       if (a.type === "set_priority" && a.id) await telekinesis(a.id, () => setItems((p) => p.map((it) => (it.id === a.id ? { ...it, priority: a.priority } : it))));
       if (a.type === "start_review") { await sleep(300); openWarRoom(); }
       if (a.type === "next_front") warGo(1);
@@ -2785,7 +2785,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       }
       if (task && due) {
         pushUndo(`reschedule '${short(task.title, 24)}'`);
-        setItems((p) => p.map((it) => (it.id === task.id ? { ...it, due } : it)));
+        setItems((p) => p.map((it) => (it.id === task.id ? { ...it, due, reschedules: due !== it.due ? (it.reschedules || 0) + 1 : it.reschedules || 0 } : it)));
         say(`'${short(task.title, 28)}' moved to ${fmtDate(due)}.`, 5000);
         return true;
       }
