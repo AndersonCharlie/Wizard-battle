@@ -455,13 +455,21 @@ const KnightIdle = React.memo(function KnightIdle({ color, size = 56, detail = "
 });
 function GoblinSprite({ size = 15, i = 0 }) {
   return (
-    <svg className="goblin" viewBox="0 0 12 14" width={size} height={Math.round(size * 1.16)} shapeRendering="crispEdges" style={{ animationDelay: `${(i % 4) * 0.22}s` }}>
-      <rect x="1" y="2" width="2" height="2" fill="#5E8C3A" /><rect x="9" y="2" width="2" height="2" fill="#5E8C3A" />
-      <rect x="3" y="1" width="6" height="5" fill="#76A845" />
-      <rect x="4" y="3" width="1.4" height="1.4" fill="#D6452E" /><rect x="6.6" y="3" width="1.4" height="1.4" fill="#D6452E" />
-      <rect x="3.6" y="6" width="4.8" height="4" fill="#5E8C3A" />
-      <rect x="9" y="5" width="1.4" height="5" fill="#8A5C36" />
-      <rect x="3.4" y="10" width="2" height="3" fill="#46682B" /><rect x="6.6" y="10" width="2" height="3" fill="#46682B" />
+    <svg className="goblin" viewBox="0 0 14 15" width={size} height={Math.round(size * 1.07)} shapeRendering="crispEdges" style={{ animationDelay: `${(i % 4) * 0.22}s`, overflow: "visible" }}>
+      <g className="gear gear-l"><path d="M3,2 L0.6,0.4 L1.4,3.4 Z" fill="#5E8C3A" /><path d="M2.6,2.2 L1.4,1.4 L1.9,3 Z" fill="#46682B" /></g>
+      <g className="gear gear-r"><path d="M9,2 L11.4,0.4 L10.6,3.4 Z" fill="#5E8C3A" /><path d="M9.4,2.2 L10.6,1.4 L10.1,3 Z" fill="#46682B" /></g>
+      <rect x="3" y="1.2" width="6" height="5" fill="#76A845" />
+      <rect x="3" y="1.2" width="6" height="1" fill="#86B855" opacity="0.7" />
+      <rect x="3" y="5.4" width="6" height="0.8" fill="#46682B" />
+      <rect x="3" y="2.4" width="6" height="0.9" fill="#3A4D24" />
+      <g className="geye geye-l"><rect x="3.8" y="3.1" width="1.5" height="1.4" fill="#D6452E" /><rect className="gpupil" x="4.3" y="3.5" width="0.7" height="0.7" fill="#3A0E08" /></g>
+      <g className="geye geye-r"><rect x="6.7" y="3.1" width="1.5" height="1.4" fill="#D6452E" /><rect className="gpupil" x="7.2" y="3.5" width="0.7" height="0.7" fill="#3A0E08" /></g>
+      <rect x="4.2" y="5" width="3.6" height="0.7" fill="#3A0E08" />
+      <g className="gfang"><path d="M4.4,5.6 L5,5.6 L4.7,6.6 Z" fill="#C9D9A8" /><path d="M7,5.6 L7.6,5.6 L7.3,6.6 Z" fill="#C9D9A8" /></g>
+      <g className="gbody"><rect x="3.4" y="6.4" width="5.2" height="4.2" fill="#5E8C3A" /><rect x="3.4" y="6.4" width="5.2" height="1" fill="#6E9C44" opacity="0.65" /><rect x="4" y="7.6" width="4" height="0.8" fill="#46682B" /></g>
+      <rect x="3.6" y="10.4" width="2" height="3.2" fill="#46682B" /><rect x="6.6" y="10.4" width="2" height="3.2" fill="#46682B" />
+      <rect x="3.2" y="13.2" width="2.6" height="1.2" fill="#2E4019" /><rect x="6.6" y="13.2" width="2.6" height="1.2" fill="#2E4019" />
+      <g className="garm"><rect x="8.6" y="7" width="1.3" height="3.6" fill="#5E8C3A" /><rect x="9.4" y="2.6" width="1.1" height="5" fill="#6B4A2A" /><rect x="8.6" y="1.2" width="2.8" height="2.4" fill="#9AA6B2" /><rect x="8.6" y="1.2" width="2.8" height="0.8" fill="#B6C2CE" opacity="0.7" /><rect x="9.2" y="1.6" width="0.7" height="0.7" fill="#6E7A86" /></g>
     </svg>
   );
 }
