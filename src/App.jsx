@@ -1009,7 +1009,7 @@ function FrontChip({ front, onClick }) {
 
 /* ═══════════════ task row ═══════════════ */
 
-function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDelete, showFront = true, aiNote, burning, spawned, scorched, levitating, subCount = 0, subTotal = 0, isSub = false, subIndex = 0, expanded = false, onToggleExpand, onAddSub }) {
+function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDelete, showFront = true, aiNote, burning, spawned, scorched, levitating, subCount = 0, subTotal = 0, isSub = false, subIndex = 0, expanded = false, onToggleExpand, onAddSub, onObjection }) {
   const t = todayStr();
   const overdue = it.status === "open" && it.due && it.due < t;
   const dueToday = it.status === "open" && it.due === t;
@@ -1034,6 +1034,7 @@ function TaskRow({ it, front, onToggle, onEdit, onFront, onSnooze, onGcal, onDel
       </div>
       <div className="bfm-rowmeta">
         {onDelete && <button className="bfm-snz" title="Delete (undoable)" onClick={() => onDelete(it.id)}>{"\u{1F5D1}"}</button>}
+        {onObjection && <button className="bfm-snz bfm-objbtn" title="Draft a follow-up / objection-handling message" onClick={(e) => { e.stopPropagation(); onObjection(it); }}>{"⚔"}</button>}
         {onGcal && it.type === "event" && it.due && (it.gcalId
           ? <span className="bfm-est bfm-syncok" style={{ color: "#4285F4", fontWeight: 700 }} title="On Google Calendar">G✓</span>
           : <button className="bfm-snz" style={{ opacity: 1, color: "#4285F4", borderColor: "#B8CFF5" }} title="Push to Google Calendar" onClick={() => onGcal(it)}>→G</button>)}
@@ -1722,6 +1723,9 @@ export default function BattleFrontManager() {
   useEffect(() => { assistBusyRef.current = assistBusy; }, [assistBusy]);
   const [clarify, setClarify] = useState(null);
   const [confirmBox, setConfirmBox] = useState(null);
+  // S4(b): objection/follow-up drafter — { id, title, busy, draft } | null. The wizard drafts a
+  // 3-line follow-up for a client-front task; Charlie reviews then appends it to the task notes.
+  const [objDraft, setObjDraft] = useState(null);
   const transcript = useRef([]);
   const [bubble, setBubble] = useState(null);
   const bubbleTimer = useRef(null);
@@ -2822,6 +2826,10 @@ Respond with ONLY raw JSON, no markdown: {"order":["id",...],"why":{"id":"reason
     const road = open.find((i) => i.due && i.due < t) || open.find((i) => DEP_RE.test(i.notes || "")) || null;
     return { open, next, road };
   };
+  // S4: a "money front" carries revenue/relationship weight — its knight follows the Revenue
+  // (merchant) or Relationships (knight) doctrine, OR the name/notes read as client/pipeline work.
+  const MONEY_RE = /\b(client|revenue|sales?|pipeline|lead|deal|proposal|outreach|invoice|retainer|prospect|pitch|offer|acquisition)\b/i;
+  const isMoneyFront = (f) => !!f && (f.creature === "merchant" || f.creature === "knight" || MONEY_RE.test(`${f.name || ""} ${f.note || ""}`));
   const advisorLine = (ak, f) => {
     const { open, next, road } = frontBriefData(f);
     const all = itemsRef.current.filter((i) => i.status === "open" && i.type === "task");
@@ -3074,6 +3082,7 @@ Rules:
 - "clarify" ONLY when something material is genuinely ambiguous. One short question, 2-4 concrete options. If clarify set, actions must be [].
 - "reply": MATCH DEPTH TO THE ASK. Quick command (done/delete/create/schedule) \u2192 1 punchy sentence. STRATEGIC ask ("what should I focus on", "go through my fronts", "plan my week", "help me prioritize") \u2192 think hard and deliver a real briefing: name the single first move, then a tight ordered rationale across fronts (cite exact task titles, due dates, overdue counts, P1s, momentum), surface the biggest risk or roadblock, and end with a decisive recommendation. Up to ~180 words when the ask is strategic; never padded. Voice: sharp, fiery battle-strategist, PG. Never empty, never vague.
 - DEEP ANALYSIS: for strategic asks, weigh revenue impact, deadlines, overdue debt, dependencies between tasks, and effort (estMin) \u2014 not just counts. Knights each have a doctrine (Momentum, Focus, Relationships, Revenue, Leverage, Systems, Craft, Consistency); reason in those terms when relevant.
+- NEXT REVENUE MOVE: in every strategic briefing, explicitly name the single highest-leverage CLOSE-THE-DEAL move \u2014 the one open task (exact title) that most directly advances closing a paying client (client/pipeline front + P1 + unblocked + quick to ship). Call it out as "Next revenue move:" so the money play is never buried under busywork.
 - STRATEGIC COACHING: Beyond executing commands, proactively use STRATEGIC SIGNALS. When Charlie asks anything broad or opens a strategic ask, surface what is STUCK (name exact titles + why), call out DUPLICATES and propose merging/deleting one (name both), flag fronts that are overloaded, and recommend long-term / cross-front moves (e.g. deprioritize a stale front to protect revenue work). When a task has been rescheduled repeatedly, say so and push to either do it, shrink it, or kill it. Tie advice to the #1 goal (closing clients) and the knight doctrines.`;
   };
 
@@ -3303,6 +3312,32 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       } else say(`Nothing's stuck — board's moving.`, 4500);
       return true;
     }
+    // S4(a): zero-LLM "next revenue move" — rank open tasks by money-front + P1 + unblocked + small
+    // estMin and name the single highest-leverage close-the-deal action with a one-line why.
+    if (has("next revenue move", "revenue move", "next money move", "money move", "make money", "next deal", "close a deal", "what closes", "what makes money", "highest value", "next paycheck", "next dollar")) {
+      const cmp = smartCmpStatic(t);
+      const cands = itemsRef.current
+        .filter((i) => i.type === "task" && i.status === "open" && !i.parentId && !isBlocked(i))
+        .map((i) => {
+          const money = isMoneyFront(fMap[i.frontId]);
+          // lower score = better. money front + P1 dominate; small est & soonest due break ties.
+          const score = (money ? 0 : 1000) + (i.priority || 2) * 100 + Math.min(99, Math.ceil((i.estMin || 30) / 10)) + (i.due && i.due < t ? -50 : i.due === t ? -20 : 0);
+          return { i, money, score };
+        })
+        .sort((a, b) => a.score - b.score || cmp(a.i, b.i));
+      if (!cands.length) { say(`No unblocked revenue move on the board. Clear a blocker, then strike.`, 6000); return true; }
+      const top = cands[0];
+      const f = fMap[top.i.frontId];
+      const why = top.money
+        ? (top.i.priority === 1 ? `P1 revenue work on ${f?.name || "a client front"} — coin before comfort.`
+          : top.i.due && top.i.due < t ? `Client work overdue since ${fmtDate(top.i.due)} — late = lost trust.`
+          : `Lives on ${f?.name || "a money front"} — this is where the coin is.`)
+        : (top.i.priority === 1 ? `Your hottest P1 — no client front is louder right now.`
+          : `Nothing's flagged client-facing, so this top order is your best lever today.`);
+      say(`Next revenue move: '${short(top.i.title, 34)}'${top.i.estMin ? ` (~${fmtMin(top.i.estMin)})` : ""}. ${why}`, 9000);
+      if (!reduced) flashMood("celebrate", 900);
+      return true;
+    }
     return false;
   };
 
@@ -3387,8 +3422,37 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
     setItems((p) => [...p, { id: uid(), parentId, frontId: parent.frontId, type: "task", title, priority: 3, status: "open", createdAt: Date.now() }]);
     setExpandedSubs((prev) => { const n = new Set(prev); n.add(parentId); return n; });
   };
+  // S4(b): objection / follow-up drafter — one bounded wizard call seeded from the front + task
+  // notes, returning a tight 3-line draft Charlie can review then append to the task notes.
+  const handleObjection = async (it) => {
+    if (!it || objDraft?.busy) return;
+    const f = fMap[it.frontId];
+    setObjDraft({ id: it.id, title: it.title, busy: true, draft: "" });
+    flashMood("cast", 600);
+    try {
+      const prompt = `Solo performance-marketing/copywriting agency operator (Anderson Marketing), #1 goal = closing paying clients. Client front: "${f?.name || "client"}"${f?.note ? ` — ${f.note}` : ""}. The open task is the follow-up/close action: "${it.title}"${it.notes ? `\nExisting task notes (context): ${short(it.notes, 400)}` : ""}.
+Write a short follow-up / objection-handling message Charlie can send to move this toward a YES. Lead with value, address the likely objection, end with one clear low-friction next step. Exactly 3 lines, plain text, no greeting/sign-off, ≤ 70 words total.
+Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
+      const parsed = parseJSON(await callClaude([{ role: "user", content: prompt }]));
+      const draft = String((parsed && parsed.draft) || "").trim();
+      if (!draft) throw new Error("empty draft");
+      setObjDraft({ id: it.id, title: it.title, busy: false, draft });
+      if (!reduced) flashMood("celebrate", 900);
+    } catch (e) {
+      setObjDraft(null);
+      say("The follow-up scroll wouldn't take ink. Try again.", 5000);
+    }
+  };
+  // S4(b): append the reviewed draft into the task notes, then dismiss the preview.
+  const applyObjectionDraft = () => {
+    const od = objDraft;
+    if (!od || !od.draft) return;
+    setItems((p) => p.map((x) => (x.id === od.id ? { ...x, notes: `${x.notes ? `${x.notes}\n\n` : ""}— Follow-up draft —\n${od.draft}` } : x)));
+    setObjDraft(null);
+    say(`Draft saved into '${short(od.title, 28)}' notes. Send it and close.`, 6000);
+  };
   const rowProps = { onToggle: toggle, onEdit: (it) => setModal({ ...it }), onSnooze: snooze, onGcal: (it) => gcalPush(it), onAddSub: addSubInline, onDelete: (id) => { pushUndo(`delete '${short(itemsRef.current.find((x) => x.id === id)?.title || "task", 24)}'`); blastDelete(id, () => removeItem(id)); say(`Incinerated. Say "undo" to bring it back.`, 4500); }, onFront: (fid) => { setView("fronts"); setActiveFront(fid); } };
-  const rowExtras = (it) => ({ burning: burning.has(it.id), spawned: spawned.has(it.id), scorched: scorched.has(it.id), levitating: levitating.has(it.id), subCount: items.filter((x) => x.parentId === it.id && x.status === "open").length, subTotal: items.filter((x) => x.parentId === it.id).length });
+  const rowExtras = (it) => ({ burning: burning.has(it.id), spawned: spawned.has(it.id), scorched: scorched.has(it.id), levitating: levitating.has(it.id), subCount: items.filter((x) => x.parentId === it.id && x.status === "open").length, subTotal: items.filter((x) => x.parentId === it.id).length, onObjection: (it.type === "task" && it.status === "open" && isMoneyFront(fMap[it.frontId])) ? handleObjection : undefined });
   // design-r3-2: render a parent row, and when expanded, its child subtasks
   // indented beneath it (TaskRow isSub). The subTotal chip caret toggles expand.
   // Children only render here (lists feeding this go through sortItems which already
@@ -3454,6 +3518,21 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
             {clarify.options.map((o, i) => <button key={i} className="bfm-optchip" autoFocus={i === 0} onClick={() => sendAssist(o)}>{o}</button>)}
             <button className="bfm-optchip cancel" onClick={() => { setClarify(null); say("Fine. Withdrawn.", 2500); }}>✕ cancel</button>
           </div>
+        </div>
+      )}
+      {objDraft && (
+        <div className="bfm-clarify bfm-objpanel">
+          <span className="bfm-clarifyq">⚔ Follow-up for "{short(objDraft.title, 32)}"</span>
+          {objDraft.busy
+            ? <div className="bfm-objbody" style={{ fontStyle: "italic", opacity: .8 }}>Drafting the close…</div>
+            : <div className="bfm-objbody">{objDraft.draft}</div>}
+          {!objDraft.busy && (
+            <div className="bfm-clarifyopts">
+              <button className="bfm-optchip" autoFocus onClick={applyObjectionDraft}>📝 Save to task notes</button>
+              <button className="bfm-optchip" onClick={() => handleObjection(itemsRef.current.find((x) => x.id === objDraft.id))}>↻ Redraft</button>
+              <button className="bfm-optchip cancel" onClick={() => setObjDraft(null)}>✕ discard</button>
+            </div>
+          )}
         </div>
       )}
     </>
@@ -5054,6 +5133,14 @@ const CSS = `
   display: block; font-size: 11.5px; color: var(--bfm-accent, ${SIGNAL});
   margin-top: 3px; opacity: .9;
 }
+/* S4(b) objection/follow-up drafter — the sword button rides the same hover-reveal as .bfm-snz
+   (which it shares), tinted with the wizard accent; touch devices keep it always visible. */
+.bfm-objbtn { color: var(--bfm-wiz, ${WIZ}); border-color: var(--bfm-wiz, ${WIZ}); opacity: 0; transition: opacity .15s var(--bfm-ease-snap, ease); }
+.bfm-row:hover .bfm-objbtn { opacity: 1; }
+.bfm-objbtn:focus-visible { opacity: 1; outline: 2px solid var(--bfm-wiz, ${WIZ}); outline-offset: 1px; }
+@media (hover: none) { .bfm-objbtn { opacity: 1; } }
+.bfm-objpanel { border-color: var(--bfm-wiz, ${WIZ}); }
+.bfm-objbody { font-size: 13px; line-height: 1.5; white-space: pre-wrap; margin: 4px 0 9px; color: #3A4046; }
 
 /* ═══ v26 USABILITY ═══ */
 /* Usability tail fence: actionable empty-state CTAs, screen-reader-only utility,
