@@ -1549,7 +1549,6 @@ export default function BattleFrontManager() {
   };
   const [warAdvisor, setWarAdvisor] = useState(null);
   const [weekAnchor, setWeekAnchor] = useState(() => { const d = new Date(); return addDaysStr(todayStr(), -d.getDay()); });
-  const [entrance, setEntrance] = useState(null);
   const [padOpen, setPadOpen] = useState(null);
   const [warPhase, setWarPhase] = useState("fronts");
   /* bug log + wizard chat memory: load once */
@@ -2572,9 +2571,6 @@ Suggest exactly 3 concrete next actions (each ≤10 words, specific, no duplicat
     if (c) setTimeout(() => creatureSpeak(f.id, open.length ? (road ? `${open.length} open. Roadblock first: '${short(road.title, 28)}'.` : `${open.length} open. Lead with '${short(open[0].title, 30)}'.`) : "Front clear. Name the next conquest."), 600);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeFront, view, loaded]);
-
-  /* dismiss field knight when leaving the front */
-  useEffect(() => { if (view !== "fronts" || activeFront === "all") setEntrance(null); }, [view, activeFront]);
 
   /* knight & wizard idle banter */
   useEffect(() => {
@@ -4322,7 +4318,6 @@ const CSS = `
 .bfm-slash { position: fixed; width: 48px; height: 4px; margin-left: -24px; border-radius: 3px; background: linear-gradient(90deg, transparent, #FFFFFF, #E8ECF2, transparent); box-shadow: 0 0 8px rgba(255,255,255,.8); z-index: 95; pointer-events: none; animation: slashfx .42s ease-out forwards; }
 .bfm-slash.big { width: 78px; height: 6px; margin-left: -39px; box-shadow: 0 0 14px rgba(255,236,170,.95); background: linear-gradient(90deg, transparent, #FFEFAF, #FFFFFF, transparent); }
 @keyframes slashfx { 0% { opacity: 0; transform: scaleX(.2) rotate(inherit); } 18% { opacity: 1; transform: scaleX(1.1); } 100% { opacity: 0; transform: scaleX(1) translateY(4px); } }
-@keyframes knightpost { from { opacity: 1; } to { transform: translateX(150px) translateY(22px); opacity: 0; } }
 .wiz .wcape { transform-origin: 64px 60px; transform-box: view-box; animation: capesway 3s ease-in-out infinite alternate; }
 .wiz .worbit { animation: worbitspin 7s linear infinite; transform-origin: 70px 96px; transform-box: view-box; }
 @keyframes worbitspin { to { transform: rotate(360deg); } }
@@ -4340,19 +4335,6 @@ const CSS = `
 .bfm-pressure.scene { display: inline-flex; align-items: flex-end; gap: 3px; }
 .bfm-clash { color: #FFC65A; animation: twinkle .5s ease-in-out infinite; font-size: 13px; }
 .bfm-peace { font-size: 14px; opacity: .8; }
-.bfm-entrance { position: fixed; left: 0; bottom: 150px; z-index: 60; pointer-events: none; width: 175px; height: 84px; }
-.bfm-ent-horse { position: absolute; left: 0; bottom: 0; animation: horseride 1.1s steps(8) forwards, horseback 1.2s steps(8) 1.7s forwards; }
-.bfm-ent-knight { position: absolute; left: 0; bottom: 20px; animation: horseride 1.1s steps(8) forwards, dismount .45s steps(4) 1.2s forwards, knightpost 1s steps(5) 3.4s forwards; }
-.bfm-ent-dust { position: absolute; left: 96px; bottom: 12px; }
-.bfm-ent-dust i { position: absolute; width: 5px; height: 5px; background: #B8AE9C; opacity: 0; animation: dustpuff .7s steps(3) forwards; }
-.bfm-ent-dust i:nth-child(1) { animation-delay: 1.28s; }
-.bfm-ent-dust i:nth-child(2) { left: 9px; animation-delay: 1.34s; }
-.bfm-ent-dust i:nth-child(3) { left: -8px; animation-delay: 1.38s; }
-.bfm-ent-dust i:nth-child(4) { left: 16px; bottom: 3px; animation-delay: 1.45s; }
-@keyframes dustpuff { 0% { opacity: .9; transform: scale(.6); } 100% { opacity: 0; transform: translate(-9px, -9px) scale(1.7); } }
-@keyframes horseride { from { transform: translateX(-110px); } to { transform: translateX(70px); } }
-@keyframes horseback { from { transform: translateX(70px) scaleX(-1); } to { transform: translateX(-140px) scaleX(-1); } }
-@keyframes dismount { from { transform: translateX(70px) translateY(0); } to { transform: translateX(96px) translateY(20px); } }
 .knight .kcape { transform-origin: 4px 7px; animation: capesway 2.4s ease-in-out infinite alternate; }
 @keyframes capesway { from { transform: skewX(4deg); } to { transform: skewX(-6deg); } }
 .knight .kpipe, .knight .kpuffs .pf, .knight .kstone { opacity: 0; }
