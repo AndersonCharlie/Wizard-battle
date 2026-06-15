@@ -2191,8 +2191,9 @@ export default function BattleFrontManager() {
     if (!open.length) return;
     setAiBusy(true); setAiErr(null); setWizMood("think");
     try {
-      const payload = open.map((i) => ({ id: i.id, title: i.title, front: fMap[i.frontId]?.name, priority: i.priority, due: i.due, est: i.estMin, notes: i.notes }));
+      const payload = open.map((i) => { const b = blockerOf(i); return { id: i.id, title: i.title, front: fMap[i.frontId]?.name, priority: i.priority, due: i.due, est: i.estMin, notes: i.notes, blocked: isBlocked(i), blockedBy: b ? b.title : null }; });
       const prompt = `Today is ${todayStr()}. Prioritize these tasks for a solo marketing agency operator whose #1 goal is closing new paying clients (none currently active). Respect dependencies in notes. Revenue, pipeline, and overdue work first.
+A blocked task must rank AFTER the task it depends on (see "blocked"/"blockedBy").
 Tasks: ${JSON.stringify(payload)}
 Respond with ONLY raw JSON, no markdown: {"order":["id",...],"why":{"id":"reason, max 8 words"}}`;
       const parsed = parseJSON(await callClaude([{ role: "user", content: prompt }]));
@@ -2329,7 +2330,8 @@ Respond with ONLY raw JSON, no markdown: {"order":["id",...],"why":{"id":"reason
     setWarIdeas({ frontId: f.id, busy: true, list: [] });
     try {
       const { open } = frontBriefData(f);
-      const prompt = `Solo performance marketer, #1 goal closing new clients. Front: "${f.name}" — notes: ${f.note || "none"}. Open tasks: ${open.map((i) => `"${i.title}"`).join(", ") || "none"}. Today ${todayStr()}.
+      const blockedList = open.filter((i) => isBlocked(i)).map((i) => { const b = blockerOf(i); return `"${i.title}"${b ? ` (waits on "${b.title}")` : ""}`; });
+      const prompt = `Solo performance marketer, #1 goal closing new clients. Front: "${f.name}" — notes: ${f.note || "none"}. Open tasks: ${open.map((i) => `"${i.title}"`).join(", ") || "none"}.${blockedList.length ? ` Blocked: ${blockedList.join(", ")}.` : ""} Today ${todayStr()}.
 Suggest exactly 3 concrete next actions (each ≤10 words, specific, no duplicates of open tasks). Respond ONLY raw JSON: {"ideas":["...","...","..."]}`;
       const parsed = parseJSON(await callClaude([{ role: "user", content: prompt }]));
       setWarIdeas({ frontId: f.id, busy: false, list: (parsed.ideas || []).slice(0, 3) });
