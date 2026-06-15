@@ -3882,6 +3882,12 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
                 <button className="bfm-btn focusslay" onClick={completeFocusTask}>✓ SLAIN</button>
                 <button className="bfm-ghost focusghost" onClick={() => setFocus({ stage: "pick", id: null, startedAt: null })}>Swap target</button>
               </div>
+              <div className="bfm-focuspad">
+                <label className="bfm-focuspadlbl" htmlFor="bfm-focusnote">thoughts & ideas — autosaved</label>
+                <textarea id="bfm-focusnote" className="bfm-textarea bfm-focusnote" placeholder="Jot working thoughts while you fight this one…"
+                  value={focusTask.focusNote || ""}
+                  onChange={(e) => { const v = e.target.value; setItems((p) => p.map((i) => (i.id === focusTask.id ? { ...i, focusNote: v } : i))); }} />
+              </div>
               <div className="bfm-focusmomentum" style={{ color: mLevel[2] }}>momentum {momentum} · {mLevel[1]}</div>
             </div>
           )}
@@ -4414,6 +4420,13 @@ const CSS = `
 .bfm-btn.focusslay { background: ${SIGNAL}; font-size: 17px; padding: 12px 30px; border-radius: 11px; letter-spacing: .06em; box-shadow: 0 4px 18px rgba(214,69,22,.45); }
 .bfm-btn.focusslay:hover { transform: translateY(-1px); }
 .bfm-focusmomentum { font-family: ui-monospace, monospace; font-size: 12.5px; letter-spacing: .08em; }
+/* focus-notepad: per-task scratchpad on the dark focus overlay. Note travels with
+   item.focusNote and auto-persists via the debounced items save (no new key). */
+.bfm-focuspad { max-width: 560px; margin: 0 auto 18px; text-align: left; }
+.bfm-focuspadlbl { display: block; font-family: ui-monospace, monospace; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: #8B948E; margin-bottom: 6px; }
+.bfm-textarea.bfm-focusnote { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); color: #E8ECEA; min-height: 84px; font-size: 14.5px; line-height: 1.5; }
+.bfm-textarea.bfm-focusnote::placeholder { color: #6E776F; }
+.bfm-textarea.bfm-focusnote:focus { outline: none; border-color: rgba(183,156,232,.55); background: rgba(255,255,255,.09); }
 .bfm-focuswiz { position: fixed; left: 22px; bottom: 16px; filter: drop-shadow(0 3px 6px rgba(0,0,0,.5)); cursor: pointer; }
 .bfm-embers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .bfm-embers span { position: absolute; bottom: -12px; width: 5px; height: 5px; border-radius: 50%; background: #FF8C2B; opacity: 0; animation: emberrise 7s linear infinite; box-shadow: 0 0 8px 2px rgba(255,140,43,.5); }
