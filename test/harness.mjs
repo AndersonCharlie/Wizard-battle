@@ -237,6 +237,15 @@ async function run() {
     await click(q(".bfm-chk")[0]);
     assert(true, "task complete did not error");
 
+    // knight customization: manual name/personality fields live in Manage fronts (r4)
+    await click(byText("button", /^⚙$/));
+    await sleep(80);
+    await click(byText("button", /Manage battle fronts/));
+    await sleep(120);
+    assert(/Battle fronts/.test(text()) && /Knight/.test(text()), "manage-fronts shows knight name/personality fields");
+    await click(byText("button", /^Done$/));
+    await sleep(60);
+
     // add task via "+ New"
     await click(byText("button", /\+ New/));
     await sleep(150);

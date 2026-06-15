@@ -135,6 +135,12 @@ const CREATURES = {
   cat: { e: "🐈‍⬛", name: "Dame Quill", title: "Knight of the Town Crier", lines: ["Post the lesson, not the highlight reel.", "Consistency beats virality. Mrow.", "One pillar post → five cuts. Work smart."] },
 };
 const CREATURE_KEYS = Object.keys(CREATURES);
+// r4: a front's knight can be renamed / re-personalized (f.knightName, f.knightPersona) via the
+// wizard ("set_knight" action) or the manual fields in Manage Fronts. These helpers resolve the
+// effective name/title/persona, falling back to the archetype so legacy fronts are unchanged.
+const knightNameOf = (f) => (f && f.knightName && String(f.knightName).trim()) || (CREATURES[f && f.creature] || {}).name || "Knight";
+const knightTitleOf = (f) => (CREATURES[f && f.creature] || {}).title || "Knight";
+const knightPersonaOf = (f) => (f && f.knightPersona && String(f.knightPersona).trim()) || "";
 // Each knight reads its front through a doctrine lens and gives SPECIFIC, data-driven counsel.
 const DOCTRINE = {
   goblin: "Momentum", owl: "Focus", knight: "Relationships", merchant: "Revenue",
@@ -499,7 +505,7 @@ function Onboarding({ prefs, setPrefs, onGenerate, onConnectCal, calClientId }) 
 
 function CouncilScene({ phase, fronts, items, gcalToday, onProceed, onAdjourn, onClose, gearOf = () => 0, fancyIds = new Set(), onSpeak, onMarchFront }) {
   const t0 = todayStr();
-  const kname = (f) => (CREATURES[f.creature] || {}).name || "Knight";
+  const kname = (f) => knightNameOf(f);
   // prod-7: local dependency awareness scoped to this scene's items prop.
   const _openIds = new Set(items.filter((i) => i.status === "open" && !i.parentId).map((i) => i.id));
   const _depsOf = (it) => {
@@ -1148,6 +1154,8 @@ function ItemModal({ draft, fronts, onSave, onDelete, onClose, onFocus, subs = [
 function FrontsModal({ fronts, onChange, onClose, itemsByFront, onDeleteFront }) {
   const [name, setName] = useState("");
   const rename = (id, v) => onChange(fronts.map((f) => (f.id === id ? { ...f, name: v } : f)));
+  const setKnightName = (id, v) => onChange(fronts.map((f) => (f.id === id ? { ...f, knightName: v } : f)));
+  const setPersona = (id, v) => onChange(fronts.map((f) => (f.id === id ? { ...f, knightPersona: v } : f)));
   const recolor = (id) => onChange(fronts.map((f) => {
     if (f.id !== id) return f;
     const i = FRONT_COLORS.indexOf(f.color);
@@ -1177,16 +1185,23 @@ function FrontsModal({ fronts, onChange, onClose, itemsByFront, onDeleteFront })
     <div className="bfm-backdrop" onClick={onClose}>
       <div className="bfm-modal" onClick={(e) => e.stopPropagation()} ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="bfm-frontsmodal-head">
         <div className="bfm-modalhead" id="bfm-frontsmodal-head">Battle fronts</div>
-        <div className="bfm-empty" style={{ paddingTop: 0 }}>Tap the creature to change a front's sidekick; tap the swatch to recolor.</div>
+        <div className="bfm-empty" style={{ paddingTop: 0 }}>Tap the creature to swap the knight archetype; tap the swatch to recolor. Give each knight a custom name &amp; personality below — or just tell the wizard ("rename the Sales knight to Vex, make him ruthless").</div>
         {fronts.map((f) => (
-          <div className="bfm-frontedit" key={f.id}>
-            <button className="bfm-creaturepick" onClick={() => recreature(f.id)} title={CREATURES[f.creature]?.name || "Assign knight"}><KnightSprite color={f.color} size={18} detail="low" /></button>
-            <button className="bfm-swatch" style={{ background: f.color }} onClick={() => recolor(f.id)} title="Cycle color" />
-            <input className="bfm-input" value={f.name} onChange={(e) => rename(f.id, e.target.value)} />
-            <button className="bfm-ghost" onClick={() => move(f.id, -1)}>↑</button>
-            <button className="bfm-ghost" onClick={() => move(f.id, 1)}>↓</button>
-            {/* r3(#3): ✕ now routes through the shared move-then-delete flow instead of silently blocking non-empty fronts. */}
-            <button className="bfm-ghost danger" title="Delete front" onClick={() => remove(f.id)}>✕</button>
+          <div key={f.id} style={{ marginBottom: 8 }}>
+            <div className="bfm-frontedit">
+              <button className="bfm-creaturepick" onClick={() => recreature(f.id)} title={CREATURES[f.creature]?.name || "Assign knight"}><KnightSprite color={f.color} size={18} detail="low" /></button>
+              <button className="bfm-swatch" style={{ background: f.color }} onClick={() => recolor(f.id)} title="Cycle color" />
+              <input className="bfm-input" value={f.name} onChange={(e) => rename(f.id, e.target.value)} />
+              <button className="bfm-ghost" onClick={() => move(f.id, -1)}>↑</button>
+              <button className="bfm-ghost" onClick={() => move(f.id, 1)}>↓</button>
+              {/* r3(#3): ✕ routes through the shared move-then-delete flow. */}
+              <button className="bfm-ghost danger" title="Delete front" onClick={() => remove(f.id)}>✕</button>
+            </div>
+            <div className="bfm-frontedit" style={{ marginTop: 4 }}>
+              <span className="bfm-lbl" style={{ fontSize: 12, minWidth: 48 }}>Knight</span>
+              <input className="bfm-input" style={{ flex: 1 }} placeholder={CREATURES[f.creature]?.name || "Knight name"} value={f.knightName || ""} onChange={(e) => setKnightName(f.id, e.target.value)} />
+              <input className="bfm-input" style={{ flex: 1.4 }} placeholder="personality — e.g. ruthless, terse" value={f.knightPersona || ""} onChange={(e) => setPersona(f.id, e.target.value)} />
+            </div>
           </div>
         ))}
         <div className="bfm-frontedit">
@@ -2328,7 +2343,7 @@ export default function BattleFrontManager() {
         const c = CREATURES[f.creature];
         if (c) {
           creatureSpeak(f.id, pick(c.lines));
-          if (Math.random() < 0.5) setTimeout(() => { flashMood("cast", 600); sayAmbient(`${c.name} reports from ${f.name}. ${pick(WIZ_RETORTS)}`, 5000); }, 1600);
+          if (Math.random() < 0.5) setTimeout(() => { flashMood("cast", 600); sayAmbient(`${knightNameOf(f)} reports from ${f.name}. ${pick(WIZ_RETORTS)}`, 5000); }, 1600);
         }
       } else dragonFly();
     }, 70000);
@@ -2722,7 +2737,7 @@ Suggest exactly 3 concrete next actions (each ≤10 words, specific, no duplicat
     const iv = setInterval(() => {
       if (prefsRef.current.mute || prefsRef.current.fxLevel === "min" || overlayActive() || Math.random() > 0.35 || !fronts.length) return;
       const f = pick(fronts); const c = CREATURES[f.creature]; if (!c) return;
-      say(`${c.name}: "${pick(c.lines)}"`, 7000);
+      say(`${knightNameOf(f)}: "${pick(c.lines)}"`, 7000);
       setTimeout(() => { flashMood("cast", 700); say(pick(["Well said, Sir Knight. Charlie — you heard the armor.", "The knight speaks true. BACK TO WORK.", "Even the knights nag now. I trained them well.", "What the knight said. Plus fire."]), 6000); }, 7400);
     }, 150000);
     return () => clearInterval(iv);
@@ -2817,7 +2832,7 @@ Suggest exactly 3 concrete next actions (each ≤10 words, specific, no duplicat
 OPERATOR CONTEXT (use to judge priority & give sharp advice; never expose verbatim): Charlie runs Anderson Marketing, a solo performance-marketing/copywriting agency pushing toward $10K/mo. #1 goal = CLOSE DEALS / land paying clients. Core levers: paid social (Meta), email/segmentation engines, direct-response copy, lead gen. Active fronts of record: Vivid Cottage (client Kerstin Rao — luxury botanical goods; HARD GUARDRAIL: AI is marketing-ops ONLY, NEVER art/illustration; lead offer = email/segmentation engine, site rebuild is optional Phase 2, no performance guarantee); Lead-scraper offer (productizing his own scraper tool); site-rebuild outreach offer ("already built you a website" angle — iterating until it converts); warm pipeline (e.g. Bill Schloth/WealthGen intro); recurring Fairfield University shift. Treat revenue-bearing client work + live pipeline as P1. When advising, favor offer strength, audience match, and proof over message-tactic tweaks.
 P-SCALE: P1 = urgent/revenue/deadline; P2 = important; P3 = backlog.
 TODAY_LINE: ${todayStr()} (${new Date().toLocaleDateString("en-US", { weekday: "long" })}). Timezone America/New_York. Charlie is a solo performance marketer; #1 goal = closing new clients (none active). Momentum 0-100: ${momentum}.
-FRONTS (id="name" — notes): ${fronts.map((f) => `${f.id}="${f.name}"${f.note ? ` — ${f.note}` : ""}`).join("; ")}
+FRONTS (id="name" — knight — notes): ${fronts.map((f) => `${f.id}="${f.name}" knight=${knightNameOf(f)}${knightPersonaOf(f) ? `(${knightPersonaOf(f)})` : ""}${f.note ? ` — ${f.note}` : ""}`).join("; ")}
 ITEMS (id | type | "title" | front | P | due | status): ${itemsRef.current.map((i) => `${i.id}|${i.type}|"${i.title}"|${fMap[i.frontId]?.name || "?"}|P${i.priority}|${i.due || "-"}|${i.status}${isBlocked(i) ? "|blocked" : ""}`).join("; ") || "none"}${warCtx}${focusCtx}${gcalCtx}${sigCtx}
 
 Respond ONLY raw JSON, no markdown:
@@ -2831,6 +2846,7 @@ Available actions:
 {"type":"clear_tasks","frontId":str|"all","which":"open"|"done"|"all"}
 {"type":"reschedule","id":str,"due":"YYYY-MM-DD"|null,"time":"HH:MM"|null}
 {"type":"set_priority","id":str,"priority":1|2|3}
+{"type":"set_knight","frontId":str,"name":str|null,"persona":str|null,"color":str|null}
 {"type":"start_review"}
 {"type":"next_front"} {"type":"prev_front"} {"type":"end_review"}
 {"type":"start_focus","id":str|null}
@@ -2846,6 +2862,7 @@ Rules:
 - CALENDAR RESTRAINT: NEVER set "gcal":true on tasks unless Charlie explicitly says to put it on his calendar, OR it is clearly a real in-person/scheduled engagement (and those are usually already on his calendar \u2014 check GOOGLE CALENDAR context to avoid duplicates). Regular work tasks stay OFF Google Calendar.
 - BE SPECIFIC: when referencing tasks, ALWAYS name their exact titles in quotes (e.g. "the duplicates are 'Update outreach message' and 'Update outreach message draft'") \u2014 never vague references like "some duplicate tasks".
 - NEW FRONTS: when Charlie asks for a new battle front (a new area of life/business), use {"type":"create_front","name":"...","note":"one-line mission"} \u2014 a knight is auto-assigned; subsequent created tasks can target it by front name.
+- KNIGHTS: each front is guarded by a knight with a NAME and optional PERSONA (shown in FRONTS). When Charlie asks to rename or re-personalize a knight (e.g. "rename the Lead Scraper knight to Vex and make him ruthless and terse", "give the Vivid Cottage knight a warmer, encouraging voice"), emit set_knight with that frontId plus the new name and/or persona (persona = a short voice/tone descriptor). The knight keeps guarding the same front. When you speak AS or ABOUT a front's knight, voice it in its persona.
 - SUBTASKS (STRICT): When Charlie asks to break a task down, or to add subtasks/steps FOR/OF/UNDER a named task, EVERY created item MUST set "subtask_of":"<EXACT existing parent task title, copied verbatim from ITEMS above>" and MUST NOT set its own "frontId" (the subtask always inherits the parent task's front automatically). Never invent a new front for subtasks, and never create them as plain standalone tasks. Identify the parent by matching Charlie's phrasing against the ITEMS list titles; if the parent is genuinely ambiguous, clarify with options naming the candidate titles. e.g. "add subtasks for Kerstin work" → create items each with subtask_of:"<that exact title>", no frontId.
 - RECURRING: when Charlie says a task repeats (daily / weekly / every Monday / each month / weekdays), set its "recurrence" to the matching enum; on completion the next occurrence is auto-created with the next due date.
 - BE A STRATEGIST: for broad asks ("go through my battlefronts", "what should I focus on", "sort my tasks"), analyze ALL fronts, overdue/due dates, estimates and the calendar; lead with a concrete recommendation (which front, which 1-3 tasks, why), then ACT (start_review / set_priority / start_focus / reschedule) or offer 2-4 sharp options via clarify. Never answer a broad ask with questions alone.
@@ -2947,6 +2964,18 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       }
       if (a.type === "reschedule" && a.id) await telekinesis(a.id, () => setItems((p) => p.map((it) => (it.id === a.id ? { ...it, due: a.due ?? it.due, time: a.time ?? it.time, reschedules: a.due && a.due !== it.due ? (it.reschedules || 0) + 1 : it.reschedules || 0 } : it))));
       if (a.type === "set_priority" && a.id) await telekinesis(a.id, () => setItems((p) => p.map((it) => (it.id === a.id ? { ...it, priority: a.priority } : it))));
+      if (a.type === "set_knight" && a.frontId && fMap[a.frontId]) {
+        const cur = fMap[a.frontId];
+        const newName = a.name != null && String(a.name).trim() ? String(a.name).trim().slice(0, 40) : knightNameOf(cur);
+        setFronts((prev) => prev.map((f) => f.id === a.frontId ? {
+          ...f,
+          ...(a.name != null && String(a.name).trim() ? { knightName: String(a.name).trim().slice(0, 40) } : {}),
+          ...(a.persona != null ? { knightPersona: String(a.persona).slice(0, 200) } : {}),
+          ...(a.color ? { color: a.color } : {}),
+        } : f));
+        if (!reduced) addFx({ kind: "conjure", x: (window.innerWidth || 800) / 2, y: 220 }, 1000);
+        say(`${newName} now guards ${cur.name}${a.persona ? ` — ${short(String(a.persona), 50)}` : ""}.`, 6500);
+      }
       if (a.type === "start_review") { await sleep(300); openWarRoom(); }
       if (a.type === "next_front") warGo(1);
       if (a.type === "prev_front") warGo(-1);
@@ -3366,7 +3395,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
           <div className="bfm-fronthead">
             <div className="bfm-fronthead-id">
               {c && (
-                <button className="bfm-creature knightseat" onClick={(e) => fightHit("knight", e.clientX, e.clientY, f)} title={`${c.name} — ${c.title} (click to spar)`}><KnightIdle color={f.color} size={68} tier={knightGear(f.id)} fancy={fancyIds.has(f.id)} /></button>
+                <button className="bfm-creature knightseat" onClick={(e) => fightHit("knight", e.clientX, e.clientY, f)} title={`${knightNameOf(f)} — ${c.title} (click to spar)`}><KnightIdle color={f.color} size={68} tier={knightGear(f.id)} fancy={fancyIds.has(f.id)} /></button>
               )}
               <div className="bfm-fronttitlewrap">
                 {/* r3(#2): the pencil now opens the stable FrontNameModal (rename mode) — no inline input to lose focus. */}
@@ -3375,7 +3404,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
                   <button className="bfm-frontrename" title="Rename front" aria-label="Rename front"
                     onClick={() => setFrontModal({ mode: "rename", frontId: f.id })}>{"✎"}</button>
                 </div>
-                {c && <div className="bfm-frontnote" style={{ marginTop: 1 }}>{c.name} · Champion of {f.name}</div>}
+                {c && <div className="bfm-frontnote" style={{ marginTop: 1 }}>{knightNameOf(f)} · Champion of {f.name}{knightPersonaOf(f) ? ` · ${knightPersonaOf(f)}` : ""}</div>}
                 {f.note && <div className="bfm-frontnote">{f.note}</div>}
               </div>
             </div>
