@@ -302,6 +302,9 @@ async function run() {
     await sleep(120);
     await click(q(".bfm-chk")[0]);
     assert(true, "task complete did not error");
+    if (q(".bfm-chk")[1]) await click(q(".bfm-chk")[1]);
+    await sleep(150);
+    assert(/BATTLE FRONTS/.test(text()), "board still rendered after completing tasks (no white-screen)");
 
     // knight customization: manual name/personality fields live in Manage fronts (r4)
     await click(byText("button", /^⚙$/));
