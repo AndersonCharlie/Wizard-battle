@@ -149,6 +149,10 @@ async function pull({ allowReload = false } = {}) {
    without ever looping (after reload, local meta == remote ts → no re-change). */
 function guardedReload() {
   try {
+    const ae = document.activeElement;
+    const editing = ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT" || ae.isContentEditable);
+    const modalOpen = !!document.querySelector(".bfm-modal, .bfm-war, .bfm-focus, .bfm-recovery");
+    if (editing || modalOpen) { setTimeout(guardedReload, 5000); return; } // defer, don't yank an active edit
     const last = +sessionStorage.getItem(RELOAD_TS) || 0;
     if (Date.now() - last > 4000) {
       sessionStorage.setItem(RELOAD_TS, String(Date.now()));
