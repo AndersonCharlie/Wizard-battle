@@ -18,11 +18,16 @@ export default function handler(req, res) {
   const proto = req.headers["x-forwarded-proto"] || "https";
   const resource = process.env.MCP_RESOURCE_URL || `${proto}://${host}/api/mcp`;
 
+  // Supabase Auth's OAuth 2.1 server issuer is the /auth/v1 path, NOT the bare
+  // domain. Its metadata (incl. registration_endpoint for DCR, authorize, token)
+  // resolves at {issuer}/.well-known/openid-configuration and
+  // {issuer}/.well-known/oauth-authorization-server. The bare-domain well-known is
+  // empty, so we MUST advertise the /auth/v1 issuer or client discovery/DCR fails.
   const body = {
     resource,
-    authorization_servers: [SUPABASE_URL],
+    authorization_servers: [SUPABASE_URL + "/auth/v1"],
     bearer_methods_supported: ["header"],
-    scopes_supported: [],
+    scopes_supported: ["openid", "profile", "email"],
   };
 
   res.setHeader("Content-Type", "application/json");

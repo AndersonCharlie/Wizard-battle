@@ -250,10 +250,15 @@ window.BFM_SYNC = {
     try { return (currentUser && currentUser.email) || localStorage.getItem(EMAIL_KEY) || ""; }
     catch (e) { return ""; }
   },
-  signIn: async (email) => {
+  signIn: async (email, redirectTo) => {
     try { localStorage.setItem(EMAIL_KEY, email); } catch (e) {}
     if (!supabase) throw new Error("sync unavailable");
-    return supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
+    return supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo || window.location.origin } });
+  },
+  // current session (incl. access_token), refreshed by the shared client — used by the /oauth/consent page
+  getSession: async () => {
+    if (!supabase) return null;
+    try { const { data } = await supabase.auth.getSession(); return data ? data.session : null; } catch (e) { return null; }
   },
   signOut: async () => {
     try { localStorage.removeItem(EMAIL_KEY); } catch (e) {}
