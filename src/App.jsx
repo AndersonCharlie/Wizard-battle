@@ -3306,7 +3306,7 @@ Rules:
 - STRATEGIC COACHING: Beyond executing commands, proactively use STRATEGIC SIGNALS. When Charlie asks anything broad or opens a strategic ask, surface what is STUCK (name exact titles + why), call out DUPLICATES and propose merging/deleting one (name both), flag fronts that are overloaded, and recommend long-term / cross-front moves (e.g. deprioritize a stale front to protect revenue work). When a task has been rescheduled repeatedly, say so and push to either do it, shrink it, or kill it. Tie advice to the #1 goal (closing clients) and the knight doctrines.`;
   };
 
-  const isDestructive = (actions) => actions.some((a) => a.type === "clear_tasks" || (a.type === "delete" && (a.ids || []).length > 1));
+  const isDestructive = (actions) => actions.some((a) => a.type === "clear_tasks" || (a.type === "delete" && (a.ids || []).length > 0));
   const summarizeDestructive = (actions) => {
     const parts = [];
     actions.forEach((a) => {
@@ -3386,6 +3386,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
       }
       if (a.type === "reopen" && a.ids?.length) setItems((p) => p.map((it) => (a.ids.includes(it.id) ? { ...it, status: "open", completedAt: null } : it)));
       if (a.type === "delete" && a.ids?.length) {
+        pushUndo(`delete ${a.ids.length} item(s)`);
         // S12: cold multi-cull (was warm throwAtItem + burnThen). Per-id boomdark sweep, then the collapse.
         for (const id of a.ids) { if (!reduced) { const r = itemRect(id); if (r) addFx({ kind: "boomdark", x: r.left + Math.min(120, r.width / 2), y: r.top + r.height / 2 }, 600); } await sleep(110); }
         cullThen(a.ids, () => removeItems(a.ids), 80);
