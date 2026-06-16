@@ -6260,6 +6260,20 @@ const CSS = `
 .bfm-goblinhit.hit .goblin { animation: v26-goblin-recoil .42s var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)); }
 .bfm-goblinhit.dying .goblin { animation: v26-goblin-defeat .5s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) forwards; }
 .bfm-goblinhit.dying { pointer-events: none; }
+
+/* r8(gfx) CLICK-BATTLE staging: ground shadows + entrance march-in (knight marchin dropped — klunge loop owns .bfm-pressure.scene .knight) */
+.bfm-pressure.scene { position: relative; padding-bottom: 3px; }
+.bfm-pressure.scene::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 1px; height: 3px; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(20,26,33,.28), transparent 72%); pointer-events: none; }
+.bfm-pressure.scene .knight, .bfm-pressure.scene .bfm-goblinhit { position: relative; }
+.bfm-pressure.scene .knight::after, .bfm-pressure.scene .bfm-goblinhit::after { content: ""; position: absolute; left: 50%; bottom: -1px; width: 80%; height: 2.5px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(ellipse at center, rgba(20,26,33,.32), transparent 75%); pointer-events: none; }
+@media (min-width: 700px) { .bfm-pressure.scene::after { animation: v26-bfm-groundbreathe 3.4s ease-in-out infinite; } }
+@keyframes v26-bfm-groundbreathe { 0%, 100% { transform: scaleX(1); opacity: .85; } 50% { transform: scaleX(1.06); opacity: 1; } }
+.bfm-pressure.scene .bfm-goblinhit { animation: v26-goblin-marchin .5s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) both; }
+.bfm-pressure.scene .bfm-goblinhit:nth-child(2) { animation-delay: .04s; }
+.bfm-pressure.scene .bfm-goblinhit:nth-child(3) { animation-delay: .09s; }
+.bfm-pressure.scene .bfm-goblinhit:nth-child(4) { animation-delay: .14s; }
+.bfm-pressure.scene .bfm-goblinhit:nth-child(n+5) { animation-delay: .18s; }
+@keyframes v26-goblin-marchin { 0% { opacity: 0; transform: translateX(10px) scale(.7); } 60% { opacity: 1; } 100% { opacity: 1; transform: translateX(0) scale(1); } }
 `;
 
 
