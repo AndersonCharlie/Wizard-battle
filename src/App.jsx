@@ -2297,7 +2297,13 @@ export default function BattleFrontManager() {
       }
     }
     setItems((p) => {
-      const flipped = p.map((i) => (i.id === id ? { ...i, status: "done", completedAt: Date.now() } : i));
+      const flipped = p.map((i) => {
+        if (i.id === id) return { ...i, status: "done", completedAt: Date.now() };
+        // orphan-fix: completing a NON-recurring parent detaches its still-open children to
+        // top-level (parentId:null) so they stay visible instead of vanishing from all open lists.
+        if (!clone && i.parentId === id && i.status === "open") return { ...i, parentId: null };
+        return i;
+      });
       return clone ? [...flipped, clone, ...kidClones] : flipped;
     });
     if (clone) markSpawned([clone.id, ...kidClones.map((k) => k.id)]);
