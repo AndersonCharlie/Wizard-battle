@@ -3,7 +3,6 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "cleanUrls": true,
   "rewrites": [
     {
       "source": "/.well-known/oauth-protected-resource",
@@ -14,7 +13,11 @@
       "destination": "/api/well-known-oauth-protected-resource"
     },
     {
-      "source": "/((?!api/|\\.well-known/|assets/).*)",
+      "source": "/oauth/consent",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ]
