@@ -1032,13 +1032,20 @@ function frontPressure(frontId, items) {
   }
   return { w, overdue, seg: Math.min(10, Math.round(w)) };
 }
-function PressureBar({ p, color }) {
+function PressureBar({ p, color, frontId, striking, goblinFx, onGoblin }) {
   const n = Math.min(8, p.seg);
   return (
     <span className="bfm-pressure scene" title={`${n ? n + " task goblin" + (n > 1 ? "s" : "") + " assault this front" : "front at peace"} · load ${p.w.toFixed(1)}${p.overdue ? " · OVERDUE — they breach the walls!" : ""}`}>
-      <KnightSprite color={color} size={20} pose={n ? "fight" : "idle"} detail="low" />
+      <KnightSprite color={color} size={20} pose={striking ? "strike" : (n ? "fight" : "idle")} detail="low" />
       {n > 0 && <span className="bfm-fray">{"\u2726"}</span>}
-      {n === 0 ? <span className="bfm-peace">🏰</span> : Array.from({ length: n }).map((_, i) => <GoblinSprite key={i} size={14} i={i} />)}
+      {n === 0 ? <span className="bfm-peace">🏰</span> : Array.from({ length: n }).map((_, i) => {
+        const key = frontId + ":" + i;
+        const cls = goblinFx && goblinFx.key === key ? " " + goblinFx.kind : "";
+        return onGoblin
+          ? <span key={i} className={`bfm-goblinhit${cls}`} role="button" tabIndex={-1} aria-label="Strike goblin"
+              onPointerDown={(e) => onGoblin(frontId, i, e)}><GoblinSprite size={14} i={i} /></span>
+          : <GoblinSprite key={i} size={14} i={i} />;
+      })}
       {p.overdue && n > 0 && <span className="bfm-clash">✦</span>}
     </span>
   );
@@ -2014,6 +2021,10 @@ export default function BattleFrontManager() {
   const pokeTimer = useRef(null);
   const [shaking, setShaking] = useState(false);
   const [shakeLvl, setShakeLvl] = useState(0);
+  const [goblinFx, setGoblinFx] = useState(null); // CLICK-BATTLE: { key, kind:"hit"|"dying" } for one goblin
+  const goblinFxTimer = useRef(null);
+  const [strikeFront, setStrikeFront] = useState(null); // CLICK-BATTLE: frontId whose knight is striking
+  const strikeTimer = useRef(null);
   const [gulping, setGulping] = useState(false);
   const [focus, setFocus] = useState(null);
   const focusRef = useRef(null);
@@ -2804,6 +2815,30 @@ export default function BattleFrontManager() {
         say(`${nm}: *panting* You fight... well. I tire \u2014 but a knight's spirit is INDOMITABLE. Honor the duel: go WIN something.`, 8000);
       }
     }
+  };
+  // CLICK-BATTLE: tap a task-goblin in the pressure scene → the front's knight strikes it.
+  const goblinRef = useRef({ key: null, hits: 0, last: 0 });
+  const goblinHit = (frontId, idx, e) => {
+    if (e) { e.stopPropagation(); e.preventDefault(); }
+    const x = (e && e.clientX) || (window.innerWidth || 800) / 2;
+    const y = (e && e.clientY) || 120;
+    const now = Date.now(); const G = goblinRef.current;
+    const key = frontId + ":" + idx;
+    G.hits = G.key === key && now - G.last < 1400 ? G.hits + 1 : 1;
+    G.key = key; G.last = now;
+    const h = G.hits;
+    setStrikeFront(frontId);
+    clearTimeout(strikeTimer.current);
+    strikeTimer.current = setTimeout(() => setStrikeFront(null), 640);
+    impactBurst(x, y, { big: h >= 3 });
+    hitSparks(x, y, h >= 3 ? 6 : 4);
+    dustPuff(x, y + 8, 3, true);
+    shakeN(h >= 3 ? 2 : 1);
+    const felled = h >= 3;
+    setGoblinFx({ key, kind: felled ? "dying" : "hit" });
+    clearTimeout(goblinFxTimer.current);
+    goblinFxTimer.current = setTimeout(() => setGoblinFx(null), felled ? 520 : 440);
+    if (felled) { comboFlareAt(x, y, h); if (!reduced) flashMood("pleased", 700); }
   };
   const pokeWizard = (e) => { fightHit("wizard", (e && e.clientX) || (window.innerWidth || 800) - 130, (e && e.clientY) || (window.innerHeight || 600) - 170); };
   const startBattle = () => {
@@ -3904,7 +3939,7 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
             <button key={f.id} className="bfm-pressrow" onClick={() => { setView("fronts"); setActiveFront(f.id); }}>
               <span className="bfm-pressemoji"><KnightSprite color={f.color} size={15} detail="low" /></span>
               <span className="bfm-pressname">{f.name}</span>
-              <PressureBar p={p} color={f.color} />
+              <PressureBar p={p} color={f.color} frontId={f.id} striking={strikeFront === f.id} goblinFx={goblinFx} onGoblin={goblinHit} />
               <span className="bfm-presscount">{items.filter((i) => i.frontId === f.id && i.status === "open").length}</span>
             </button>
           ))}
@@ -6218,6 +6253,13 @@ const CSS = `
 @keyframes v26-goblin-recoil { 0% { transform: translateX(0) rotate(0) scale(1); filter: none; } 22% { transform: translateX(4px) rotate(13deg) scale(.92); filter: brightness(1.7) drop-shadow(0 0 4px rgba(214,69,46,.9)); } 55% { transform: translateX(-2px) rotate(-6deg) scale(1.04); filter: brightness(1.1); } 100% { transform: translateX(0) rotate(0) scale(1); filter: none; } }
 .goblin.dying { animation: v26-goblin-defeat .5s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) forwards; pointer-events: none; }
 @keyframes v26-goblin-defeat { 0% { transform: scale(1) rotate(0); opacity: 1; filter: none; } 30% { transform: translateY(-3px) scale(1.1) rotate(-10deg); opacity: 1; filter: brightness(1.4); } 100% { transform: translateY(6px) scale(.4) rotate(40deg); opacity: 0; filter: grayscale(1) brightness(.6); } }
+
+/* r8(gfx) CLICK-BATTLE: tap a task-goblin → knight strikes it */
+.bfm-goblinhit { display: inline-flex; align-items: flex-end; cursor: pointer; line-height: 0; -webkit-tap-highlight-color: transparent; transition: transform var(--bfm-dur-quick, .22s) var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)); }
+.bfm-goblinhit:active { transform: scale(.9); }
+.bfm-goblinhit.hit .goblin { animation: v26-goblin-recoil .42s var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.4)); }
+.bfm-goblinhit.dying .goblin { animation: v26-goblin-defeat .5s var(--bfm-ease-glide, cubic-bezier(.2,.7,.3,1)) forwards; }
+.bfm-goblinhit.dying { pointer-events: none; }
 `;
 
 
