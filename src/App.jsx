@@ -2530,6 +2530,7 @@ export default function BattleFrontManager() {
       const results = await Promise.all([saveKey(SKEY.fronts, fronts), saveKey(SKEY.items, items), saveKey(SKEY.chats, chats), saveKey(SKEY.prefs, prefsNoSecrets)]);
       try { window.localStorage.setItem("local-ai-keys", JSON.stringify({ groqKey: groqKey || "", anthropicKey: anthropicKey || "" })); } catch (e) {}
       setSaving(false);
+      if (Array.isArray(results) && results.some((r) => r === false)) { try { say("Storage is full — your latest change may NOT be saved. Free up space.", 6000); } catch (e) { console.warn("save failed (storage full)"); } }
     }, 600);
     return () => clearTimeout(tm);
   }, [fronts, items, chats, prefs]);
