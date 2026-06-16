@@ -2504,6 +2504,7 @@ export default function BattleFrontManager() {
       gearRef.current = g;
       if (pr) {
         setPrefs((p) => ({ ...p, ...pr }));
+        try { const ks = JSON.parse(window.localStorage.getItem("local-ai-keys") || "null"); if (ks) setPrefs((p) => ({ ...p, groqKey: ks.groqKey || p.groqKey || "", anthropicKey: ks.anthropicKey || p.anthropicKey || "" })); } catch (e) {}
         if (pr.view) setView(pr.view);
         if (pr.activeFront) setActiveFront(pr.activeFront);
       }
@@ -2517,7 +2518,9 @@ export default function BattleFrontManager() {
     if (skipSave.current) return;
     setSaving(true);
     const tm = setTimeout(async () => {
-      await Promise.all([saveKey(SKEY.fronts, fronts), saveKey(SKEY.items, items), saveKey(SKEY.chats, chats), saveKey(SKEY.prefs, prefs)]);
+      const { groqKey, anthropicKey, ...prefsNoSecrets } = prefs;
+      const results = await Promise.all([saveKey(SKEY.fronts, fronts), saveKey(SKEY.items, items), saveKey(SKEY.chats, chats), saveKey(SKEY.prefs, prefsNoSecrets)]);
+      try { window.localStorage.setItem("local-ai-keys", JSON.stringify({ groqKey: groqKey || "", anthropicKey: anthropicKey || "" })); } catch (e) {}
       setSaving(false);
     }, 600);
     return () => clearTimeout(tm);
