@@ -1496,8 +1496,8 @@ function SettingsModal({ prefs, setPrefs, onClose, onManageFronts, triageActive,
           )}
           {!acct.live && (
             <div style={{ marginTop: 6 }}>
-              {prefs.webUrl
-                ? <a className="bfm-weblink" href={prefs.webUrl} target="_blank" rel="noopener noreferrer">{"\u{1F310}"} Open my web app to sign in &amp; sync {"\u2192"}</a>
+              {(/^https?:\/\//i.test(prefs.webUrl || ""))
+                ? <a className="bfm-weblink" href={/^https?:\/\//i.test(prefs.webUrl || "") ? prefs.webUrl : undefined} target="_blank" rel="noopener noreferrer">{"\u{1F310}"} Open my web app to sign in &amp; sync {"\u2192"}</a>
                 : <div className="bfm-connsub">Paste your deployed web-app URL once \u2014 then sign-in &amp; full sync live there:</div>}
               <input className="bfm-cs-input" type="url" placeholder="https://your-app.vercel.app" value={prefs.webUrl || ""}
                 onChange={(e) => setPrefs((p) => ({ ...p, webUrl: e.target.value }))} onBlur={(e) => setPrefs((p) => ({ ...p, webUrl: e.target.value.trim() }))} style={{ width: "100%", marginTop: 6 }} />
