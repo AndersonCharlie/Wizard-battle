@@ -1931,7 +1931,7 @@ export default function BattleFrontManager() {
   useEffect(() => {
     if (!loaded) return;
     if (prefs.warOpen && fronts.length) {
-      const q = [...fronts].sort((a, b) => a.order - b.order);
+      const q = [...fronts].sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
       const idx = Math.min(Math.max(prefs.warIdx ?? 0, 0), q.length - 1);
       const f = q[idx];
       setTimeout(() => say(`You left off mid-council\u2014 FRONT ${idx + 1}: ${f ? f.name.toUpperCase() : ""}. Say "resume" or open the War Room to return to the table.`, 14000), 1400);
@@ -3067,7 +3067,7 @@ Respond with ONLY raw JSON, no markdown: {"order":["id",...],"why":{"id":"reason
     clearChatter();
     if (!fronts.length) return;
     setFocus(null); setRecovery(null); setBrainFront(null); setWarIdeas(null); setWarAdd(""); setWarClearArm(false); setWarNoteEdit(null);
-    const queue = [...fronts].sort((a, b) => a.order - b.order).map((f) => f.id);
+    const queue = [...fronts].sort((a, b) => (a.order ?? 99) - (b.order ?? 99)).map((f) => f.id);
     const startIdx = Math.min(Math.max(prefsRef.current.warIdx ?? 0, 0), queue.length - 1);
     setWarPhase(startIdx > 0 ? "fronts" : "council");
     setPrefs((p) => ({ ...p, warOpen: true }));
@@ -3354,7 +3354,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
         const used = fronts.map((x) => x.creature);
         const ck = a.creature && CREATURES[a.creature] ? a.creature : (CREATURE_KEYS.find((k) => !used.includes(k)) || pick(CREATURE_KEYS));
         const nm = String(a.name).slice(0, 40);
-        const nf = { id: uid(), name: nm, emoji: a.emoji || "\u2694\uFE0F", color: a.color || pick(palette), creature: ck, note: a.note ? String(a.note).slice(0, 120) : "",
+        const nf = { id: uid(), name: nm, order: fronts.length, emoji: a.emoji || "\u2694\uFE0F", color: a.color || pick(palette), creature: ck, note: a.note ? String(a.note).slice(0, 120) : "",
           // knight-pun: prefer a punny knightName minted by the wizard; else fall back to the deterministic generator so AI-created fronts are as characterful as manual ones.
           knightName: (a.knightName && String(a.knightName).trim()) ? String(a.knightName).trim().slice(0, 40) : punKnightName(nm, ck),
           ...(a.knightPersona ? { knightPersona: String(a.knightPersona).slice(0, 200) } : {}) };
