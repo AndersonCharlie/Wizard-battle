@@ -125,13 +125,13 @@ const stripDuePhrase = (text) => {
     const due = parseDue(byMatch[1]);
     if (due) return { text: t.slice(0, byMatch.index).trim(), due };
   }
-  const m = t.match(phrase);
-  if (m) {
-    const due = parseDue(m[0]);
-    if (due) {
-      const cleaned = (t.slice(0, m.index) + t.slice(m.index + m[0].length)).replace(/\s{2,}/g, " ").trim();
-      return { text: cleaned, due };
-    }
+  // Only strip a BARE date/weekday phrase when it is the trailing token(s) of the title,
+  // so legitimate inline words ('Ship Friday update', 'Monitor dashboard') are NOT mangled.
+  const trailing = /\s+(today|eod|tonight|tomorrow|tmrw|tmw|next\s+week|next\s+month|next\s+(?:sun|mon|tue|wed|thu|fri|sat)\w*|in\s+\d+\s*days?|\d+\s*d|(?:sun|mon|tue|wed|thu|fri|sat)\w*)\s*$/i;
+  const tm = t.match(trailing);
+  if (tm) {
+    const due = parseDue(tm[1]);
+    if (due) return { text: t.slice(0, tm.index).trim(), due };
   }
   return { text: t.trim(), due: null };
 };
