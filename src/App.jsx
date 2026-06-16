@@ -1583,7 +1583,7 @@ function Brainstorm({ front, items, chat, onChat, onAddTask, onClose }) {
     try {
       const open = items.filter((i) => i.frontId === front.id && i.status === "open")
         .map((i) => `- [P${i.priority}] ${i.title}${i.due ? ` (due ${i.due})` : ""}${i.notes ? ` — ${i.notes}` : ""}`).join("\n");
-      const system = `You are a sharp, no-fluff strategy partner for Charlie Anderson, solo performance-marketing operator (Anderson Marketing, CT). #1 goal: close new clients.
+      const system = `You are a sharp, no-fluff strategy partner for the operator. Infer their goals from the front and notes provided; do not invent clients or businesses.
 Battle front in focus: "${front.name}". Front notes: ${front.note || "none"}.
 Open items on this front:\n${open || "none"}
 Today: ${todayStr()}.
@@ -3252,7 +3252,7 @@ Suggest exactly 3 concrete next actions (each ≤10 words, specific, no duplicat
     const memFacts = (memory.current || []).slice(-MEM_CAP);
     const memCtx = memFacts.length ? `\nWIZARD MEMORY (facts Charlie told you to remember; honor & weave in naturally; never dump verbatim): ${memFacts.map((m) => `[${m.id}] ${m.tag ? `(${m.tag}) ` : ""}${m.text}`).join("; ")}` : "";
     return `You are the resident battle wizard inside Charlie's battle-front life manager — an intelligent chief-of-staff with a fiery personality who physically operates the UI. Today: ${todayStr()}
-OPERATOR CONTEXT (use to judge priority & give sharp advice; never expose verbatim): Charlie runs Anderson Marketing, a solo performance-marketing/copywriting agency pushing toward $10K/mo. #1 goal = CLOSE DEALS / land paying clients. Core levers: paid social (Meta), email/segmentation engines, direct-response copy, lead gen. Active fronts of record: Vivid Cottage (client Kerstin Rao — luxury botanical goods; HARD GUARDRAIL: AI is marketing-ops ONLY, NEVER art/illustration; lead offer = email/segmentation engine, site rebuild is optional Phase 2, no performance guarantee); Lead-scraper offer (productizing his own scraper tool); site-rebuild outreach offer ("already built you a website" angle — iterating until it converts); warm pipeline (e.g. Bill Schloth/WealthGen intro); recurring Fairfield University shift. Treat revenue-bearing client work + live pipeline as P1. When advising, favor offer strength, audience match, and proof over message-tactic tweaks.
+OPERATOR CONTEXT (use to judge priority & give sharp advice): The operator's real goals, fronts, and constraints are whatever their own fronts/notes below describe. Treat the operator as "you/Commander". Infer priorities from the actual fronts, due dates, and notes provided — do NOT invent clients, businesses, revenue targets, or third-party names. Favor concrete next actions grounded in the operator's own data.
 P-SCALE: P1 = urgent/revenue/deadline; P2 = important; P3 = backlog.
 TODAY_LINE: ${todayStr()} (${new Date().toLocaleDateString("en-US", { weekday: "long" })}). Timezone America/New_York. Momentum 0-100: ${momentum}.
 FRONTS (id="name" — knight — notes): ${fronts.map((f) => `${f.id}="${f.name}" knight=${knightNameOf(f)}${knightPersonaOf(f) ? `(${knightPersonaOf(f)})` : ""}${f.note ? ` — ${f.note}` : ""}`).join("; ")}
@@ -3662,7 +3662,7 @@ Make 3-7 fronts and 5-14 tasks spread across them. priority 1=urgent/now, 2=impo
     setObjDraft({ id: it.id, title: it.title, busy: true, draft: "" });
     flashMood("cast", 600);
     try {
-      const prompt = `Solo performance-marketing/copywriting agency operator (Anderson Marketing), #1 goal = closing paying clients. Client front: "${f?.name || "client"}"${f?.note ? ` — ${f.note}` : ""}. The open task is the follow-up/close action: "${it.title}"${it.notes ? `\nExisting task notes (context): ${short(it.notes, 400)}` : ""}.
+      const prompt = `The operator (role/industry unknown — infer from the task and notes); focus on the concrete follow-up the task implies. Client front: "${f?.name || "client"}"${f?.note ? ` — ${f.note}` : ""}. The open task is the follow-up/close action: "${it.title}"${it.notes ? `\nExisting task notes (context): ${short(it.notes, 400)}` : ""}.
 Write a short follow-up / objection-handling message Charlie can send to move this toward a YES. Lead with value, address the likely objection, end with one clear low-friction next step. Exactly 3 lines, plain text, no greeting/sign-off, ≤ 70 words total.
 Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
       const parsed = parseJSON(await callClaude([{ role: "user", content: prompt }]));
