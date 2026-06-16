@@ -32,6 +32,20 @@ const supabase = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSessio
 
 /* ---------- helpers ---------- */
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+function nextRecurDue(base, recurrence, anchorDay) {
+  if (!base || !recurrence || recurrence === "none") return null;
+  const [y, m, d] = base.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (recurrence === "daily") dt.setUTCDate(dt.getUTCDate() + 1);
+  else if (recurrence === "weekly") dt.setUTCDate(dt.getUTCDate() + 7);
+  else if (recurrence === "monthly") {
+    const want = anchorDay || d;
+    const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    dt.setUTCFullYear(y, m, Math.min(want, last));
+  } else return null;
+  return dt.toISOString().slice(0, 10);
+}
+function uidLite() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const ok = (obj) => ({ content: [{ type: "text", text: JSON.stringify(obj, null, 2) }] });
 const err = (msg) => ({ isError: true, content: [{ type: "text", text: "ERROR: " + msg }] });
@@ -133,8 +147,18 @@ server.tool("bfm_add_task", "Create a task (or event). Provide frontId OR frontN
 server.tool("bfm_complete_task", "Mark a task done by id or (fuzzy) title.", { idOrTitle: z.string() }, async (a) => {
   const its = await items(); const it = findTask(its, a.idOrTitle);
   if (!it) return err("Task not found.");
-  await writeKey("bfm-items", its.map((x) => x.id === it.id ? { ...x, status: "done", completedAt: Date.now() } : x));
-  return ok({ completed: it.id, title: it.title, note: it.recurrence && it.recurrence !== "none" ? "Recurring: the next occurrence is spawned by the app when completed there; this DB completion does not auto-respawn." : undefined });
+  const completed = its.map((x) => x.id === it.id ? { ...x, status: "done", completedAt: Date.now() } : x);
+  const clones = [];
+  for (const item of completed) {
+    if (item.id !== it.id) continue;
+    if (!item.recurrence || item.recurrence === "none") continue;
+    const todayISO = new Date().toISOString().slice(0, 10);
+    const base = (item.due && item.due >= todayISO) ? item.due : todayISO;
+    const next = nextRecurDue(base, item.recurrence, item.anchorDay || (item.due ? Number(item.due.split('-')[2]) : undefined));
+    if (next) clones.push({ ...item, id: uidLite(), status: 'open', completedAt: null, parentId: null, due: next });
+  }
+  await writeKey("bfm-items", completed.concat(clones));
+  return ok({ completed: it.id, title: it.title, note: it.recurrence && it.recurrence !== "none" ? (clones.length ? `Recurring: next occurrence respawned for ${clones[0].due}.` : "Recurring task completed.") : undefined });
 });
 
 server.tool("bfm_update_task", "Update fields of a task by id. Any of: title, priority, due, time, notes, frontId, recurrence, status.", {
