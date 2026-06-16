@@ -3936,7 +3936,7 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
         <div className="bfm-eyebrow">FRONT PRESSURE</div>
         <div className="bfm-pressboard">
           {pressures.map(({ f, p }) => (
-            <button key={f.id} className="bfm-pressrow" onClick={() => { setView("fronts"); setActiveFront(f.id); }}>
+            <button key={f.id} className={`bfm-pressrow ${strikeFront === f.id ? "rowstrike" : ""}`} onClick={() => { setView("fronts"); setActiveFront(f.id); }}>
               <span className="bfm-pressemoji"><KnightSprite color={f.color} size={15} detail="low" /></span>
               <span className="bfm-pressname">{f.name}</span>
               <PressureBar p={p} color={f.color} frontId={f.id} striking={strikeFront === f.id} goblinFx={goblinFx} onGoblin={goblinHit} />
@@ -6274,6 +6274,9 @@ const CSS = `
 .bfm-pressure.scene .bfm-goblinhit:nth-child(4) { animation-delay: .14s; }
 .bfm-pressure.scene .bfm-goblinhit:nth-child(n+5) { animation-delay: .18s; }
 @keyframes v26-goblin-marchin { 0% { opacity: 0; transform: translateX(10px) scale(.7); } 60% { opacity: 1; } 100% { opacity: 1; transform: translateX(0) scale(1); } }
+/* r8(gfx) CLICK-BATTLE: pressure row recoils when its knight strikes */
+.bfm-pressrow.rowstrike { animation: v26-rowpush .42s var(--bfm-ease-snap, cubic-bezier(.2,.9,.3,1.25)); }
+@keyframes v26-rowpush { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.012); } }
 `;
 
 
