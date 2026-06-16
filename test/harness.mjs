@@ -281,8 +281,17 @@ async function run() {
     await click(q('[aria-label="Delete front"]')[0]);
     await sleep(120);
     assert(/Delete /.test(text()), "delete-front modal opened");
-    await click(byText("button", /^Cancel$/));
-    await sleep(80);
+    const sel = q('.bfm-modal select')[0];
+    if (sel && sel.options.length > 1) {
+      const proto = global.window.HTMLSelectElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(sel, sel.options[sel.options.length - 1].value);
+      sel.dispatchEvent(new global.window.Event('change', { bubbles: true }));
+      await sleep(60);
+    }
+    const confirmBtn = byText('.bfm-modal button', /Delete|Move|Confirm/) || q('.bfm-modal button').find((b) => /Delete/.test(b.textContent || ""));
+    await click(confirmBtn);
+    await sleep(160);
+    assert(/BATTLE FRONTS/.test(text()), 'board still rendered after move-then-delete (no white-screen)');
 
     // complete a task (Priority view lists all open tasks)
     await click(byText(".bfm-tab", /Priority/));
