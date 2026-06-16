@@ -1590,7 +1590,15 @@ Today: ${todayStr()}.
 Be direct, concise, tactical. Push back on weak ideas. When proposing concrete action items, put each on its own line starting with "- " so they can be added as tasks. Max ~200 words.`;
       const reply = await callClaude(next.map((m) => ({ role: m.role, content: m.content })), system);
       onChat([...next, { role: "assistant", content: reply }]);
-    } catch (e) { setErr(e.message); }
+    } catch (e) {
+      const m = String((e && e.message) || e);
+      const friendly = /needs-a-brain/.test(m)
+        ? "Add a free Groq API key in Settings → Connections to use the wizard."
+        : /ai-parse/.test(m)
+        ? "The AI's reply came back garbled — try again."
+        : m;
+      setErr(friendly);
+    }
     setBusy(false);
   };
 
@@ -2989,7 +2997,7 @@ Respond with ONLY raw JSON, no markdown: {"order":["id",...],"why":{"id":"reason
       }));
       setSortMode("ai");
       say("Battle order set. Top of the list. NOW.", 5000);
-    } catch (e) { setAiErr(e.message || "AI sort failed"); }
+    } catch (e) { setAiErr((/needs-a-brain/.test(String(e && e.message)) ? "Add a free Groq API key in Settings to sort with AI." : /ai-parse/.test(String(e && e.message)) ? "The AI's reply came back garbled — try again." : (e && e.message)) || "AI sort failed"); }
     setAiBusy(false); setWizMood(overdue.length ? "angry" : "idle");
   };
 
