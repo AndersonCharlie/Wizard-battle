@@ -177,6 +177,10 @@ async function pureFns() {
     assert(nextRecurDue("2026-01-31", "monthly") === "2026-02-28", "monthly clamps Jan31 → Feb28 (no anchor)");
     assert(nextRecurDue("2026-02-28", "monthly", 31) === "2026-03-31", "monthly anchor restores Feb28(anchor31) → Mar31");
     assert(nextRecurDue("2026-03-31", "monthly", 31) === "2026-04-30", "monthly anchor clamps Mar31(anchor31) → Apr30");
+    assert(nextRecurDue("2026-06-15", "daily") === "2026-06-16", "daily respawn rolls +1");
+    assert(nextRecurDue(nextRecurDue("2026-06-15", "daily"), "daily") === "2026-06-17", "daily respawn chains twice without drift");
+    assert(nextRecurDue("2026-06-15", "weekly") === "2026-06-22", "weekly respawn rolls +7");
+    assert(nextRecurDue("2026-12-31", "monthly") === "2027-01-31", "monthly respawn crosses year boundary");
 
     // parseDue — passthrough, relative, and the locked overflow trap
     assert(parseDue(null) === null, "parseDue(null) → null");
