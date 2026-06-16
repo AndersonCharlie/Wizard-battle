@@ -49,11 +49,9 @@ git remote add origin https://github.com/<your-username>/wizard-battle.git
 git push -u origin main
 ```
 
-> The repo currently has two untracked items (`cowork-bridge/package-lock.json`, `supabase/`).
-> Commit them before pushing if you want them shipped:
-> ```bash
-> git add -A && git commit -m "chore: add supabase RLS migration + bridge lockfile"
-> ```
+> The RLS migration (`supabase/`), the `/api/mcp` server (`api/`), `vercel.json`, the integration docs,
+> and the new dependencies are **already committed** and the working tree is clean — a plain
+> `git push` ships everything.
 
 ### (b) Import to Vercel
 
@@ -167,9 +165,10 @@ That's it — Vercel rebuilds and redeploys on every push.
   projects you must edit those two lines, then rebuild + redeploy (commit & push).
   > (Older docs — `README.md`, `CONNECT.md` — mention `VITE_SUPABASE_*` env vars. That's stale; the
   > live code uses the hardcoded constants in `src/sync.js`.)
-- **The Cowork HTTP function `/api/mcp`** referenced in `supabase/README.md` does **not exist in this
-  repo** yet — only the local stdio bridge does (section 8). If you later add it, its env
-  (`SUPABASE_URL`, `SUPABASE_ANON_KEY`) would need to change ⇒ redeploy.
+- **The Cowork HTTP server `/api/mcp`** now ships in this repo (`api/mcp.js`) and deploys automatically
+  with the app — **no env vars required** (it falls back to the same Supabase URL + publishable key as
+  the browser). To override, set `SUPABASE_URL` / `SUPABASE_ANON_KEY` (and optionally `MCP_RESOURCE_URL`)
+  on Vercel ⇒ changing them needs a redeploy. **Never** set a service-role key on this deployment.
 - **Service-role key is NEVER in the web app or Vercel** — it lives only in the local Cowork bridge's
   environment (section 8). Treat it like a password.
 - **Groq / Anthropic AI keys are user-pasted** into Settings and stay in each user's browser — they
@@ -198,13 +197,20 @@ That's it — Vercel rebuilds and redeploys on every push.
 
 ## 8. Connect Claude Cowork (optional)
 
-You can let a Claude Cowork project read/write your live BFM data (add/complete/reschedule tasks &
-fronts) through the local MCP bridge. Full walkthrough: **`cowork-bridge/README.md`**.
+Two ways to let Claude Cowork read/write your live BFM data (add/complete/reschedule tasks & fronts):
 
-In short: it runs `cowork-bridge/server.mjs` on your machine with three env vars
-(`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `BFM_USER_ID`) and exposes 10 tools (`bfm_get_state`,
-`bfm_add_task`, `bfm_complete_task`, …). It uses the **service-role key**, so it stays on your machine
-only and is scoped to your single user.
+**A. Hosted `/api/mcp` — recommended for the Cowork desktop app (OAuth, multi-user).** Ships in this
+repo (`api/mcp.js`) and deploys with the app. Each person connects with their *own* magic-link sign-in;
+the server identifies them from their **OAuth token** (not a hardcoded user id) and serves only their
+data, enforced by the same RLS policy. No `BFM_USER_ID` and **no service-role key** on the server. Full
+setup — incl. enabling the Supabase OAuth Server beta + the redirect allowlist — is in
+**`INTEGRATION.md`**. Short version: deploy → in Cowork add a custom MCP connector pointing at
+`https://<your-domain>/api/mcp` → complete the magic-link sign-in.
+
+**B. Local stdio bridge — single-user, runs on your machine.** Runs `cowork-bridge/server.mjs` with
+three env vars (`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `BFM_USER_ID`), exposing the same 10 tools
+(`bfm_get_state`, `bfm_add_task`, `bfm_complete_task`, …). It uses the **service-role key**, so it stays
+on your machine only and is scoped to your single user. Full walkthrough: **`cowork-bridge/README.md`**.
 
 > Heads-up: that README's example `args` path (`/Users/charlesanderson/Downloads/port 3/…`) is stale —
 > use the real, quoted absolute path
