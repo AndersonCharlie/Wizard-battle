@@ -322,7 +322,7 @@ async function callAnthropic(messages, system) {
   }
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers,
-    body: JSON.stringify({ model: "claude-sonnet-4-6", max_tokens: 1600, messages, ...(system ? { system } : {}) }),
+    body: JSON.stringify({ model: "claude-sonnet-4-6", max_tokens: 3000, messages, ...(system ? { system } : {}) }),
   });
   const data = await res.json();
   if (data.error || data.type === "exceeded_limit" || !Array.isArray(data.content)) {
