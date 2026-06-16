@@ -338,6 +338,19 @@ async function run() {
     assert(true, "full-fx flows did not error");
   });
 
+  await scenario("no AI key → wizard does not crash", returningSeed(), async () => {
+    assert(/BATTLE FRONTS/.test(text()), "app rendered (no-key)");
+    const ta = q("textarea").find((e) => /Tell the wizard|order|wizard|proposal/i.test(e.placeholder || "")) || q("textarea")[0];
+    if (ta) {
+      typeInto(ta, "what should I focus on");
+      await sleep(60);
+      const sendBtn = byText("button", /Send|Cast|⚡|Speak/);
+      if (sendBtn) await click(sendBtn);
+      await sleep(200);
+    }
+    assert(/BATTLE FRONTS/.test(text()), "board still rendered after no-key wizard send (no crash)");
+  });
+
   /* ---------- 5. production build gate ---------- */
   console.log("\n• vite build …");
   try {
