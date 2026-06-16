@@ -351,6 +351,11 @@ async function run() {
     assert(/BATTLE FRONTS/.test(text()), "board still rendered after no-key wizard send (no crash)");
   });
 
+  await scenario("corrupt fronts blob + missing chats key → no crash", { "bfm-items": JSON.stringify([{ id: "x1", frontId: "fX", type: "task", title: "Survivor task", notes: "", priority: 2, due: null, time: null, estMin: 10, status: "open", createdAt: 1, parentId: null }]), "bfm-fronts": "{not valid json", "bfm-prefs": JSON.stringify({ onboarded: true, theme: "parchment", view: "command", groqKey: "", fxLevel: "min", mute: true }) }, async () => {
+    assert(!/Summoning the war room/.test(text()), "splash cleared (corrupt fronts)");
+    assert(text().length > 20, "rendered something (no white-screen) despite corrupt fronts");
+  });
+
   /* ---------- 5. production build gate ---------- */
   console.log("\n• vite build …");
   try {
