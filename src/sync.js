@@ -161,14 +161,22 @@ function guardedReload() {
 async function pushAllLocal() {
   if (!supabase || !currentUser) return;
   const meta = readMeta();
-  const now = Date.now();
+  let remoteTs = {};
+  try {
+    const { data } = await supabase.from("kv").select("key,updated_at").eq("user_id", currentUser.id);
+    (data || []).forEach((r) => { remoteTs[r.key] = new Date(r.updated_at).getTime(); });
+  } catch (e) { /* list failed: do NOT fabricate now(); guard below skips keys we can't justify */ }
   const rows = [];
   Object.keys(localStorage)
     .filter((k) => k.startsWith(APP_PREFIX))
     .forEach((key) => {
       const value = localStorage.getItem(key);
       if (value == null) return;
-      const ts = meta[key] || now;
+      const localTs = meta[key];           // real last-edit time; undefined if never written locally
+      const rTs = remoteTs[key];
+      if (rTs != null && (localTs == null || localTs <= rTs)) return; // cloud is newer/equal → keep cloud
+      if (localTs == null && rTs != null) return;                    // no local edit + remote exists → skip
+      const ts = localTs != null ? localTs : Date.now();             // brand-new key, no remote row → insert
       meta[key] = ts;
       rows.push({ user_id: currentUser.id, key, value, updated_at: new Date(ts).toISOString() });
     });
@@ -203,8 +211,9 @@ async function onSignedIn(user) {
   currentUser = user;
   try { if (user?.email) localStorage.setItem(EMAIL_KEY, user.email); } catch (e) {}
   setStatus("syncing");
-  await pushAllLocal();          // current device's data goes up first
-  await pull({ allowReload: true }); // then merge anything newer from other devices
+  await pull({ allowReload: false }); // PULL FIRST so an empty/fresh device can't clobber real cloud data
+  await pushAllLocal();               // then push only keys we genuinely own/are newer
+  await pull({ allowReload: true });   // final reconcile + rehydrate if anything changed
   subscribeRealtime();
   if (!intervalTimer) intervalTimer = setInterval(() => pull({ allowReload: true }), 60000);
   setStatus("synced");
