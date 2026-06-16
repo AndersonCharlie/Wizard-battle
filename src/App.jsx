@@ -2526,6 +2526,24 @@ export default function BattleFrontManager() {
     return () => clearTimeout(tm);
   }, [fronts, items, chats, prefs]);
 
+  /* flush latest state to localStorage synchronously on tab/PWA close so the 600ms debounce
+     window can't drop the last edit (localStorage.setItem is sync and survives pagehide). */
+  useEffect(() => {
+    const flush = () => {
+      try {
+        const { groqKey, anthropicKey, ...prefsNoSecrets } = prefs;
+        localStorage.setItem(SKEY.fronts, JSON.stringify(fronts));
+        localStorage.setItem(SKEY.items, JSON.stringify(items));
+        localStorage.setItem(SKEY.chats, JSON.stringify(chats));
+        localStorage.setItem(SKEY.prefs, JSON.stringify(prefsNoSecrets));
+      } catch (e) {}
+    };
+    const onVis = () => { if (document.visibilityState === "hidden") flush(); };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVis);
+    return () => { window.removeEventListener("pagehide", flush); document.removeEventListener("visibilitychange", onVis); };
+  }, [fronts, items, chats, prefs]);
+
   /* remember where Charlie is between sessions */
   useEffect(() => {
     if (!loaded) return;
