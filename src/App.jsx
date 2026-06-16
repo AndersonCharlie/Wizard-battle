@@ -4083,8 +4083,8 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
       </div>
 
       {agent && (
-        <div className="bfm-agent" style={{ left: agent.x, top: agent.y, cursor: "pointer" }} onPointerDown={(e) => { e.stopPropagation(); fightHit("wizard", e.clientX, e.clientY); }}>
-          <div style={{ transform: agent.flip ? "scaleX(-1)" : "none" }}><Wizard mood={agent.mood} size={96} /></div>
+        <div className="bfm-agent" style={{ left: agent.x, top: agent.y }}>
+          <div style={{ transform: agent.flip ? "scaleX(-1)" : "none", pointerEvents: "auto", cursor: "pointer" }} onPointerDown={(e) => { e.stopPropagation(); fightHit("wizard", e.clientX, e.clientY); }}><Wizard mood={agent.mood} size={96} /></div>
         </div>
       )}
 
