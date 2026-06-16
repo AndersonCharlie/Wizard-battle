@@ -376,7 +376,7 @@ const QUIPS = {
   scorch: ["Just keeping '{t}' warm for you.", "A warning shot at '{t}'. It mocks you.", "'{t}' flinched. It knows its time is near."],
   dance: ["The victory dance awaits more victories. HINT HINT.", "Even my FEET work harder than your list today.", "I dance. You work. That is the arrangement."],
   poke: ["Poke me again and become cinders.", "I am NOT a pet.", "Careful. The robe is flammable. For YOU, I mean."],
-  battle: ["A DARK MAGE?! Stand back — and keep WORKING while I deal with this!", "You focus on the tasks. I focus on INCINERATION.", "BLOCKED! Pathetic sorcery!", "Is that ALL you've got?! Charlie — eyes on your work!", "FEEL THE FLAME, shadow-filth!", "A METEOR? For YOU? You shouldn't have. (You really shouldn't.)", "Your darkness is SLOPPY. My flames are ARTISANAL.", "Charlie \u2014 status report on that P1 while I roast this fool!"],
+  battle: ["A DARK MAGE?! Stand back — and keep WORKING while I deal with this!", "You focus on the tasks. I focus on INCINERATION.", "BLOCKED! Pathetic sorcery!", "Is that ALL you've got?! Commander — eyes on your work!", "FEEL THE FLAME, shadow-filth!", "A METEOR? For YOU? You shouldn't have. (You really shouldn't.)", "Your darkness is SLOPPY. My flames are ARTISANAL.", "Commander \u2014 status report on that P1 while I roast this fool!"],
   battleEnd: ["The dark mage FLEES! Let that be a lesson. Back to the fronts.", "Threat eliminated. Your only excuse left is yourself. WORK."],
   focus: ["Eyes on the target. Nothing else exists.", "Every minute locked in, the spell grows stronger.", "Distraction is the enemy's magic. RESIST.", "Still here? GOOD. Finish it."],
 };
@@ -3143,7 +3143,7 @@ Suggest exactly 3 concrete next actions (each ≤10 words, specific, no duplicat
       if (prefsRef.current.mute || prefsRef.current.fxLevel === "min" || overlayActive() || Math.random() > 0.35 || !fronts.length) return;
       const f = pick(fronts); const c = CREATURES[f.creature]; if (!c) return;
       say(`${knightNameOf(f)}: "${pick(c.lines)}"`, 7000);
-      setTimeout(() => { flashMood("cast", 700); say(pick(["Well said, Sir Knight. Charlie — you heard the armor.", "The knight speaks true. BACK TO WORK.", "Even the knights nag now. I trained them well.", "What the knight said. Plus fire."]), 6000); }, 7400);
+      setTimeout(() => { flashMood("cast", 700); say(pick(["Well said, Sir Knight. Commander — you heard the armor.", "The knight speaks true. BACK TO WORK.", "Even the knights nag now. I trained them well.", "What the knight said. Plus fire."]), 6000); }, 7400);
     }, 150000);
     return () => clearInterval(iv);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -4397,7 +4397,7 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
           </div>
           <div className="bfm-dockmain">
             <AssistPanels />
-            {assistInputRow(clarify ? "Or type your answer…" : 'Tell the wizard: "war room" · "focus me" · "I\'m overwhelmed" · "Kerstin proposal by Fri, 1hr"')}
+            {assistInputRow(clarify ? "Or type your answer…" : 'Tell the wizard: "war room" · "focus me" · "I\'m overwhelmed" · "proposal by Fri, 1hr"')}
           </div>
           <Cauldron momentum={momentum} gulping={gulping} innerRef={cauldronRef}
             onClick={() => say(`Momentum ${momentum} — ${mLevel[1]}. Every slain task adds a potion; idleness cools it (half-life ~30h). Keep the cauldron HOT.`, 10000)} />
