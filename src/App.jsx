@@ -2484,16 +2484,18 @@ export default function BattleFrontManager() {
   useEffect(() => {
     (async () => {
       const [f, it, ch, pr] = await Promise.all([loadKey(SKEY.fronts), loadKey(SKEY.items), loadKey(SKEY.chats), loadKey(SKEY.prefs)]);
-      if (f && f.length) {
+      const itArr = Array.isArray(it) ? it : [];
+      setItems(itArr);
+      setChats(ch && typeof ch === "object" ? ch : {});
+      if (Array.isArray(f) && f.length) {
         setFronts(f.map((fr, i) => ({ creature: CREATURE_KEYS[i % CREATURE_KEYS.length], ...fr })));
-        setItems(it || []); setChats(ch || {});
-        // S3: seed gearRef from the FRESHLY-LOADED items (not the knightGear closure, which reads
-        // pre-commit render-state) so upgraded users don't trigger phantom promotions on first done.
-        const seed = {};
-        (it || []).forEach((x) => { if (x.status === "done" && x.frontId) seed[x.frontId] = (seed[x.frontId] || 0) + 1; });
-        const g = {}; Object.keys(seed).forEach((fid) => { g[fid] = gearForCount(seed[fid]); });
-        gearRef.current = g;
-      } else { setFronts([]); setItems([]); gearRef.current = {}; }
+      } else { setFronts([]); }
+      // S3: seed gearRef from the FRESHLY-LOADED items (not the knightGear closure, which reads
+      // pre-commit render-state) so upgraded users don't trigger phantom promotions on first done.
+      const seed = {};
+      itArr.forEach((x) => { if (x.status === "done" && x.frontId) seed[x.frontId] = (seed[x.frontId] || 0) + 1; });
+      const g = {}; Object.keys(seed).forEach((fid) => { g[fid] = gearForCount(seed[fid]); });
+      gearRef.current = g;
       if (pr) {
         setPrefs((p) => ({ ...p, ...pr }));
         if (pr.view) setView(pr.view);
@@ -2748,7 +2750,7 @@ export default function BattleFrontManager() {
     if (kind === "wizard") {
       if (h < 3) { starsAt(x, y, 5); flashMood("angry", 800); if (h === 1) sayAmbient(quip("poke"), 2600); }
       else if (h < 6) { flashMood("angry", 1000); throwBall(x + rand(-70, 70), y + rand(-50, 30)); if (h === 3) sayAmbient(pick(["Bold. Foolish, but bold.", "You DARE strike the archmage?", "Careful, Commander. I bite back."]), 3000); }
-      else if (h < 9) { const o = wizOrigin(); addBeam(o.x, o.y, x, y); setTimeout(() => addFx({ kind: "boom", x, y }, 700), 220); flashMood("cast", 700); if (Math.random() < 0.25) startBattle(); if (h === 6) sayAmbient(pick(["FEEL the arcane!", "Last warning, mortal.", "My patience burns away faster than my enemies."]), 3000); }
+      else if (h < 9) { const o = wizOrigin(); addBeam(o.x, o.y, x, y); setTimeout(() => { addFx({ kind: "boom", x, y }, 700); impactBurst(x, y, { arc: true }); hitSparks(x, y, 5, true); }, 220); flashMood("cast", 700); if (Math.random() < 0.25) startBattle(); if (h === 6) sayAmbient(pick(["FEEL the arcane!", "Last warning, mortal.", "My patience burns away faster than my enemies."]), 3000); }
       else {
         F.hits = 0; F.lockUntil = now + 30000; flashMood("cast", 1600);
         [0, 250, 500].forEach((d, i) => setTimeout(() => meteorAt(x + (i - 1) * 90 + rand(-25, 25), y + rand(-25, 25)), d));
@@ -2757,9 +2759,9 @@ export default function BattleFrontManager() {
     } else {
       const c2 = f ? CREATURES[f.creature] : null;
       const nm = c2 ? c2.name : "The knight";
-      if (h === 1) { slashAt(x, y); if (f && c2) creatureSpeak(f.id, pick(["En garde, Commander!", "A spar? GLADLY.", "Test my steel, then!"])); }
-      else if (h < 4) { slashAt(x + rand(-16, 16), y + rand(-12, 12)); }
-      else if (h < 7) { slashAt(x, y, true); slashAt(x + 26, y + 10); setTimeout(() => addFx({ kind: "boom", x, y }, 600), 180); if (h === 4) say(`${nm}: ${pick(["SHIELD BASH!", "You press hard \u2014 GOOD!", "For the front!"])}`, 2600); }
+      if (h === 1) { slashAt(x, y); hitSparks(x, y, 4); dustPuff(x, y + 10, 3); if (f && c2) creatureSpeak(f.id, pick(["En garde, Commander!", "A spar? GLADLY.", "Test my steel, then!"])); }
+      else if (h < 4) { slashAt(x + rand(-16, 16), y + rand(-12, 12)); hitSparks(x, y, 3); }
+      else if (h < 7) { slashAt(x, y, true); slashAt(x + 26, y + 10); hitSparks(x, y, 6); impactBurst(x, y); shakeN(1); setTimeout(() => addFx({ kind: "boom", x, y }, 600), 180); if (h === 4) say(`${nm}: ${pick(["SHIELD BASH!", "You press hard \u2014 GOOD!", "For the front!"])}`, 2600); }
       else {
         F.hits = 0; F.tiredUntil = now + 30000;
         slashAt(x - 22, y, true); slashAt(x + 22, y - 8, true); setTimeout(() => slashAt(x, y + 14, true), 200);
