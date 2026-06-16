@@ -4066,7 +4066,16 @@ Respond ONLY raw JSON: {"draft":"line1\\nline2\\nline3"}`;
             <CouncilScene phase={warPhase} fronts={fronts} items={items}
               gcalToday={((gcal && gcal.events) || []).filter((e) => e.date === todayStr()).length}
               gearOf={knightGear} fancyIds={fancyIds} onSpeak={(t) => sendAssist(t)}
-              onMarchFront={(fid) => { setWarPhase("fronts"); switchFront(fid); }}
+              onMarchFront={(fid) => {
+                const queue = warRef.current?.queue || [];
+                const i = queue.indexOf(fid);
+                if (i >= 0) {
+                  warNavDir.current = i >= (warRef.current?.idx || 0) ? 1 : -1;
+                  setWarRoom((r) => (r ? { ...r, idx: i } : r));
+                  setPrefs((p) => ({ ...p, warIdx: i }));
+                }
+                setWarPhase("fronts");
+              }}
               onProceed={() => setWarPhase("fronts")} onAdjourn={() => closeWarRoom(true)} onClose={() => closeWarRoom(false)} />
           )}
 
